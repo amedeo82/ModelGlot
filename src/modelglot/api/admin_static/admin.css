@@ -307,6 +307,7 @@ button.startup-busy::before,
 .integration-dialog {
   width: min(480px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
+  overflow-y: auto;
   padding: 24px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
@@ -322,6 +323,23 @@ button.startup-busy::before,
 .integration-files { margin-bottom: 24px; font-size: 12px; color: var(--muted); }
 .integration-files ul { margin: 8px 0 0; padding-left: 20px; }
 .integration-files code { overflow-wrap: anywhere; }
+.connector-settings {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 24px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.connector-settings h4,
+.connector-settings p { margin: 0; }
+.connector-settings .section-heading { min-height: 0; }
+.connector-choice { display: flex; align-items: flex-start; gap: 10px; }
+.connector-choice input { width: 18px; height: 18px; margin-top: 2px; }
+.connector-choice small,
+.connector-settings .field-description { color: var(--muted); line-height: 1.5; }
+.connector-id-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.connector-settings .secondary-button { justify-self: start; }
 
 /* Provider Status Cards */
 .provider-grid {

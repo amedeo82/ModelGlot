@@ -39,6 +39,7 @@ from tests.harnesses.test_integration_refresh import OLD_CLAUDE, OLD_CODEX, TOKE
 from tests.harnesses.test_jetbrains_acp_integration import install, write
 from tests.web_tools_support import StubWebToolsClient
 from tests.wire_payload import (
+    array_payload,
     decode_object,
     object_payload,
     response_object,
@@ -461,9 +462,13 @@ async def test_desktop_startup_rotates_selected_profile_and_disconnect_stays_off
         "old-token",
         True,
         disconnect_path=claude_desktop_disconnect_path(),
+        managed_mcp=desktop.ManagedMcpOptions(composio=True),
     )
     profile = root / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
     config = decode_object(profile.read_text())
+    custom_connector = {"name": "User MCP", "headers": {"X-User": "preserved"}}
+    connectors = array_payload(config["managedMcpServers"])
+    connectors.insert(0, custom_connector)
     models = [
         {"name": desktop_model_id("nvidia_nim/one"), "labelOverride": "Pinned model"},
         {"name": desktop_model_id("nvidia_nim/two"), "maxEffort": "high"},
@@ -475,6 +480,11 @@ async def test_desktop_startup_rotates_selected_profile_and_disconnect_stays_off
         await require_present(runtime.integrations._desktop_update.task)
         refreshed = decode_object(profile.read_text())
         assert refreshed["inferenceModels"] == models
+        assert array_payload(refreshed["managedMcpServers"])[0] == custom_connector
+        assert (
+            object_payload(array_payload(refreshed["managedMcpServers"])[1])["name"]
+            == "ModelGlot Composio"
+        )
         assert refreshed["inferenceGatewayApiKey"] == TOKEN
         assert refreshed["inferenceGatewayBaseUrl"] == "http://127.0.0.1:8000"
         result = await runtime.integrations.claude_desktop_status()

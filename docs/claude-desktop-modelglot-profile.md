@@ -1,7 +1,7 @@
 # Profilo ModelGlot per Claude Desktop
 
 Status: implementato
-Data: 2026-11-17
+Data: 2026-11-17; connettori MCP gestiti aggiunti il 2026-11-28
 Ambito: profilo gateway ModelGlot per Claude Desktop in modalità third-party (3P)
 
 ## Sintesi
@@ -14,6 +14,8 @@ Le migliorie principali rispetto alla prima integrazione sono:
 
 - preferenza per il contesto da 1M token e metadati `supports_1m` nella vista Desktop;
 - registrazione dei marketplace ufficiali Anthropic per plugin e skill;
+- provisioning opzionale di Composio e Microsoft 365 tramite `managedMcpServers`,
+  senza gestire token OAuth o chiavi Composio;
 - continuità della connessione quando Claude Desktop sigilla la chiave del gateway;
 - conservazione degli override dei modelli e delle altre impostazioni del profilo;
 - accesso di rete per gli strumenti Desktop configurato senza sovrascrivere le policy
@@ -84,6 +86,70 @@ La sincronizzazione periodica del marketplace ricalcola il contenuto del reposit
 ufficiale. Non trasferisce l'inventario dei plugin installati, delle skill salvate, dei
 connector o degli accessi OAuth dall'account Claude.ai.
 
+### Connettori MCP gestiti
+
+Dalla finestra **Admin UI → Integrations → Claude Code in App**, dopo aver collegato
+il profilo, la sezione **Optional MCP connectors** consente di salvare:
+
+- **Composio** (raccomandato), disattivato per impostazione predefinita;
+- **Microsoft 365 remoto**, ospitato da Anthropic;
+- **Microsoft 365 locale**, server built-in eseguito sul dispositivo.
+
+Composio usa sempre `https://connect.composio.dev/mcp`, transport HTTP e OAuth con
+registrazione dinamica del client. Il toolkit `MICROSOFT_365` copre tramite Microsoft
+Graph Outlook, OneDrive, OneNote, Teams, SharePoint, Excel, Word, PowerPoint, To Do e
+Bookings, oltre agli altri toolkit disponibili. Ogni app upstream richiede una
+concessione OAuth distinta. La policy iniziale consente discovery e attesa delle
+connessioni, richiede approvazione per esecuzione e gestione connessioni e blocca
+Workbench e Bash remoti.
+
+Il connettore Microsoft 365 diretto è un'alternativa specialistica, non un secondo
+requisito. Remote e local usano registrazioni Entra diverse e non vengono conservati
+gli ID quando si cambia modalità. La modalità remota richiede consenso Entra e
+allowlist Anthropic; quella locale usa gli scope di lettura predefiniti di Desktop e
+non invia i dati Microsoft 365 attraverso l'infrastruttura Anthropic.
+
+Le entry riservate sono `ModelGlot Composio`, `ModelGlot Microsoft 365 Remote` e
+`ModelGlot Microsoft 365 Local`. Il salvataggio sostituisce o rimuove soltanto queste
+entry, mantenendo ordine e contenuto delle altre. Nomi duplicati, array malformati e
+collisioni con le identità dei server riservati bloccano la scrittura senza modificare
+il profilo. Status e refresh ordinario non sovrascrivono mai le entry MCP.
+
+L'endpoint `PUT /admin/api/integrations/claude-desktop/connectors` è disponibile solo
+a profilo attivo. L'API restituisce esclusivamente configurazione normalizzata e
+allowlistata, mai l'array MCP grezzo. I tenant/client ID devono essere GUID; campi
+extra, header, `clientSecret`, token e chiavi `ck_*` vengono rifiutati e non inseriti
+in risposte o log. La configurazione non dimostra che il server sia raggiungibile o
+che OAuth sia completo: dopo il salvataggio occorre aprire **Claude Desktop →
+Customize → Connectors → Connect**.
+
+Disabilitare un connettore rimuove la sua entry, ma non revoca la concessione OAuth.
+Per eliminare i token del dispositivo usare il Disconnect del connettore in Claude
+Desktop; consenso Entra e autorizzazioni Composio restano gestiti dai rispettivi account.
+
+#### Percorso separato per Claude Code da terminale
+
+Per Claude Code da terminale Composio documenta anche il percorso CLI/plugin, che non
+crea una entry `managedMcpServers` e non sostituisce la configurazione Desktop 3P. Il
+prompt ufficiale da assegnare all'agente è:
+
+```text
+Install the Composio CLI: curl -fsSL https://composio.dev/install | sh, then run composio login.
+```
+
+Il comando Bash è adatto a Linux, macOS o WSL e non va incollato in PowerShell. Per
+Windows x64 nativo, attualmente sperimentale, Composio documenta invece:
+
+```powershell
+irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
+composio --version
+composio login
+composio setup --target claude
+```
+
+Fonti ufficiali e matrice di accettazione:
+[`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md#7-managed-connector-provisioning--microsoft-365-and-composio).
+
 ### Import Claude.ai — capability verificata, non ancora attivata
 
 Claude Desktop in modalità 3P supporta un import one-shot dall'account Claude.ai
@@ -129,6 +195,8 @@ Connect, Reconnect e refresh aggiornano soltanto i campi gestiti da ModelGlot. S
 - override dei modelli salvati dall'utente;
 - header personalizzati;
 - marketplace aggiuntivi e configurazioni personalizzate dei marketplace ufficiali;
+- server `managedMcpServers` aggiunti dall'utente, inclusi header e campi sconosciuti
+  che ModelGlot non legge né restituisce tramite API;
 - policy di egress esistenti, inclusa una lista vuota o ristretta.
 
 Se `coworkEgressAllowedHosts` non è presente, ModelGlot imposta `["*"]` per consentire a Cowork,
@@ -191,9 +259,11 @@ questo richiede ancora il lifecycle reversibile descritto in
 - In modalità 3P il sign-in standard Claude.ai e il gateway ModelGlot non governano la stessa
   sessione. Il Disconnect riporta al percorso di accesso standard quando il profilo ModelGlot era
   selezionato, ma non ricostruisce il profilo nativo precedente.
-- I connector ospitati da Anthropic e il contenuto sincronizzato dall'account Claude.ai
-  restano disponibili soltanto nel Desktop standard. Le estensioni locali 3P possono essere
-  installate dai marketplace configurati.
+- I connector dell'account etichettati **Made by Anthropic** e il contenuto
+  sincronizzato dall'account Claude.ai restano disponibili soltanto nel Desktop standard.
+  Il template Microsoft 365 remoto configurabile tramite `managedMcpServers` è un
+  percorso 3P distinto e non importa i connector dell'account. Le estensioni locali 3P
+  possono essere installate dai marketplace configurati.
 - La registrazione dei marketplace non installa plugin automaticamente e non garantisce la
   sincronizzazione continua dell'inventario Claude.ai.
 - L'import Claude.ai supportato da Desktop è una copia one-shot e deve essere abilitato
@@ -207,13 +277,14 @@ questo richiede ancora il lifecycle reversibile descritto in
 Test mirati per profilo, credenziali, marketplace e discovery:
 
 ```powershell
-uv run pytest -q tests/harnesses/test_claude_desktop_integration.py tests/api/test_claude_desktop_integration.py tests/api/test_model_listing.py
+uv run --locked pytest -q tests/harnesses/test_claude_desktop_integration.py tests/api/test_claude_desktop_integration.py tests/api/test_model_listing.py tests/runtime/test_integration_startup.py
+uv run --locked pytest -q e2e/test_claude_desktop_integration.py -n 0
 ```
 
 Controlli statici:
 
 ```powershell
-uv run ruff format --check src/modelglot/harnesses/claude_desktop_integration.py src/modelglot/api/model_catalog.py tests/harnesses/test_claude_desktop_integration.py tests/api/test_model_listing.py
-uv run ruff check src/modelglot/harnesses/claude_desktop_integration.py src/modelglot/api/model_catalog.py tests/harnesses/test_claude_desktop_integration.py tests/api/test_model_listing.py
-uv run ty check src/modelglot/harnesses/claude_desktop_integration.py src/modelglot/api/model_catalog.py
+uv run --locked ruff format --check src/modelglot/harnesses/claude_desktop_integration.py src/modelglot/api/admin_routes.py src/modelglot/runtime/integration_service.py tests/harnesses/test_claude_desktop_integration.py tests/api/test_claude_desktop_integration.py
+uv run --locked ruff check src/modelglot/harnesses/claude_desktop_integration.py src/modelglot/api/admin_routes.py src/modelglot/runtime/integration_service.py tests/harnesses/test_claude_desktop_integration.py tests/api/test_claude_desktop_integration.py
+uv run --locked pyrefly check
 ```

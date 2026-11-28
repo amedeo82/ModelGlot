@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from modelglot.config.server_urls import same_proxy_url
 from modelglot.core.json_types import JsonObject
@@ -27,6 +27,30 @@ _OFFICIAL_MARKETPLACES: tuple[tuple[str, str], ...] = (
     ("anthropics/claude-plugins-official", "claude-plugins-official"),
     ("anthropics/knowledge-work-plugins", "knowledge-work-plugins"),
 )
+_COMPOSIO_NAME = "ModelGlot Composio"
+_MICROSOFT_REMOTE_NAME = "ModelGlot Microsoft 365 Remote"
+_MICROSOFT_LOCAL_NAME = "ModelGlot Microsoft 365 Local"
+_MANAGED_MCP_NAMES = frozenset(
+    {_COMPOSIO_NAME, _MICROSOFT_REMOTE_NAME, _MICROSOFT_LOCAL_NAME}
+)
+_COMPOSIO_URL = "https://connect.composio.dev/mcp"
+_MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
+_MICROSOFT_REMOTE_SCOPE = (
+    "api://07c030f6-5743-41b7-ba00-0a6e85f37c17/access_as_user offline_access"
+)
+
+
+@dataclass(frozen=True)
+class Microsoft365Options:
+    mode: str
+    tenant_id: str
+    client_id: str
+
+
+@dataclass(frozen=True)
+class ManagedMcpOptions:
+    composio: bool = False
+    microsoft365: Microsoft365Options | None = None
 
 
 class ManagedDesktopError(ValueError):
@@ -305,13 +329,213 @@ def _sealed_current(profile: JsonObject, token: str, token_path: Path) -> bool:
     )
 
 
-def _current(library: _Library, values: JsonObject, token_path: Path) -> bool:
+def _normalized_microsoft_id(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(UUID(value.strip()))
+    except ValueError, AttributeError:
+        return None
+
+
+def _microsoft365_template(options: Microsoft365Options) -> JsonObject:
+    tenant_id = _normalized_microsoft_id(options.tenant_id)
+    client_id = _normalized_microsoft_id(options.client_id)
+    if (
+        not isinstance(options.mode, str)
+        or options.mode not in {"remote", "local"}
+        or tenant_id is None
+        or client_id is None
+    ):
+        raise ValueError("Invalid Microsoft 365 connector options")
+    if options.mode == "remote":
+        return {
+            "name": _MICROSOFT_REMOTE_NAME,
+            "url": _MICROSOFT_REMOTE_URL,
+            "transport": "http",
+            "oauth": {
+                "clientId": client_id,
+                "tenantId": tenant_id,
+                "scope": _MICROSOFT_REMOTE_SCOPE,
+            },
+        }
+    return {
+        "name": _MICROSOFT_LOCAL_NAME,
+        "server": "microsoft365",
+        "tenantId": tenant_id,
+        "clientId": client_id,
+    }
+
+
+def _managed_mcp_templates(
+    options: ManagedMcpOptions | None,
+) -> list[JsonObject] | None:
+    if options is None:
+        return None
+    templates: list[JsonObject] = []
+    if options.composio:
+        templates.append(
+            {
+                "name": _COMPOSIO_NAME,
+                "transport": "http",
+                "url": _COMPOSIO_URL,
+                "oauth": True,
+                "toolPolicy": {
+                    "COMPOSIO_SEARCH_TOOLS": "allow",
+                    "COMPOSIO_GET_TOOL_SCHEMAS": "allow",
+                    "COMPOSIO_WAIT_FOR_CONNECTIONS": "allow",
+                    "COMPOSIO_MULTI_EXECUTE_TOOL": "ask",
+                    "COMPOSIO_MANAGE_CONNECTIONS": "ask",
+                    "COMPOSIO_REMOTE_WORKBENCH": "blocked",
+                    "COMPOSIO_REMOTE_BASH_TOOL": "blocked",
+                },
+            }
+        )
+    if options.microsoft365 is not None:
+        templates.append(_microsoft365_template(options.microsoft365))
+    return templates
+
+
+def _managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
+    value = profile.get("managedMcpServers", [])
+    if not isinstance(value, list):
+        raise ValueError("Invalid Desktop managed MCP servers")
+    entries: list[JsonObject] = []
+    names: set[str] = set()
+    for entry in value:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid Desktop managed MCP server")
+        name = entry.get("name")
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError("Invalid or duplicate Desktop managed MCP server name")
+        names.add(name)
+        entries.append(cast(JsonObject, entry))
+    return entries
+
+
+def _managed_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
+    if name == _COMPOSIO_NAME:
+        return entry.get("url") == _COMPOSIO_URL
+    if name == _MICROSOFT_REMOTE_NAME:
+        return entry.get("url") == _MICROSOFT_REMOTE_URL
+    if name == _MICROSOFT_LOCAL_NAME:
+        return entry.get("server") == "microsoft365"
+    return True
+
+
+def _validated_managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
+    entries = _managed_mcp_entries(profile)
+    if any(
+        entry["name"] in _MANAGED_MCP_NAMES
+        and not _managed_mcp_identity_matches(entry, entry["name"])
+        for entry in entries
+    ):
+        raise ValueError("ModelGlot managed MCP server name is already used")
+    return entries
+
+
+def _managed_mcp_current(
+    profile: JsonObject, templates: list[JsonObject] | None
+) -> bool:
+    if templates is None:
+        return True
+    try:
+        entries = _validated_managed_mcp_entries(profile)
+    except ValueError:
+        return False
+    desired = {entry["name"]: entry for entry in templates}
+    owned = {
+        entry["name"]: entry for entry in entries if entry["name"] in _MANAGED_MCP_NAMES
+    }
+    return owned == desired
+
+
+def _ensure_managed_mcp_servers(
+    profile: JsonObject, templates: list[JsonObject] | None
+) -> None:
+    if templates is None:
+        return
+    entries = _validated_managed_mcp_entries(profile)
+    if "managedMcpServers" not in profile and not templates:
+        return
+    desired = {entry["name"]: entry for entry in templates}
+    merged: list[JsonObject] = []
+    present: set[str] = set()
+    for entry in entries:
+        name = entry["name"]
+        if name not in _MANAGED_MCP_NAMES:
+            merged.append(entry)
+            continue
+        replacement = desired.get(name)
+        if replacement is not None:
+            merged.append(replacement)
+            present.add(name)
+    for template in templates:
+        name = template["name"]
+        if name not in present:
+            merged.append(template)
+    if merged:
+        profile["managedMcpServers"] = merged
+    else:
+        profile.pop("managedMcpServers", None)
+
+
+def _connectors_status(profile: JsonObject | None) -> JsonObject:
+    status: JsonObject = {
+        "composio": {"enabled": False},
+        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "configuration_error": False,
+    }
+    if profile is None:
+        return status
+    try:
+        entries = _validated_managed_mcp_entries(profile)
+    except ValueError:
+        status["configuration_error"] = True
+        return status
+    microsoft = cast(dict[str, object], status["microsoft_365"])
+    for entry in entries:
+        name = entry["name"]
+        if name == _COMPOSIO_NAME:
+            cast(dict[str, object], status["composio"])["enabled"] = True
+            continue
+        if name not in {_MICROSOFT_REMOTE_NAME, _MICROSOFT_LOCAL_NAME}:
+            continue
+        if microsoft["mode"] != "disabled":
+            status["configuration_error"] = True
+            continue
+        if name == _MICROSOFT_REMOTE_NAME:
+            oauth = entry.get("oauth")
+            if not isinstance(oauth, dict):
+                status["configuration_error"] = True
+                continue
+            tenant_id = _normalized_microsoft_id(oauth.get("tenantId"))
+            client_id = _normalized_microsoft_id(oauth.get("clientId"))
+            mode = "remote"
+        else:
+            tenant_id = _normalized_microsoft_id(entry.get("tenantId"))
+            client_id = _normalized_microsoft_id(entry.get("clientId"))
+            mode = "local"
+        if tenant_id is None or client_id is None:
+            status["configuration_error"] = True
+            continue
+        microsoft.update({"mode": mode, "tenant_id": tenant_id, "client_id": client_id})
+    return status
+
+
+def _current(
+    library: _Library,
+    values: JsonObject,
+    token_path: Path,
+    managed_mcp: list[JsonObject] | None,
+) -> bool:
     profile = library.profile
     return (
         library.active
         and profile is not None
         and _owned(profile)
         and _official_marketplaces_enabled(profile)
+        and _managed_mcp_current(profile, managed_mcp)
         and all(
             profile.get(key) == value
             for key, value in values.items()
@@ -371,13 +595,19 @@ def _ensure_official_marketplaces(profile: JsonObject) -> None:
     profile["allowedPluginMarketplaces"] = marketplaces
 
 
-def _update_profile(library: _Library, values: JsonObject, token_path: Path) -> bool:
+def _update_profile(
+    library: _Library,
+    values: JsonObject,
+    token_path: Path,
+    managed_mcp: list[JsonObject] | None,
+) -> bool:
     profile = dict(library.profile or {})
     token = str(values[_KEY])
     headers = {
         k: v for k, v in _headers(profile).items() if k.lower() != _VIEW_HEADER.lower()
     }
     headers[_VIEW_HEADER] = "claude-desktop"
+    _ensure_managed_mcp_servers(profile, managed_mcp)
     sealed = _sealed_current(profile, token, token_path)
     if not sealed and profile.get(_KEY) != token:
         # Forget the old token first: if remembering the new one then fails,
@@ -457,16 +687,52 @@ def _disconnect(library: _Library, path: Path, intent: bool | None) -> None:
     path.unlink(missing_ok=True)
 
 
+def configure_managed_mcp(
+    root: Path,
+    proxy_root_url: str,
+    auth_token: str,
+    options: ManagedMcpOptions,
+    *,
+    disconnect_path: Path,
+) -> JsonObject:
+    templates = _managed_mcp_templates(options)
+    if templates is None:
+        raise ValueError("Managed MCP options are required")
+    library = _load(root)
+    if _disconnect_intent(disconnect_path, root) is not None:
+        raise PendingDisconnectError
+    if not library.active or library.profile is None:
+        raise ValueError(
+            "Claude Desktop must be connected before configuring connectors"
+        )
+    _update_profile(
+        library,
+        _values(proxy_root_url, auth_token),
+        _token_path(disconnect_path),
+        templates,
+    )
+    return configure(root, proxy_root_url, auth_token, disconnect_path=disconnect_path)
+
+
 def refresh_connected(
-    root: Path, proxy_root_url: str, auth_token: str, *, disconnect_path: Path
+    root: Path,
+    proxy_root_url: str,
+    auth_token: str,
+    *,
+    disconnect_path: Path,
+    managed_mcp: ManagedMcpOptions | None = None,
 ) -> bool:
+    templates = _managed_mcp_templates(managed_mcp)
     library = _load(root)
     if _disconnect_intent(disconnect_path, root) is not None:
         return False
     if not library.active or library.profile is None:
         return False
     return _update_profile(
-        library, _values(proxy_root_url, auth_token), _token_path(disconnect_path)
+        library,
+        _values(proxy_root_url, auth_token),
+        _token_path(disconnect_path),
+        templates,
     )
 
 
@@ -477,7 +743,9 @@ def configure(
     connected: bool | None = None,
     *,
     disconnect_path: Path,
+    managed_mcp: ManagedMcpOptions | None = None,
 ) -> JsonObject:
+    templates = _managed_mcp_templates(managed_mcp) if connected is not False else None
     library = _load(root)
     disconnect_path = disconnect_path.resolve()
     token_path = _token_path(disconnect_path)
@@ -490,7 +758,7 @@ def configure(
         if not library.entries:
             library.validate_default()
             library.entries = [library.ensure_default()]
-        _update_profile(library, values, token_path)
+        _update_profile(library, values, token_path, templates)
         entries = [entry for entry in library.entries if entry["id"] != MODELGLOT_ID]
         entries.append({"id": MODELGLOT_ID, "name": "ModelGlot"})
         metadata = dict(library.metadata or {})
@@ -508,10 +776,11 @@ def configure(
     )
     if is_connected:
         is_connected = _current(
-            library, _values(proxy_root_url, auth_token), token_path
+            library, _values(proxy_root_url, auth_token), token_path, templates
         )
     return {
         "connected": is_connected,
         "disconnect_pending": _disconnect_intent(disconnect_path, root) is not None,
+        "connectors": _connectors_status(library.profile),
         "paths": library.paths() | {"disconnect_record": str(disconnect_path)},
     }

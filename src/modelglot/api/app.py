@@ -27,6 +27,7 @@ from modelglot.core.diagnostics import (
     safe_exception_message,
 )
 from modelglot.core.gemini import gemini_error_payload
+from modelglot.core.json_types import JsonObject
 from modelglot.core.openai_responses import openai_error_payload
 from modelglot.core.trace import (
     extract_claude_session_id_from_headers,
@@ -120,7 +121,13 @@ def create_app(services: ApiServices) -> FastAPI:
         except Exception as error:
             body = {"_json_error": type(error).__name__}
 
-        message_summary, tool_names = summarize_request_validation_body(body)
+        redact_connector_payload = (
+            request.url.path == "/admin/api/integrations/claude-desktop/connectors"
+        )
+        message_summary: list[JsonObject] = []
+        tool_names: list[str] = []
+        if not redact_connector_payload:
+            message_summary, tool_names = summarize_request_validation_body(body)
         errors: Sequence[ErrorDetails] = exc.errors()
         trace_event(
             stage="ingress",
@@ -128,7 +135,7 @@ def create_app(services: ApiServices) -> FastAPI:
             source="api",
             path=request.url.path,
             query={
-                key: "[REDACTED]" if key == "key" else value
+                key: "[REDACTED]" if redact_connector_payload or key == "key" else value
                 for key, value in request.query_params.items()
             },
             error_locs=[list(error["loc"]) for error in errors],
@@ -149,7 +156,7 @@ def create_app(services: ApiServices) -> FastAPI:
                     message=message, error_type="invalid_request_error"
                 ),
             )
-        if request.url.path == "/admin/api/config/apply":
+        if request.url.path == "/admin/api/config/apply" or redact_connector_payload:
             return JSONResponse(
                 status_code=422,
                 content={

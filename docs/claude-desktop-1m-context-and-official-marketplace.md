@@ -1,7 +1,7 @@
 # Claude Desktop: contesto 1M e marketplace ufficiali
 
 Status: ricerca e implementazione completate
-Data: 2026-11-17
+Data: 2026-11-17; provisioning connettori implementato il 2026-11-28
 Ambito: profilo gateway ModelGlot per Claude Desktop in modalità third-party (3P)
 
 Panoramica del profilo ModelGlot e delle altre migliorie implementate:
@@ -242,6 +242,21 @@ sull'infrastruttura Anthropic e restano disponibili soltanto nel Desktop standar
 estensioni desktop locali sono caricate in 3P quando
 `isDesktopExtensionEnabled` è attivo, ma la documentazione non offre una sincronizzazione
 dell'inventario installato sull'account.
+
+Dal 2026-11-28 la finestra Admin del profilo supporta il provisioning esplicito di
+**Composio** e dei connettori **Microsoft 365 remoto** e **locale built-in**. Composio è
+la scelta raccomandata: il toolkit `MICROSOFT_365` copre tramite Microsoft Graph Outlook,
+OneDrive, OneNote, Teams, SharePoint, Excel, Word, PowerPoint, To Do e Bookings, oltre agli
+altri servizi disponibili tramite la stessa connessione MCP. Ogni app upstream richiede una
+concessione OAuth distinta. Il connettore Microsoft 365 diretto resta un'opzione
+specialistica per esigenze specifiche di Graph, consent, data path o Conditional Access;
+i due percorsi non vanno attivati insieme per impostazione predefinita.
+
+La configurazione effettiva, i prerequisiti Entra/OAuth, i frammenti JSON, l'egress, le
+policy iniziali e i test sono descritti nel
+[piano di provisioning dei connettori gestiti](claude-desktop-gateway-login-implementation-plan.md#7-managed-connector-provisioning--microsoft-365-and-composio).
+Le entry MCP personalizzate e quelle configurate da ModelGlot sono conservate dal refresh;
+i connettori restano sempre opt-in e il loro OAuth viene completato dentro Claude Desktop.
 
 La Plugins API beta per organizzazioni Enterprise può essere valutata come pipeline di
 inventario e ripubblicazione controllata: elencare plugin organizzativi, revisionarli e
