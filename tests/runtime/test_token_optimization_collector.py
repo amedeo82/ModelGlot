@@ -113,9 +113,52 @@ async def test_collector_uses_fixed_direct_argv_and_sanitized_success_contract()
     assert "RTK_TELEMETRY_DISABLED" not in headroom_call["env"]
     assert all("ANTHROPIC_AUTH_TOKEN" not in call["env"] for call in calls)
     assert all("AWS_SECRET_ACCESS_KEY" not in call["env"] for call in calls)
-    assert all(call["timeout"] == 3.0 for call in calls)
+    assert all(
+        call["timeout"] == (3.0 if "rtk" in call["argv"][0] else 10.0) for call in calls
+    )
     assert all("history" not in call["argv"] for call in calls)
     assert "/tools/" not in json.dumps(payload)
+
+
+@pytest.mark.asyncio
+async def test_headroom_cold_start_has_an_independent_bounded_budget() -> None:
+    calls: list[ProcessCall] = []
+    base = successful_runner(calls, headroom="headroom_populated.json")
+
+    def run(
+        argv: Sequence[str],
+        *,
+        env: dict[str, str],
+        timeout: float,
+        max_output_bytes: int,
+    ) -> ProcessResult:
+        if "savings" in argv and timeout < 5:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return base(
+            argv,
+            env=env,
+            timeout=timeout,
+            max_output_bytes=max_output_bytes,
+        )
+
+    collector = ExternalTokenOptimizationCollector(
+        executable_resolver=resolver,
+        process_runner=run,
+    )
+
+    payload = await collector.collect()
+
+    optimizations = object_payload(payload["optimizations"])
+    assert object_payload(optimizations["headroom"])["state"] == "available"
+    assert object_payload(optimizations["rtk"])["state"] == "available"
+    assert all(
+        call["timeout"] == 10.0
+        for call in calls
+        if call["argv"][0].endswith("headroom")
+    )
+    assert all(
+        call["timeout"] == 3.0 for call in calls if call["argv"][0].endswith("rtk")
+    )
 
 
 @pytest.mark.asyncio

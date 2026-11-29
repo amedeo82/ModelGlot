@@ -346,6 +346,21 @@ estensioni desktop locali sono caricate in 3P quando
 `isDesktopExtensionEnabled` è attivo, ma la documentazione non offre una sincronizzazione
 dell'inventario installato sull'account.
 
+La strategia raccomandata è **Composio Connect come connettore predefinito**: il suo toolkit
+`MICROSOFT_365` copre tramite Microsoft Graph Outlook, OneDrive, OneNote, Teams, SharePoint,
+Excel, Word, PowerPoint, To Do e Bookings, oltre agli altri servizi disponibili tramite la
+stessa connessione MCP. Ogni app upstream richiede comunque una concessione OAuth distinta.
+Il connettore **Microsoft 365 remoto** (il template mostrato nella finestra 3P) e
+l'alternativa **locale built-in** restano opzioni specialistiche per esigenze specifiche di
+Graph, consent, data path o Conditional Access; i due percorsi non vanno attivati insieme per
+impostazione predefinita.
+
+Il [piano di provisioning dei connettori gestiti](claude-desktop-gateway-login-implementation-plan.md#7-managed-connector-provisioning--microsoft-365-and-composio)
+contiene prerequisiti Entra/OAuth, frammenti JSON, egress, policy iniziali, il percorso CLI
+separato per Claude Code e i test di accettazione. Le voci inserite manualmente nel profilo
+ModelGlot sono già conservate dal refresh; i template e i controlli Admin automatici restano
+un follow-up esplicito e non vengono attivati da Connect.
+
 La Plugins API beta per organizzazioni Enterprise può essere valutata come pipeline di
 inventario e ripubblicazione controllata: elencare plugin organizzativi, revisionarli e
 pubblicarli in un marketplace governato. Non è un'API di sincronizzazione del profilo

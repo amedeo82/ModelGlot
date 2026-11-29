@@ -569,6 +569,8 @@ def _usage_payload() -> _UsagePayload:
                         "kind": "request_input",
                         "provider_id": "provider",
                         "provider_model": "model",
+                        "provider_display_name": "NVIDIA NIM",
+                        "model_display_name": "MiniMax M3.1 Flash",
                         "context_used_tokens": 25,
                         "context_window_tokens": 100,
                         "utilization_percent": 25.0,
@@ -588,6 +590,8 @@ def _usage_payload() -> _UsagePayload:
                         "kind": "code_session_current",
                         "provider_id": "provider",
                         "provider_model": "model",
+                        "provider_display_name": "NVIDIA NIM",
+                        "model_display_name": "MiniMax M3.1 Flash",
                         "context_used_tokens": 50,
                         "context_window_tokens": 100,
                         "utilization_percent": 50.0,
@@ -645,11 +649,24 @@ def test_usage_context_trends_filters_and_csv_download(
     expect(page.locator("#usageRows tr")).to_have_count(1)
     expect(page.locator("#usageRows")).to_contain_text("40")
     expect(page.locator("#requestContextRows")).to_contain_text("25%")
+    expect(page.locator("#requestContextRows")).to_contain_text(
+        "NVIDIA NIM / MiniMax M3.1 Flash"
+    )
     expect(page.locator("#codeContextRows")).to_contain_text("50%")
+    expect(page.locator("#codeContextRows")).to_contain_text(
+        "NVIDIA NIM / MiniMax M3.1 Flash"
+    )
     expect(page.locator("#requestContextSummary")).to_contain_text("Average 25%")
     expect(page.locator("#codeContextSummary")).to_contain_text("Average 50%")
     expect(page.locator("#modelglotTrendValues")).to_contain_text("2026-11-17: 40")
     expect(page.locator("#rtkTrendValues")).to_contain_text("2026-11-17: 60")
+    expect(page.locator("#modelglotTrend svg")).to_be_visible()
+    expect(page.locator("#rtkTrend svg")).to_be_visible()
+    expect(page.locator("#modelglotTrend .trend-bar")).to_have_count(1)
+    expect(page.locator("#rtkTrend .trend-bar")).to_have_count(1)
+    expect(page.locator("#modelglotTrend .trend-grid-line")).to_have_count(5)
+    expect(page.locator("#modelglotTrendTotal")).to_have_text("40")
+    expect(page.locator("#rtkTrendTotal")).to_have_text("60")
     expect(page.locator("#usageCoverage")).to_contain_text("SQLite durable usage")
     expect(page.locator("#usageCoverage")).to_contain_text("Retention 30 days")
 
@@ -663,6 +680,91 @@ def test_usage_context_trends_filters_and_csv_download(
     with page.expect_download() as download_info:
         page.locator("#usageExport").click()
     assert download_info.value.suggested_filename == "modelglot-usage.csv"
+
+
+def test_usage_grouping_hides_only_inapplicable_identity_columns(
+    page: Page, admin_base_url: str
+) -> None:
+    _route_report(page, _report())
+
+    def usage_response(route: Route) -> None:
+        group_by = route.request.url.rsplit("group_by=", 1)[1].split("&", 1)[0]
+        payload = _usage_payload()
+        payload["group_by"] = group_by
+        if group_by != "day":
+            payload["rows"][0].update(
+                day=None,
+                provider_id="nvidia_nim",
+                gateway_model="nvidia_nim/minimaxai/minimax-m3.1-flash"
+                if group_by == "model"
+                else None,
+                provider_model="minimaxai/minimax-m3.1-flash"
+                if group_by == "model"
+                else None,
+            )
+        route.fulfill(json=payload)
+
+    page.route("**/admin/api/usage?**", usage_response)
+    _open_token_optimization(page, admin_base_url)
+
+    expect(page.locator('th[data-usage-column="day"]')).to_be_visible()
+    expect(page.locator('th[data-usage-column="provider"]')).to_be_hidden()
+    expect(page.locator('th[data-usage-column="gateway"]')).to_be_hidden()
+    expect(page.locator('th[data-usage-column="providerModel"]')).to_be_hidden()
+    expect(page.locator("#usageRows")).not_to_contain_text("Unknown")
+    expect(page.locator("#usageGroupingNote")).to_contain_text(
+        "Daily rows combine all providers and models"
+    )
+
+    page.locator("#usageGroupBy").select_option("provider")
+    page.locator("#usageRefresh").click()
+    expect(page.locator("#usageTable")).to_have_attribute("data-group-by", "provider")
+    expect(page.locator('th[data-usage-column="day"]')).to_be_hidden()
+    expect(page.locator('th[data-usage-column="provider"]')).to_be_visible()
+    expect(page.locator('th[data-usage-column="gateway"]')).to_be_hidden()
+    expect(page.locator('th[data-usage-column="providerModel"]')).to_be_hidden()
+    expect(page.locator("#usageRows")).to_contain_text("nvidia_nim")
+    expect(page.locator("#modelglotTrend")).to_contain_text(
+        "Select Day (UTC) to view daily ModelGlot usage"
+    )
+
+    page.locator("#usageGroupBy").select_option("model")
+    page.locator("#usageRefresh").click()
+    expect(page.locator("#usageTable")).to_have_attribute("data-group-by", "model")
+    expect(page.locator('th[data-usage-column="day"]')).to_be_hidden()
+    expect(page.locator('th[data-usage-column="provider"]')).to_be_visible()
+    expect(page.locator('th[data-usage-column="gateway"]')).to_be_visible()
+    expect(page.locator('th[data-usage-column="providerModel"]')).to_be_visible()
+    expect(page.locator("#usageRows")).to_contain_text(
+        "nvidia_nim/minimaxai/minimax-m3.1-flash"
+    )
+
+
+def test_daily_trend_distinguishes_unknown_zero_and_reported_totals(
+    page: Page, admin_base_url: str
+) -> None:
+    _route_report(page, _report())
+    payload = _usage_payload()
+    unknown = dict(payload["rows"][0])
+    unknown.update(day="2026-11-16", output_tokens=None)
+    zero = dict(payload["rows"][0])
+    zero.update(day="2026-11-15", output_tokens=0)
+    payload["rows"].extend([unknown, zero])
+    page.route("**/admin/api/usage?**", lambda route: route.fulfill(json=payload))
+    _open_token_optimization(page, admin_base_url)
+
+    expect(page.locator("#modelglotTrendTotal")).to_have_text("40")
+    expect(page.locator("#modelglotTrend .trend-missing-marker")).to_have_count(1)
+    expect(page.locator('#modelglotTrend .trend-bar[data-state="zero"]')).to_have_count(
+        1
+    )
+    expect(
+        page.locator('#modelglotTrend .trend-bar[data-state="reported"]')
+    ).to_have_count(1)
+    expect(page.locator("#modelglotTrendValues")).to_contain_text(
+        "2026-11-16: Not reported"
+    )
+    expect(page.locator("#modelglotTrendValues")).to_contain_text("2026-11-15: 0")
 
 
 def test_usage_failure_does_not_hide_external_or_previous_usage(

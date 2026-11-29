@@ -11,6 +11,12 @@ Il piano conserva l'architettura esistente: una sola integrazione, basata sulla 
 e sul file `config.toml`, serve Codex CLI, Codex IDE extension e Codex locale in ChatGPT
 Desktop.
 
+Per titoli, descrizioni e metadati del catalogo, la sorgente di verità è il contratto condiviso in
+[`model-display-names-implementation-plan.md`](model-display-names-implementation-plan.md) Wave 5 e
+[`admin-model-picker-enrichment-implementation-plan.md`](admin-model-picker-enrichment-implementation-plan.md)
+Wave 6. Questa integrazione valida soltanto pubblicazione e consumo dello stesso snapshot: non
+introduce resolver, mapping provider, cache o enrichment Codex-specifici.
+
 Non sono previsti:
 
 - una seconda configurazione Codex;
@@ -34,15 +40,16 @@ indipendenti. La merge avviene solo dopo il rispetto dei criteri di accettazione
 | S05 | Verificare il tool loop Responses | P0 | pending live validation | S03, S04 | Test live e smoke test |
 | S06 | Gestire il riavvio e il refresh del client | P1 | completed | S02, S05 | Refresh verificato end-to-end |
 | S07 | Introdurre metadata di versione del catalogo | P1 | completed | S04 | Schema versionato |
-| S08 | Validare il catalogo per versione client | P1 | pending live validation | S07 | Validator e matrice compatibilità |
+| S08 | Validare il catalogo per versione client | P1 | pending Wave 5 manager integration + live validation | S07, Wave 5 S5.1 | Validator e matrice compatibilità |
 | S09 | Rilevare il Codex CLI bundled | P2 | pending | S07 | Detection best-effort |
 | S10 | Documentare sicurezza, troubleshooting e rollback | P0 | completed | S03, S05, S06 | Runbook operativo |
-| S11 | Eseguire la release qualification completa | P0 | pending | S01–S10 | Report di rilascio |
+| S11 | Eseguire la release qualification completa | P0 | pending | S01–S08, S10; S09 solo se disponibile | Report di rilascio |
 
 Gli step S02, S03, S04, S06, S07 e S10 sono implementati nel codice e coperti dai test
-automatici. S01, S05 e S08 richiedono una o più versioni reali della ChatGPT desktop app e
-restano quindi pending fino alla qualificazione manuale. S09 è opzionale e non blocca la
-prima release.
+automatici. S01 e S05 richiedono una o più versioni reali della ChatGPT desktop app. S08 richiede
+prima la pubblicazione metadata-only attraverso il manager reale definita da Wave 5 S5.1 e poi la
+qualificazione live; non è più soltanto una validazione manuale dello schema. S09 resta opzionale e
+non blocca la prima release né S11.
 
 ## 3. Fase 0 — Preparazione e baseline
 
@@ -445,13 +452,26 @@ Garantire che la versione desktop del Codex client accetti il catalogo generato.
 3. Definire una policy di fallback conservativa per versioni non riconosciute.
 4. Salvare un report di validazione nella diagnosi, senza segreti.
 5. Aggiungere fixture per le versioni client note.
+6. Riutilizzare il fixture bundle condiviso Wave 5/Wave 6 per un modello first-party, un partner
+   ospitato da NVIDIA con canonical lab diverso, due hosting con lo stesso upstream ID e un provider
+   custom/unmapped senza enrichment esterno.
+7. Verificare che il catalogo generato attraverso il vero `ProviderRuntimeManager` conservi slug e
+   routing ID, riporti titolo/descrizione della stessa revisione applicativa e non trasformi il
+   `canonical_model_id` del lab in identità Codex.
+8. Ripetere la pubblicazione dopo un refresh dei soli titoli/metadati: il contenuto deve corrispondere
+   alla nuova revisione interna senza duplicare modelli, alias o voci TOML e senza aggiungere un campo
+   revisione non supportato. Cold load, nuova sessione, Refresh e riavvio sono scenari distinti per
+   versione del client; il contenuto precedente è ammesso solo prima del boundary documentato e un
+   test di solo riavvio non dimostra hot reload.
 
 **File coinvolti**
 
 - `src/modelglot/harnesses/codex_model_catalog.py`;
 - `src/modelglot/harnesses/codex_integration.py`;
-- nuovi fixture di test, se necessario;
-- `tests/harnesses/test_codex_integration.py`.
+- `src/modelglot/runtime/provider_manager.py` e `src/modelglot/runtime/codex_catalog.py` per il test
+  del confine reale manager → publisher;
+- fixture condivisi della matrice Wave 5/Wave 6;
+- `tests/harnesses/test_codex_integration.py` e `tests/runtime/test_codex_catalog.py`.
 
 **Criteri di accettazione**
 
@@ -459,13 +479,22 @@ Garantire che la versione desktop del Codex client accetti il catalogo generato.
 - Una versione incompatibile produce un warning o un errore comprensibile.
 - Il fallback non dichiara capability non verificate.
 - Il report consente di riprodurre la diagnosi.
+- Codex CLI, IDE extension e Codex locale in ChatGPT Desktop ricevono gli stessi slug e le stesse
+  informazioni supportate dalla stessa revisione; un partner hosted non eredita limiti o capability
+  dal lab canonico o da un altro hosting.
+- Un refresh metadata-only attraversa il manager reale e aggiorna il catalogo senza richiedere una
+  variazione dei model infos runtime.
 
 **Test**
 
 - fixture per versione supportata;
 - fixture per versione incompatibile;
 - fixture per versione sconosciuta;
-- test con catalogo modificato.
+- test con catalogo modificato;
+- test manager → publisher con cache esterna presente, assente e aggiornata dopo la prima
+  pubblicazione;
+- validazione live della stessa fixture hosted/partner su Codex CLI, IDE e ChatGPT Desktop, con
+  controllo esplicito del reload dopo refresh.
 
 **Rollback**
 
@@ -602,7 +631,10 @@ regressioni.
 6. Verificare che il file TOML non contenga token.
 7. Verificare il binding loopback e l'autenticazione proxy.
 8. Verificare il tool loop e il follow-up conversazionale.
-9. Preparare le note di rilascio con supporto, limiti e problemi noti.
+9. Verificare tramite contenuto e diagnostica non sensibile che il catalogo pubblicato corrisponda
+   alla revisione interna arricchita attesa e che ogni consumer lo ricarichi al proprio boundary
+   documentato senza modificare slug, selezione o fallback.
+10. Preparare le note di rilascio con supporto, limiti e problemi noti.
 
 **Comandi di verifica**
 
@@ -624,6 +656,9 @@ in `pyproject.toml` o in `AGENTS.md`, se presenti.
 - Tutti i test automatici pertinenti passano.
 - Lint e typecheck passano.
 - La matrice live non presenta regressioni sui client dichiarati supportati.
+- Ogni consumer dimostra il proprio boundary di reload con contenuto aggiornato dopo un refresh
+  metadata-only; slug, selezione, fallback e stato persistito prima/dopo refresh e restart restano
+  coerenti e non viene serializzato un campo revisione non supportato.
 - Nessun segreto compare nei file o nei log.
 - Le note di rilascio indicano chiaramente i limiti Chat/Cloud.
 - Il rollback è stato provato almeno una volta.

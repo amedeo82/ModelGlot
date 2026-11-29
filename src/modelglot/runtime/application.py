@@ -632,13 +632,19 @@ def _with_context_utilization(
     runtime: ApplicationRuntime, result: UsageQueryResult
 ) -> JsonObject:
     try:
+        catalog_models = read_model_catalog(runtime.provider_manager).models
         limits: dict[str, int | None] = {
             model.provider_model_ref: model.context_window_tokens
-            for model in read_model_catalog(runtime.provider_manager).models
+            for model in catalog_models
+        }
+        presentations: dict[str, tuple[str | None, str]] = {
+            model.provider_model_ref: (model.description, model.display_name)
+            for model in catalog_models
         }
     except Exception as exc:
-        logger.debug("Context limits unavailable: exc_type={}", type(exc).__name__)
+        logger.debug("Context metadata unavailable: exc_type={}", type(exc).__name__)
         limits = {}
+        presentations = {}
     generated_at = datetime.fromisoformat(
         str(result.payload["generated_at"]).replace("Z", "+00:00")
     )
@@ -649,12 +655,17 @@ def _with_context_utilization(
             if sample.provider_id and sample.provider_model
             else None
         )
+        provider_display_name, model_display_name = (
+            presentations.get(reference, (None, None)) if reference else (None, None)
+        )
         request_rows.append(
             _context_row(
                 kind="request_input",
                 provider_id=sample.provider_id,
                 gateway_model=sample.gateway_model,
                 provider_model=sample.provider_model,
+                provider_display_name=provider_display_name,
+                model_display_name=model_display_name,
                 used=sample.usage.input_total_tokens,
                 limit=limits.get(reference) if reference else None,
                 sampled_at=sample.created_at,
@@ -666,12 +677,19 @@ def _with_context_utilization(
         provider_id, separator, provider_model = (sample.context_model or "").partition(
             "/"
         )
+        provider_display_name, model_display_name = (
+            presentations.get(sample.context_model, (None, None))
+            if sample.context_model
+            else (None, None)
+        )
         code_rows.append(
             _context_row(
                 kind="code_session_current",
                 provider_id=provider_id if separator else None,
                 gateway_model=sample.context_model,
                 provider_model=provider_model if separator else None,
+                provider_display_name=provider_display_name,
+                model_display_name=model_display_name,
                 used=sample.context_used_tokens,
                 limit=limits.get(sample.context_model)
                 if sample.context_model
@@ -706,6 +724,8 @@ def _context_row(
     provider_id: str | None,
     gateway_model: str | None,
     provider_model: str | None,
+    provider_display_name: str | None,
+    model_display_name: str | None,
     used: int | None,
     limit: int | None,
     sampled_at: datetime | None,
@@ -734,6 +754,8 @@ def _context_row(
         "provider_id": provider_id,
         "gateway_model": gateway_model,
         "provider_model": provider_model,
+        "provider_display_name": provider_display_name,
+        "model_display_name": model_display_name,
         "context_used_tokens": used,
         "context_window_tokens": confirmed_limit,
         "utilization_percent": percentage,

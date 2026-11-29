@@ -490,13 +490,22 @@ answers:
   overlap, so values are never added across tools and never presented as provider
   usage, billing or monetary savings. Missing tools, timeouts, invalid output and
   zero reports have distinct states and do not prove tool inactivity.
+- **Cold starts remain bounded.** Headroom report and optional version calls use an
+  independent 10-second startup budget, while RTK calls retain their 3-second budget.
+  A slow version command never invalidates a valid savings report, and every command
+  still has bounded execution time and captured output.
 - **One logical request, one finalized result.** A client request is finalized once,
   using its winning terminal attempt. Retries, fallback attempts, failed-attempt
   tokens and pre-flight input estimates stay separate, and missing provider values
   remain unknown instead of becoming zero.
 - **Context populations are not combined.** Percentages appear only with a positive
   provider-confirmed context limit and a sample timestamp; the 200k client default
-  is not treated as a confirmed limit.
+  is not treated as a confirmed limit. Provider and model labels come from the same
+  catalog used by Model Config, with canonical IDs retained as fallback.
+- **Grouping and trends stay truthful.** Day, provider, and model columns appear only
+  when they apply to the selected aggregate; daily rows explain that they combine all
+  providers and models. Native SVG trend charts include UTC scales, date labels, period
+  totals, and accessible daily values. Missing samples remain unknown rather than zero.
 - **Retention and export are explicit.** Usage metadata shares ModelGlot's SQLite
   database with 30-day retention and a 50,000-row cap. CSV export contains the same
   filtered aggregate rows visible in the table, up to 5,000 rows, with their basis
