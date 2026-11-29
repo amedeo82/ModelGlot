@@ -417,8 +417,10 @@ Open **Admin UI → Model Config → Model Routing** to choose an effort beside 
 ## Model Names You Can Read
 
 The Admin model picker shows a readable title, the provider, an optional attributed
-description and the canonical `provider/model` reference. It saves only the canonical
-reference, so routing never depends on a display name.
+description and capability/limit badges. It saves only the canonical `provider/model`
+reference, which remains in component state, search, accessibility identity and Apply
+payloads without being rendered in normal model information. Routing therefore never
+depends on a display name.
 
 Titles are resolved in this order:
 
@@ -514,9 +516,10 @@ ModelGlot can execute the Anthropic server-tool shapes used by Claude Code:
 - `web_fetch_20250910` when the client explicitly forces a `web_fetch` tool.
 
 The feature is enabled by default and can be managed in **Admin UI → Model Config →
-Web Tools**. Automatic search currently supports Claude Code's server-tool-only
-request shape; mixed tools, automatic `web_fetch` and other Anthropic server-tool
-choices are rejected with a clear error.
+Web Tools**. Automatic search supports `web_search_20250305` either alone or alongside
+ordinary custom tools with `auto` or `any` tool choice. Automatic `web_fetch`, other
+Anthropic server-tool families and custom-tool constraints that cannot be represented
+in the translated provider request are rejected with a clear error.
 
 <div align="center">
   <img src="assets/admin-web-tools.png" alt="ModelGlot Admin UI showing model routing and the Web Tools configuration" width="900">

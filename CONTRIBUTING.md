@@ -84,6 +84,11 @@ Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also
 - [`docs/admin-model-picker-enrichment-implementation-plan.md`](docs/admin-model-picker-enrichment-implementation-plan.md) tracks the implementation, verification results, and the approved catalog-metadata contract.
 - [`docs/hot-to-use-models.dev.md`](docs/hot-to-use-models.dev.md) documents the models.dev endpoints and usage.
 
+### Token optimization and usage
+
+- [`docs/token-optimization-admin-analysis.md`](docs/token-optimization-admin-analysis.md) records the original measurement analysis and the shipped persistence/Admin deltas.
+- [`docs/token-optimization-admin-implementation-plan.md`](docs/token-optimization-admin-implementation-plan.md) tracks the implemented S0–S4.2 dashboard, usage, trends, and export work; S4.3 approximate cost estimation remains deliberately disabled.
+
 ### Code sessions and web tools
 
 - [`docs/code-sessions.md`](docs/code-sessions.md) documents the implemented browser Code-session workflow, Admin API, persistence model, and current limitations.
@@ -92,6 +97,7 @@ Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also
 ### Desktop integrations
 
 - [`docs/claude-desktop-modelglot-profile.md`](docs/claude-desktop-modelglot-profile.md) documents the implemented ModelGlot-owned Claude Desktop 3P profile and its user-visible improvements.
+- [`docs/chatgpt-desktop-codex-desktop-integration-analysis.md`](docs/chatgpt-desktop-codex-desktop-integration-analysis.md) and [`docs/chatgpt-desktop-codex-desktop-integration-implementation-plan.md`](docs/chatgpt-desktop-codex-desktop-integration-implementation-plan.md) cover the shared Codex CLI/IDE/ChatGPT Desktop integration, its implemented deltas, and the remaining live qualification work.
 - [`docs/claude-desktop-gateway-login-analysis.md`](docs/claude-desktop-gateway-login-analysis.md) and [`docs/claude-desktop-gateway-login-implementation-plan.md`](docs/claude-desktop-gateway-login-implementation-plan.md) cover the proposed reversible Claude Desktop gateway/login lifecycle.
 - [`docs/claude-desktop-1m-context-and-official-marketplace.md`](docs/claude-desktop-1m-context-and-official-marketplace.md) records the implemented Desktop 3P 1M-context preference and official marketplace configuration, and the verified design for one-time Claude.ai import.
 - [`docs/desktop-branded-notifications-analysis.md`](docs/desktop-branded-notifications-analysis.md) records the implemented Windows notification path and the remaining macOS native work.

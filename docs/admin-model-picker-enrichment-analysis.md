@@ -20,7 +20,13 @@ Related documents:
 > `logo_filename` assets already shown on the Admin Providers screen; models.dev logos are not
 > downloaded for providers. Capability/limit facts use meaningful static SVG icons, and the
 > canonical reference is no longer rendered in visible model information: it remains only in
-> component state, data attributes, search, and Apply payloads.
+> component state, data attributes, search, accessibility identity, and Apply payloads.
+>
+> **Document scope — 2026-11-28.** The Executive Summary and sections 1–9 below preserve the
+> pre-implementation baseline and the original recommendations. Where they describe a visible
+> canonical reference or provider-only badges, the implementation updates above and the
+> Implementation Record take precedence. Sections 10–12 likewise retain the original risk and
+> decision record rather than describing additional pending work.
 
 ---
 
@@ -531,11 +537,13 @@ namespace exposes source provider, lab, freshness, exact limits, and logo URLs w
 filesystem probes in model serialization. The NVIDIA fixtures retain MiniMax `262144/262144` and
 Gemma `256000/16384`; descriptions such as `1M context` never populate numeric fields.
 
-Provider/lab SVGs download from fixed models.dev paths only during the existing background refresh.
-The store enforces a 64 KiB streaming cap, MIME and XML/SVG validation, rejects active/external
-content, and publishes atomically. `/admin/catalog-logos/...` serves only cached allowlisted IDs
-with `image/svg+xml`, `nosniff`, and restrictive CSP. Offline, missing, or invalid logos preserve
-metadata and use initials.
+Wave 4 originally downloaded provider/lab SVGs from fixed models.dev paths during the existing
+background refresh. The 2026-11-22 UX refinement replaced downloaded provider logos with the
+packaged `logo_filename` assets used by the Providers catalog; only lab SVGs are now downloaded
+from models.dev. The store enforces a 64 KiB streaming cap, MIME and XML/SVG validation, rejects
+active/external content, and publishes atomically. `/admin/catalog-logos/...` serves only cached
+allowlisted IDs with `image/svg+xml`, `nosniff`, and restrictive CSP. Offline, missing, or invalid
+logos preserve metadata and use initials.
 
 The hybrid UI uses compact option rows and a selected detail card. Compact token labels divide by
 1024 (`262144` → `256K`, `256000` → `250K`); detail stats show exact integers and `tokens`. Solid

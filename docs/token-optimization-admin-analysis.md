@@ -1,23 +1,25 @@
 # Analysis: Token Optimization and Usage in the Admin Dashboard
 
-Status: proposed
+Status: implemented (S0–S4.2); approximate cost estimation (S4.3) deliberately disabled
 Scope: analyzed at commit `085059d0` on 2026-11-16; integration points and schemas
-revalidated at commit `4946962c` on 2026-11-17
+revalidated at commit `4946962c` on 2026-11-17; current state revalidated on `main`
+at commit `893d1cc8` on 2026-11-28
 Audience: maintainers and contributors
 
 This document assesses whether ModelGlot can expose RTK and Headroom
 optimization activity, model-level token usage, and context utilization in a new
 read-only Admin tab.
 
-The conclusion is that the feature is feasible, but the requested information
-must not be presented as one homogeneous measurement. RTK and Headroom own
-optimization ledgers outside ModelGlot, while ModelGlot owns provider usage and model
-context metadata but does not currently persist request-level token usage.
+The shipped feature does not present the requested information as one homogeneous
+measurement. RTK and Headroom own optimization ledgers outside ModelGlot; ModelGlot owns
+provider-observed usage and model context metadata and persists request-level usage in its
+SQLite database.
 
-The proposed implementation is split into an immediately useful external-tool
-summary and a later durable usage pipeline. The detailed execution sequence is
-documented in
+The implementation paired an immediately useful external-tool summary with the durable usage
+pipeline documented in
 [`token-optimization-admin-implementation-plan.md`](token-optimization-admin-implementation-plan.md).
+Sections 1–5 retain the original pre-implementation analysis; the current-state notes identify
+the shipped deltas. Approximate cost estimation remains disabled and no billing claim is made.
 
 Related: [`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the quality gate that any
 change described here must satisfy.
@@ -27,8 +29,7 @@ change described here must satisfy.
 ## 1. Problem Statement
 
 ModelGlot can install and configure RTK and Headroom for supported coding agents.
-The installer advertises token savings of up to 90%, but the Admin dashboard does
-not currently show:
+Before implementation, the Admin dashboard did not show:
 
 1. whether RTK or Headroom is installed and active;
 2. how many tokens the tools report as saved;
@@ -36,6 +37,9 @@ not currently show:
 4. how many input, output, cache, and reasoning tokens are used;
 5. how much of a model's context window is used;
 6. whether the optimization and usage figures can be combined safely.
+
+The read-only **Token optimization** view now exposes these measurements with separate sources,
+bases, and coverage rather than combining them into one savings or billing figure.
 
 The requested outcome is a transparent operational view that helps a user
 understand how efficiently the project consumes model tokens and context.
@@ -296,8 +300,10 @@ tool internals.
 Evidence: `src/modelglot/api/request_outcomes.py:41`–`:134` and
 `src/modelglot/core/request_outcomes.py:9`–`:38`.
 
-The outcome is durable only in the log file. It is not written to SQLite and is
-not exposed by an Admin endpoint.
+At the original baseline, the outcome was durable only in the log file. The implemented usage
+pipeline now finalizes provider-observed usage into SQLite and exposes filtered aggregates,
+trends, and CSV export through loopback-only Token optimization Admin endpoints. Request outcome
+logs remain a separate diagnostic record.
 
 ### 4.2 Provider usage events
 
@@ -364,10 +370,10 @@ is initialized and migrated transactionally:
 - `src/modelglot/runtime/sqlite_database.py:139`–`:190`;
 - `src/modelglot/runtime/sqlite_migrations/__init__.py:1`–`:25`.
 
-The current schema is version 5 and contains Code and messaging tables. The
-schema guard in `runtime/sqlite_database.py:24`–`:90` requires every new table
-to be registered explicitly. A usage table therefore requires both a new
-migration and a schema-guard update.
+The pre-implementation schema was version 5 and contained Code and messaging tables. Migration 6
+now adds durable `usage_events` storage and Code context-provenance columns. The schema guard in
+`runtime/sqlite_database.py` still requires every table to be registered explicitly. Production
+uses 30-day retention and a 50,000-row cap for usage events.
 
 ### 4.5 Context metadata and occupancy
 
@@ -400,9 +406,10 @@ The Admin tab list is declared in `VIEW_GROUPS`:
 
 `src/modelglot/api/admin_static/admin.js:41`–`:77`.
 
-The matching HTML views are in
-`src/modelglot/api/admin_static/index.html:41`–`:239`. Existing views
-are Providers, Model Config, Messaging, Integrations, and Code sessions.
+The matching HTML views are in `src/modelglot/api/admin_static/index.html`. The original views
+were Providers, Model Config, Messaging, Integrations, and Code sessions; the implemented
+navigation now also includes the read-only Token optimization view and its direct
+`/admin/token_optimization` route.
 
 `setActiveView` already owns tab activation, title changes, `aria-current`,
 integration refreshes, and hiding the global Apply bar for read-only views:
@@ -436,9 +443,10 @@ The implementation is exposed by `ApplicationRuntime`:
 
 `src/modelglot/runtime/application.py:460`–`:484`.
 
-The current `admin_status` payload contains lifecycle, provider, catalog, Code,
-messaging, integration, configuration, and cached-model status. It contains no
-usage or optimization metrics.
+The original `admin_status` payload contained lifecycle, provider, catalog, Code, messaging,
+integration, configuration, and cached-model status. Usage and optimization metrics now have
+dedicated `/admin/api/token-optimization`, `/admin/api/usage`, and usage CSV-export endpoints
+rather than depending on the general status payload.
 
 ### 5.3 Test surface
 
@@ -910,18 +918,18 @@ specified in
 | RTK and Headroom versions are pinned | `scripts/install.ps1:32`–`:36` |
 | RTK is configured in agents | `scripts/install.ps1:834`–`:855` |
 | Headroom is registered as MCP | `scripts/install.ps1:882`–`:903` |
-| Provider usage is DEBUG-only and lacks model identity | `src/modelglot/providers/continuation.py:68`–`:90` |
-| Provider request traces contain routing identity | `src/modelglot/providers/attempt_loop/loop.py:125`–`:137` |
-| Request outcomes are log-only | `src/modelglot/api/request_outcomes.py:115`–`:134` |
-| Model context metadata exists | `src/modelglot/application/model_catalog.py:31`–`:58` |
-| Code session context occupancy exists | `src/modelglot/application/code_sessions/models.py:38` |
-| Admin tabs are statically declared | `src/modelglot/api/admin_static/admin.js:41`–`:77` |
-| Admin views are separate HTML sections | `src/modelglot/api/admin_static/index.html:41`–`:239` |
-| Admin APIs use loopback protection | `src/modelglot/api/admin_routes.py:111`–`:165` |
-| Admin runtime boundary exists | `src/modelglot/api/ports.py:20`–`:109` |
-| Current Admin status has no usage fields | `src/modelglot/runtime/application.py:460`–`:484` |
-| SQLite schema requires explicit table registration | `src/modelglot/runtime/sqlite_database.py:24`–`:90` |
-| Current migration version is 5 | `src/modelglot/runtime/sqlite_migrations/__init__.py:11`–`:25` |
+| Baseline provider usage was DEBUG-only and lacked model identity | `src/modelglot/providers/continuation.py` |
+| Provider request traces contain routing identity | `src/modelglot/providers/attempt_loop/loop.py` |
+| Request outcomes remain a separate log diagnostic | `src/modelglot/api/request_outcomes.py` |
+| Model context metadata exists | `src/modelglot/application/model_catalog.py` |
+| Code session context occupancy exists | `src/modelglot/application/code_sessions/models.py` |
+| Admin tabs include Token optimization | `src/modelglot/api/admin_static/admin.js` |
+| Token optimization has a dedicated HTML view | `src/modelglot/api/admin_static/index.html` |
+| Usage and optimization APIs use loopback protection | `src/modelglot/api/admin_routes.py` |
+| Admin runtime boundary exists | `src/modelglot/api/ports.py` |
+| Usage aggregates, trends, and CSV export have dedicated endpoints | `src/modelglot/api/admin_routes.py:203`–`:286` |
+| SQLite schema requires explicit table registration | `src/modelglot/runtime/sqlite_database.py` |
+| Migration 6 persists usage events and context provenance | `src/modelglot/runtime/sqlite_migrations/v0006_usage_events.py` |
 | Browser navigation coverage exists | `e2e/test_admin_assets.py:12`–`:164` |
 | RTK JSON summary shape | Live `rtk gain --format json` with RTK 0.44.2 on 2026-11-16; revalidated 2026-11-17 |
 | RTK daily JSON shape | Live `rtk gain --daily --format json` with RTK 0.44.2 on 2026-11-17 |

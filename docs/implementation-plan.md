@@ -1,6 +1,6 @@
 # Implementation Plan: Architecture Analysis Backlog
 
-Status: active backlog; step statuses revalidated on 2026-11-17
+Status: active backlog; step statuses revalidated read-only on 2026-11-28
 Input: [`architecture-analysis.md`](architecture-analysis.md) (findings F-01 … F-12)
 Audience: maintainers and contributors
 
@@ -10,31 +10,31 @@ a wave are independent and may run in parallel.
 
 ## Current Step Status
 
-Status values reflect `custom/main` at commit `86d408d5` unless noted otherwise.
+Status values reflect `main` at commit `893d1cc8`. **Open** means the acceptance criteria are
+not evidenced in this tree; **Partially complete** means a substantial named part exists. The
+revalidation was static and read-only: historical test totals are not presented as current
+collection results, and each step's acceptance criteria remain authoritative.
 
 | Step | Status | Evidence / remaining work |
 | --- | --- | --- |
-| S0.1 | Open | Coverage and performance baselines are not recorded. |
-| S1.1 | Open | `HOST` still defaults to `0.0.0.0` and proxy authentication still defaults to disabled. |
+| S0.1 | Open | Coverage and versioned performance budgets are not recorded. Pytest/Playwright duration artifacts and balanced shards now exist, but they are not a coverage gate or performance baseline. |
+| S1.1 | Open | `MODELGLOT_HOST` still defaults to `0.0.0.0` and proxy authentication still defaults to disabled. |
 | S1.2 | Open | `pytest-cov` is installed, but coverage is neither configured nor gated. |
 | S1.3 | Partially complete | `.github/dependabot.yml` exists; vulnerability scanning, security-focused SAST, dependency review, and release SBOM remain absent. |
-| S1.4 | Open | `requires-python` remains pinned to `==3.14.10`. |
-| S1.5 | Partially complete | The README now documents network exposure, proxy authentication, installer options, web-tool egress controls, and Code sessions. `SECURITY.md` and a complete environment reference are still absent. |
-| S2.1 | Partially complete | The suite contains contract coverage, including 404 collected contract tests, but the four characterization suites named in this step are not present. |
-| S2.2 | Open | `providers/openai_chat/transport.py` remains a single 1 367-line module. |
-| S2.3 | Open | `providers/admission.py` remains a single 1 157-line module. |
-| S2.4 | Open | `application/code_sessions/service.py` and `core/history_replay.py` remain unsplit. |
-| S2.5 | Open | Provider transports still expose multiple concrete HTTP exception hierarchies. |
-| S2.6 | Open | Broad exception handling remains and Ruff's `BLE` rule is not enabled. |
-| S2.7 | Open | Vendor-specific transport behavior remains imperative. |
-| S3.1 | Open | No metrics route or metrics registry is present. |
-| S3.2 | Open | No OpenTelemetry export is present. |
-| S3.3 | Open | The live smoke and macOS desktop suites remain local-only. |
-| S3.4 | Open | The failure-to-remediation guide is absent. |
-| S3.5 | Open | The dependency cleanup described by this step is not implemented. |
-
-A step marked **Open** has not satisfied this plan's acceptance criteria. **Partially
-complete** means a named part exists but the step still requires further work.
+| S1.4 | Open | `requires-python` remains pinned to `==3.14.10`, with no secondary Python CI job. |
+| S1.5 | Partially complete | The README documents network exposure, proxy authentication, installer options, web-tool egress controls, and Code sessions. `SECURITY.md` and a complete environment reference are still absent. |
+| S2.1 | Partially complete | Equivalent transport, admission, history-replay, and Code-session coverage exists, but the four characterization suites named in this step are not present. Current contract-test totals were not recollected. |
+| S2.2 | Open | `providers/openai_chat/transport.py` remains a single 1 454-line module. |
+| S2.3 | Open | `providers/admission.py` remains a single 1 167-line module, despite extracted capacity/policy/registry/timing helpers. |
+| S2.4 | Open | `application/code_sessions/service.py` (1 196 lines) and `core/history_replay.py` (1 336 lines) remain unsplit. |
+| S2.5 | Open | Four HTTP stacks remain. The central classifier still imports concrete `httpx`/`httpx2`/OpenAI exceptions; no neutral `providers/transport` adapter exists. |
+| S2.6 | Open | 151 textual `except Exception` sites remain in 67 files and Ruff's `BLE` rule is not enabled. |
+| S2.7 | Partially complete | Frozen declarative profile objects, a registry, profile-driven transport, and catalog/profile parity tests exist. Dedicated incomplete/malformed-profile contract coverage remains unproven. |
+| S3.1 | Partially complete | Durable request/attempt usage, Admin JSON/CSV reports, and token-optimization reporting exist. `/metrics`, TTFT, latency histograms, and an instrumented smoke latency budget remain absent. |
+| S3.2 | Open | No OpenTelemetry dependencies, exporters, instrumentation, trace-context propagation, or `/metrics` route is present. |
+| S3.3 | Open | No nightly workflow exists; the live smoke and macOS desktop suites remain local-only. |
+| S3.4 | Open | The complete environment reference and failure-to-remediation guide are absent. |
+| S3.5 | Open | `grpcio-tools` remains a runtime dependency; `json5` is used in one source module and SQLAlchemy remains in runtime. |
 
 ---
 
@@ -45,19 +45,19 @@ These apply to every step in this plan.
 1. **One finding focus per pull request.** Steps below propose one PR each, except where a
    step explicitly states that a single PR must cover several changes to stay coherent.
 2. **PR title prefixes are mandatory** for any change touching `assets/`, `scripts/`, `src/`,
-   `pyproject.toml`, or `uv.lock`: exactly one of `patch: `, `minor: `, `major: ` followed by
-   a description (`CONTRIBUTING.md:15`). Behavioral and packaging changes use `minor: `.
+   `pyproject.toml`, or `uv.lock`: exactly one of `patch: `, `minor: `, or `major: ` followed by
+   a description. Choose the intent from the release policy in `CONTRIBUTING.md:17-21`; behavior
+   or packaging changes are not automatically `minor:`.
 3. **CI/local parity.** Any new local check must be mirrored in `scripts/ci.sh`,
-   `scripts/ci.ps1`, and `.github/workflows/tests.yml`, and the parity itself must be covered
-   by `tests/scripts/test_ci_scripts.py`.
-4. **No suppression shortcuts.** `# type: ignore`, `# ty: ignore`, and
-   `from __future__ import annotations` remain banned (`CONTRIBUTING.md:54`).
+   `scripts/ci.ps1`, and `.github/workflows/tests.yml`, and the parity itself must be covered by
+   `tests/scripts/test_ci_scripts.py`.
+4. **No suppression shortcuts.** `# type: ignore`, `# ty: ignore`, `# pyrefly: ignore`, and
+   `from __future__ import annotations` remain banned (`CONTRIBUTING.md:60`).
 5. **Tests accompany behavior.** Every step lists the tests it adds. New behavior requires
    focused tests plus edge cases, not only modified existing tests.
 6. **Documentation ships with code.** README/CONTRIBUTING updates go in the same PR as the
-   code they describe. A standalone documentation PR is reserved for the repository owner
-   (`CONTRIBUTING.md:7`): the two documents in `docs/` therefore land bundled with the first
-   code PR of Wave 1 (step S1.1), or as an owner-approved documentation PR.
+   code they describe. Maintain these documents with related production changes, or use an
+   owner-approved standalone documentation PR under `CONTRIBUTING.md:11-12`.
 7. **Contract invariants hold.** New modules must respect the import boundaries asserted by
    `tests/contracts/test_import_boundaries.py` and, where a feature is added, declare a test
    owner in the feature manifest (`tests/contracts/test_feature_manifest.py:28`).
@@ -81,7 +81,7 @@ companion table):
 - `uv run pytest --cov=src/modelglot --cov-report=term-missing --cov-report=xml`
   → total coverage and the per-module table for the uncovered modules listed in F-02;
 - `uv run pytest --durations=25` → slowest tests (input for the sharding review);
-- `uv run ruff check --statistics` and `uv run ty check` → current warning counts;
+- `uv run ruff check --statistics` and `uv run pyrefly check` → current warning counts;
 - `uv pip list --outdated` / `uv lock --upgrade --dry-run` → dependency drift.
 
 **Acceptance.** The coverage number is recorded and becomes the initial `fail_under` in S1.2.
@@ -111,13 +111,13 @@ through explicit configuration.
 
 **Changes.**
 
-- `src/modelglot/config/settings.py:750` — change the `host` default to `127.0.0.1`.
-- `src/modelglot/config/settings.py:753`–`:760` — add a model validator that rejects
+- `src/modelglot/config/settings.py` — change the `host` default to `127.0.0.1`.
+- `src/modelglot/config/settings.py` — add a model validator that rejects
   the combination "non-loopback host + authentication disabled" unless
   `MODELGLOT_ALLOW_UNAUTHENTICATED_BINDING=1` is present; reject a default token (`modelglot`) when
   authentication is enabled unless the operator explicitly accepts it
   (e.g. `MODELGLOT_ALLOW_DEFAULT_AUTH_TOKEN=1`).
-- `src/modelglot/cli/commands.py:332`–`:339` — log the effective exposure at startup:
+- `src/modelglot/cli/commands.py` — log the effective exposure at startup:
   bind address, whether authentication is enabled, and a warning when the port is reachable
   from non-loopback interfaces.
 - `src/modelglot/cli/doctor.py` — extend the diagnostic output with the same three
@@ -148,10 +148,10 @@ through explicit configuration.
 - README documents the contract.
 
 **Risks.** Existing users who rely on LAN exposure will see a startup error. Mitigation: the
-error message names the exact environment variables to set, and the change ships as `minor:`
-with a release-note entry.
+error message names the exact environment variables to set. Because this deliberately breaks
+existing unauthenticated deployments, the change ships as `major:` with a release-note entry.
 
-**PR title.** `minor: Bind the proxy to loopback by default and refuse unauthenticated non-loopback exposure`
+**PR title.** `major: Bind the proxy to loopback by default and refuse unauthenticated non-loopback exposure`
 
 **Effort.** 1.5 days.
 
@@ -276,8 +276,10 @@ and configure an explicit allowlist with a comment explaining each entry.
   a secondary job on the latest 3.14.x to catch regressions early.
 - `README.md:11` — badge text unchanged (`3.14`), no change required; verify.
 
-**Tests.** Extend `tests/contracts/test_uv_policy.py` with a case asserting the declared
-range is not an exact patch pin and that the lock mirrors it.
+**Tests.** Update `test_python_lock_matches_package_requirement` in
+`tests/contracts/test_uv_policy.py` to remove the current exact-pin regex assertion and require
+both a declared non-exact range and equality with the lock requirement. Update installer
+extraction in `scripts/install.sh` and `scripts/install.ps1` accordingly.
 
 **Acceptance.** `pip install modelglot` succeeds on 3.14.x other than 3.14.10;
 `uv lock --check` passes; installers still resolve an interpreter.
@@ -321,12 +323,11 @@ README alone.
 
 **Changes.** New test files, no production change:
 
-- `tests/providers/test_openai_chat_transport_contract.py` — covers stream creation
-  (`providers/openai_chat/transport.py:634`), retry corrections (`:826`), and per-protocol
-  routing (`:890`–`:1000`).
+- `tests/providers/test_openai_chat_transport_contract.py` — covers stream creation,
+  retry corrections, and per-protocol routing (`providers/openai_chat/transport.py`).
 - `tests/providers/test_admission_contract.py` — covers backoff bounds, `Retry-After`
   parsing, half-open probe election, and credential isolation
-  (`providers/admission.py:485`, `:605`, `:1119`).
+  (`providers/admission.py`, `providers/recovery_policy/timing.py`).
 - `tests/core/test_history_replay_contract.py` — covers reasoning replay and history
   negotiation (`core/history_replay.py`).
 - `tests/application/test_code_sessions_contract.py` — covers the session lifecycle
@@ -341,16 +342,16 @@ README alone.
 
 ### S2.2 — Split `providers/openai_chat/transport.py`
 
-**Finding.** F-05. Target: 1 367 lines → modules under 600 lines each.
+**Finding.** F-05. Target: 1 454 lines → modules under 600 lines each.
 
 **Proposed layout.**
 
 - `providers/openai_chat/transport/__init__.py` — public surface re-exports.
 - `providers/openai_chat/transport/request.py` — request building and body policy.
 - `providers/openai_chat/transport/stream.py` — stream creation and lifecycle.
-- `providers/openai_chat/transport/retry.py` — retry corrections (`:826`–`:888`).
-- `providers/openai_chat/transport/output.py` — the Chat presenter (`:182`–`:430`).
-- `providers/openai_chat/transport/protocols.py` — the per-protocol branches (`:890`–`:1000`).
+- `providers/openai_chat/transport/retry.py` — retry corrections.
+- `providers/openai_chat/transport/output.py` — the Chat presenter.
+- `providers/openai_chat/transport/protocols.py` — the per-protocol branches.
 
 **Constraints.** No public import path may change; the existing tests import from the
 package, so keep `providers.openai_chat.transport` importable as before. `core/` must not
@@ -367,7 +368,7 @@ import-boundary contract test still passes.
 
 ### S2.3 — Split `providers/admission.py`
 
-**Finding.** F-05. Target: 1 157 lines → four modules.
+**Finding.** F-05. Target: 1 167 lines → four modules.
 
 - `providers/admission/controller.py` — `ProviderAdmissionController` orchestration.
 - `providers/admission/episode.py` — recovery episode state and half-open probe election.
@@ -384,9 +385,9 @@ import-boundary contract test still passes.
 
 **Finding.** F-05.
 
-- `application/code_sessions/service.py` (1 194 lines, 66 functions) →
+- `application/code_sessions/service.py` (1 196 lines, 66 functions) →
   `service.py` (orchestration), `lifecycle.py`, `permissions.py`, `events.py`.
-- `core/history_replay.py` (1 325 lines) → `history_replay/__init__.py`,
+- `core/history_replay.py` (1 336 lines) → `history_replay/__init__.py`,
   `replay.py`, `negotiation.py`, `opaque.py`.
 
 **Acceptance.** Module sizes under 600 lines; contract tests from S2.1 unchanged.
@@ -408,8 +409,9 @@ HTTP client used by the provider and exposes one exception vocabulary:
 **Changes.**
 
 - New `providers/transport/errors.py`, `providers/transport/base.py`.
-- `providers/failure_policy.py:12`–`:13`, `:276`–`:278` — classify on the new vocabulary.
-- `providers/runtime/discovery.py:62`–`:94` — same.
+- `providers/failure_classification/classifier.py` and `providers/canonical_failures.py` —
+  classify on the new vocabulary.
+- `providers/runtime/discovery.py` — use the same neutral exception mapping.
 - `providers/openai_client.py`, `providers/openai_chat/client.py`,
   `providers/github_copilot/provider.py` — wrap their clients with the adapter.
 - Migration order (one PR per provider family, each independently revertible):
@@ -418,9 +420,9 @@ HTTP client used by the provider and exposes one exception vocabulary:
   3. Vertex, Gemini, Copilot, Codex, remaining vendor clients.
 
 **Acceptance.** No provider module imports two different HTTP client libraries for the same
-concern; `providers/failure_policy.py` no longer needs to know the concrete client library;
-the failure-policy test suite (`tests/providers/test_failure_policy.py`) is extended with
-one case per transport error type.
+concern; `providers/failure_classification/classifier.py` no longer needs to know the concrete
+client library; the failure-classification tests (`tests/providers/test_failure_classification.py`)
+are extended with one case per transport error type.
 
 **Risks.** Retry classification changes are the dangerous part: the mapping must preserve the
 current retryable/non-retryable matrix exactly, verified by the existing policy tests before
@@ -441,7 +443,8 @@ any provider migration.
   "no suppressions" ban limited to type-checker suppressions so this does not conflict.
 - Migrate the hotspots: `application/code_sessions/service.py` (13),
   `providers/github_copilot/sdk.py` (11), `messaging/workflow.py` (7),
-  `providers/openai_chat/transport.py` (3), `runtime/provider_manager.py` (4).
+  `providers/openai_chat/transport.py` (1), `runtime/provider_manager.py` (5), and
+  `api/admin_routes.py` (5).
   Each broad catch becomes either a typed `ExecutionFailure` (`core/failures.py:23`) or a
   narrow exception tuple.
 - `providers/transport` (from S2.5) becomes the canonical place for transport error mapping,
@@ -455,55 +458,60 @@ typed failures.
 
 ---
 
-### S2.7 — Declarative vendor profiles
+### S2.7 — Complete the declarative vendor-profile boundary
 
 **Finding.** F-08.
 
-**Changes.**
+**Current state.** Frozen `OpenAIChatProfile` and `OpenAIModelListing` objects, the
+`OPENAI_CHAT_PROFILES` registry, profile-driven transport, and catalog/profile parity tests are
+already implemented. Responses tool adaptation has no vendor dispatch to convert.
 
-- Convert `providers/openai_chat/profiles.py` (874 lines) into declarative profile objects
-  (dataclass or typed dict) describing per-vendor capabilities, extra body fields, reasoning
-  quirks, and token limits, plus a registry.
-- The transport reads a profile instead of branching on vendor names; the existing vendor
-  branches are removed only after the profile-driven path reproduces their behavior.
-- `core/openai_responses/tool_adaptation.py` (759 lines) follows the same treatment for
-  tool adaptation rules.
-- Add a contract test asserting that every registered profile declares the mandatory fields
-  and that the set of supported vendors matches the provider catalog
-  (`config/provider_catalog.py:146`).
+**Remaining work.**
 
-**Acceptance.** Adding a vendor no longer requires editing the shared transport; the
-contract test fails for an incomplete profile.
+- Retain the existing declarative objects and registry; do not create a parallel profile system.
+- Add focused malformed/incomplete-profile contract coverage, including parity with
+  `config/admin/provider_manifest.py` and the feature manifest.
+- Review specialized `OpenAIChatBehavior` subclasses for behavior that should be represented
+  declaratively; do not require another shared-transport vendor branch.
+- Remove the proposed Responses vendor-dispatch conversion from scope.
 
-**Effort.** 4 days.
+**Acceptance.** Malformed or incomplete profiles fail deterministic contract checks; adding a
+vendor still requires no shared transport edit.
+
+**Effort.** 1–2 days.
 
 ---
 
 ## Wave 3 — Operability and documentation (priority: medium/low)
 
-### S3.1 — Metrics endpoint
+### S3.1 — Prometheus metrics endpoint
 
 **Finding.** F-09.
 
-**Changes.**
+**Current state.** `application/usage_events.py`, `api/request_outcomes.py`, and
+`runtime/usage_events_sqlite.py` already provide durable request/attempt accounting and Admin
+JSON/CSV reporting. Do not create a second independent request-attempt registry.
+
+**Remaining changes.**
 
 - New `api/metrics_routes.py` exposing `GET /metrics` in Prometheus text format, restricted
-  to loopback callers using the existing helper in `api/admin_security.py:58`.
-- New `runtime/metrics.py` (or `core/metrics.py`) with a small counter/histogram registry:
-  requests by protocol and provider, retries by reason, fallbacks, failure kinds
-  (`core/failures.py:9`), time to first token, total latency, tokens in/out.
-- Instrument the execution loop (`application/execution.py:159`–`:655`) and the stream
-  presenters (`api/response_streams.py`).
-- `api/routes.py` — register the route; `api/app.py` — no change if the router is included
-  the same way as the Admin router.
+  to loopback callers using the existing helper in `api/admin_security.py`.
+- Add a small Prometheus facade over the existing accounting path for requests by protocol and
+  provider, retries by reason, fallbacks, failure kinds, and tokens in/out.
+- Add TTFT and request-duration histograms at the existing execution/stream boundaries:
+  `application/execution.py`, `application/model_fallback/runner.py`, and
+  `api/response_streams.py`.
+- `api/routes.py` — register the route; `api/app.py` — no change if the router is included the
+  same way as the Admin router.
 
 **Tests.** `tests/api/test_metrics_routes.py`: counters increment on a stubbed request, the
-endpoint rejects non-loopback callers, the output is valid Prometheus exposition format.
+endpoint rejects non-loopback callers, the output is valid Prometheus exposition format, and
+Admin usage accounting remains the single request/attempt record.
 
 **Acceptance.** A request through the proxy is attributable to provider, model, protocol,
-attempts, and latency buckets.
+attempts, TTFT, and latency buckets without duplicating the durable usage registry.
 
-**Effort.** 3 days.
+**Effort.** 2 days.
 
 ---
 
@@ -554,7 +562,7 @@ night; the result is visible in the Actions tab without affecting PR status.
 **Changes.**
 
 - `README.md` — "Diagnosing failures" section mapping the error messages and failure kinds
-  emitted by `providers/failure_policy.py:91`–`:130` and `core/failures.py:9` to concrete
+  emitted by `providers/failure_classification/classifier.py` and `core/failures.py` to concrete
   user actions (missing key, model not found, quota exhausted, context window exceeded,
   provider cooldown).
 - `modelglot-doctor` output extended with the same mapping (shared with S1.1 to avoid duplication).
@@ -594,8 +602,8 @@ the install footprint decreases measurably (record the before/after install size
 | F-05 Oversized core modules | Medium | S2.1, S2.2, S2.3, S2.4 | 2 |
 | F-06 Four HTTP stacks | Medium | S2.5 | 2 |
 | F-07 Broad exception handling | Medium | S2.6 | 2 |
-| F-08 Imperative vendor profiles | Medium | S2.7 | 2 |
-| F-09 No metrics or tracing | Medium | S3.1, S3.2 | 3 |
+| F-08 Provider-profile completeness and residual specialized behavior | Medium | S2.7 | 2 |
+| F-09 Prometheus/TTFT/histogram/OpenTelemetry instrumentation | Medium | S3.1, S3.2 | 3 |
 | F-10 Live suites absent from CI | Medium | S3.3 | 3 |
 | F-11 Documentation gaps | Low | S1.5, S3.4 | 1, 3 |
 | F-12 Dependency hygiene | Low | S3.5 | 3 |
@@ -625,12 +633,12 @@ A step is complete when:
 | --- | --- | --- |
 | Measured line coverage | unknown (S0.1) | measured, with a rising `fail_under` |
 | Non-loopback exposure without auth on a default install | possible | impossible |
-| Modules over 600 lines in the generation path | 5 | 0 |
+| F-05 generation-path modules over 600 lines | 5 (transport, history replay, Code service, admission, provider manager) | 0 |
 | Distinct HTTP client stacks used by providers | 4 | 1 |
-| Unqualified `except Exception` in provider and application layers | ~70 files | 0 in touched modules, BLE enabled |
+| Unqualified `except Exception` in provider and application layers | 22 files / 53 sites | 0 in touched modules, BLE enabled |
 | Security gates on pull requests | 0 | dependency scan + SAST |
 | Live suites executed by automation | 0 | nightly |
-| Metrics available for provider/model attribution | none | `/metrics` (loopback-only) |
+| Metrics available for provider/model attribution | Durable Admin JSON/CSV; no Prometheus export | `/metrics` (loopback-only) |
 
 ---
 
@@ -638,7 +646,7 @@ A step is complete when:
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
-| S1.1 breaks users relying on LAN exposure | Medium | Medium | Explicit, actionable error; documented opt-out; `minor:` release note |
+| S1.1 breaks users relying on LAN exposure | Medium | Medium | Explicit, actionable error; documented opt-out; `major:` release note |
 | Coverage gate flakes because of environment-dependent tests | Low | Medium | Exclude the known environment-dependent modules from the gate; `tmp_path_retention_policy = "failed"` already preserves diagnostics |
 | S2.5 changes retry classification | Medium | High | Migrate one provider family per PR; keep the existing policy tests green before each migration |
 | S2.2–S2.4 refactors introduce subtle regressions | Medium | High | Characterization tests first (S2.1); no public import path changes; migrate behind the existing contract tests |

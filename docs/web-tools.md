@@ -1,7 +1,7 @@
 # Web Tools
 
 Status: implemented
-Scope: `modelglot` on branch `custom/main`, aligned on 2026-11-17
+Scope: `modelglot` on branch `main` at `893d1cc8`, revalidated on 2026-11-28
 Audience: users and maintainers
 
 ModelGlot can execute the Anthropic server-tool shapes used by Claude Code:
@@ -12,20 +12,21 @@ process and return Anthropic-compatible server-tool blocks to the client.
 
 | Request shape | Support |
 | --- | --- |
-| Claude Code automatic `web_search_20250305` with the server tool as the only tool | Supported. |
+| Automatic `web_search_20250305`, alone or alongside ordinary custom tools, with `auto` or `any` tool choice | Supported. |
 | Client forces `web_search` with `tool_choice.type = "tool"` | Supported. |
 | Client forces `web_fetch` with `tool_choice.type = "tool"` | Supported. |
 | Automatic `web_fetch` | Not supported. |
-| Mixed Anthropic server tool plus client-defined tools | Not supported. |
+| Custom-tool constraints that cannot be represented in the translated provider request | Not supported. |
 | Other Anthropic server-tool families or versions | Not supported. |
 
 Unsupported shapes return a request error that identifies the unsupported request. ModelGlot does
 not silently forward an Anthropic server-tool request to a provider that cannot implement it.
 
-Automatic web search translates the server-tool request into a hidden provider tool named
-`modelglot_web_search`. The upstream model proposes the search query, ModelGlot performs the search, and
-ModelGlot converts the results back to Anthropic `server_tool_use` and
-`web_search_tool_result` blocks.
+Automatic web search translates the server-tool definition into a hidden provider tool named
+`modelglot_web_search` while preserving ordinary custom tools and their results. The upstream model
+proposes the search query, ModelGlot performs the search, and ModelGlot converts the results back to
+Anthropic `server_tool_use` and `web_search_tool_result` blocks. A custom tool is rejected only when
+its constraints cannot be represented in the translated provider request.
 
 ## Configuration
 
