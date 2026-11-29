@@ -696,7 +696,8 @@ async def test_usage_delegates_and_adds_separate_context_populations() -> None:
             CatalogModel(
                 wire_slug="nvidia_nim/model",
                 provider_model_ref="nvidia_nim/model",
-                display_name="Model",
+                display_name="MiniMax M3.1 Flash",
+                description="NVIDIA NIM",
                 supports_reasoning=None,
                 context_window_tokens=100,
             ),
@@ -718,8 +719,12 @@ async def test_usage_delegates_and_adds_separate_context_populations() -> None:
     code_row = object_payload(array_payload(code["rows"])[0])
     assert request_row["utilization_percent"] == 25.0
     assert request_row["kind"] == "request_input"
+    assert request_row["provider_display_name"] == "NVIDIA NIM"
+    assert request_row["model_display_name"] == "MiniMax M3.1 Flash"
     assert code_row["utilization_percent"] == 50.0
     assert code_row["kind"] == "code_session_current"
+    assert code_row["provider_display_name"] == "NVIDIA NIM"
+    assert code_row["model_display_name"] == "MiniMax M3.1 Flash"
     assert code_row["stale"] is False
     assert request["available_samples"] == 1
     assert code["available_samples"] == 1

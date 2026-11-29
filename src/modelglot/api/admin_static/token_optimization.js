@@ -23,6 +23,12 @@
       counters: ["tokens_saved", "calls", "tokens_before", "savings_percent"],
     },
   };
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const USAGE_GROUPING_NOTES = {
+    day: "Daily rows combine all providers and models. Choose Provider and model to inspect routing attribution.",
+    provider: "Provider rows combine all models. Choose Provider and model to inspect gateway and upstream model identities.",
+    model: "Provider and model rows preserve gateway and upstream model identities.",
+  };
   const byId = (id) => document.getElementById(id);
   const root = byId("tokenOptimizationRoot");
   const refreshButton = byId("tokenOptimizationRefresh");
@@ -274,10 +280,28 @@
     return query;
   }
 
-  function cell(row, text) {
+  function cell(row, text, column = null) {
     const element = document.createElement("td");
     element.textContent = text;
+    if (column) element.dataset.usageColumn = column;
     row.appendChild(element);
+  }
+
+  function usageColumnVisible(column) {
+    const groupBy = usageReport?.group_by || byId("usageGroupBy").value;
+    if (column === "day") return groupBy === "day";
+    if (column === "provider") return groupBy === "provider" || groupBy === "model";
+    if (column === "gateway" || column === "providerModel") return groupBy === "model";
+    return true;
+  }
+
+  function renderUsageColumns() {
+    const groupBy = usageReport?.group_by || byId("usageGroupBy").value;
+    byId("usageTable").dataset.groupBy = groupBy;
+    byId("usageTable").querySelectorAll("th[data-usage-column]").forEach((header) => {
+      header.hidden = !usageColumnVisible(header.dataset.usageColumn);
+    });
+    byId("usageGroupingNote").textContent = USAGE_GROUPING_NOTES[groupBy] || "";
   }
 
   function formatUsageValue(value, suffix = "") {
@@ -292,20 +316,22 @@
     rows.forEach((usageRow) => {
       const row = document.createElement("tr");
       [
-        usageRow.day || "—",
-        usageRow.provider_id || "Unknown",
-        usageRow.gateway_model || "—",
-        usageRow.provider_model || "—",
-        formatUsageValue(usageRow.request_count),
-        formatUsageValue(usageRow.successful_count),
-        formatUsageValue(usageRow.failed_count),
-        formatUsageValue(usageRow.cancelled_count),
-        formatUsageValue(usageRow.physical_attempt_count),
-        formatUsageValue(usageRow.input_total_tokens),
-        formatUsageValue(usageRow.output_tokens),
-        formatUsageValue(usageRow.cache_read_tokens),
-        formatUsageValue(usageRow.estimated_input_tokens),
-      ].forEach((value) => cell(row, value));
+        ["day", usageRow.day || "—"],
+        ["provider", usageRow.provider_id || "Unknown"],
+        ["gateway", usageRow.gateway_model || "—"],
+        ["providerModel", usageRow.provider_model || "—"],
+        [null, formatUsageValue(usageRow.request_count)],
+        [null, formatUsageValue(usageRow.successful_count)],
+        [null, formatUsageValue(usageRow.failed_count)],
+        [null, formatUsageValue(usageRow.cancelled_count)],
+        [null, formatUsageValue(usageRow.physical_attempt_count)],
+        [null, formatUsageValue(usageRow.input_total_tokens)],
+        [null, formatUsageValue(usageRow.output_tokens)],
+        [null, formatUsageValue(usageRow.cache_read_tokens)],
+        [null, formatUsageValue(usageRow.estimated_input_tokens)],
+      ].forEach(([column, value]) => {
+        if (usageColumnVisible(column)) cell(row, value, column);
+      });
       body.appendChild(row);
     });
   }
@@ -316,7 +342,9 @@
     body.replaceChildren();
     (section.rows || []).forEach((sample) => {
       const row = document.createElement("tr");
-      const model = [sample.provider_id, sample.provider_model].filter(Boolean).join(" / ") || "Unknown model";
+      const providerName = sample.provider_display_name || sample.provider_id;
+      const modelName = sample.model_display_name || sample.provider_model || sample.gateway_model;
+      const model = [providerName, modelName].filter(Boolean).join(" / ") || "Unknown model";
       const values = [
         model,
         formatUsageValue(sample.context_used_tokens),
@@ -338,36 +366,185 @@
     byId(summaryId).textContent = `${section.available_samples || 0} available · ${section.unavailable_samples || 0} unknown · ${section.stale_samples || 0} stale · Average ${average} · Maximum ${maximum}. ${section.population || ""}`;
   }
 
-  function renderTrend(containerId, valuesId, rows, valueKey, className) {
+  function svgElement(name, attributes = {}, text = null) {
+    const element = document.createElementNS(SVG_NS, name);
+    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+    if (text !== null) element.textContent = text;
+    return element;
+  }
+
+  function trendValue(row, valueKey) {
+    const value = row[valueKey];
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  function trendMaximum(value) {
+    if (value <= 0) return 0;
+    const magnitude = 10 ** Math.floor(Math.log10(value));
+    const normalized = value / magnitude;
+    const niceValue = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+    return niceValue * magnitude;
+  }
+
+  function formatAxisValue(value) {
+    return value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+  }
+
+  function formatTrendDay(day) {
+    return new Intl.DateTimeFormat("en-US", {
+      day: "2-digit",
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(`${day}T00:00:00Z`));
+  }
+
+  function renderTrend(containerId, valuesId, rows, valueKey, className, emptyMessage) {
     const container = byId(containerId);
     const values = byId(valuesId);
+    const total = byId(`${containerId}Total`);
     container.replaceChildren();
     values.replaceChildren();
-    const validRows = rows.filter((row) => row.day || row.date);
-    const maximum = Math.max(0, ...validRows.map((row) => Number(row[valueKey]) || 0));
-    validRows.forEach((row) => {
+    const validRows = (Array.isArray(rows) ? rows : []).filter((row) => {
+      if (!isRecord(row)) return false;
       const day = row.day || row.date;
-      const value = row[valueKey];
-      const bar = document.createElement("div");
-      bar.className = `trend-bar ${className}`;
-      bar.style.height = `${maximum > 0 && typeof value === "number" ? Math.max(2, (value / maximum) * 120) : 0}px`;
-      bar.title = `${day}: ${formatUsageValue(value)}`;
-      container.appendChild(bar);
+      return typeof day === "string" && Number.isFinite(Date.parse(`${day}T00:00:00Z`));
+    });
+    const reportedValues = validRows
+      .map((row) => trendValue(row, valueKey))
+      .filter((value) => value !== null);
+    total.textContent = reportedValues.length
+      ? formatCounter(reportedValues.reduce((sum, value) => sum + value, 0))
+      : "Not reported";
+    container.dataset.empty = String(!validRows.length);
+
+    validRows.forEach((row) => {
       const item = document.createElement("li");
-      item.textContent = `${day}: ${formatUsageValue(value)}`;
+      item.textContent = `${row.day || row.date}: ${formatUsageValue(trendValue(row, valueKey))}`;
       values.appendChild(item);
     });
     if (!validRows.length) {
+      const message = document.createElement("p");
+      message.className = "trend-empty";
+      message.textContent = emptyMessage;
+      container.appendChild(message);
       const item = document.createElement("li");
-      item.textContent = "No daily samples for this filter.";
+      item.textContent = emptyMessage;
       values.appendChild(item);
+      return;
     }
+
+    const width = 720;
+    const height = 250;
+    const margin = { top: 18, right: 16, bottom: 46, left: 58 };
+    const baseline = height - margin.bottom;
+    const plotWidth = width - margin.left - margin.right;
+    const plotHeight = baseline - margin.top;
+    const maximum = trendMaximum(Math.max(0, ...reportedValues));
+    const svg = svgElement("svg", {
+      class: "trend-svg",
+      viewBox: `0 0 ${width} ${height}`,
+      width,
+      height,
+      "aria-hidden": "true",
+      focusable: "false",
+    });
+    const gradientId = `${containerId}Gradient`;
+    const gradient = svgElement("linearGradient", {
+      id: gradientId,
+      class: `${className}-gradient`,
+      x1: "0%",
+      y1: "0%",
+      x2: "0%",
+      y2: "100%",
+    });
+    gradient.appendChild(svgElement("stop", { class: "trend-gradient-start", offset: "0%" }));
+    gradient.appendChild(svgElement("stop", { class: "trend-gradient-end", offset: "100%" }));
+    svg.appendChild(svgElement("defs")).appendChild(gradient);
+
+    const tickCount = maximum > 0 ? 4 : 0;
+    for (let tick = 0; tick <= tickCount; tick += 1) {
+      const tickValue = maximum > 0 ? (maximum * tick) / tickCount : 0;
+      const y = maximum > 0 ? baseline - (tickValue / maximum) * plotHeight : baseline;
+      svg.appendChild(svgElement("line", {
+        class: tick === 0 ? "trend-grid-line trend-baseline" : "trend-grid-line",
+        x1: margin.left,
+        x2: width - margin.right,
+        y1: y,
+        y2: y,
+      }));
+      svg.appendChild(svgElement("text", {
+        class: "trend-axis-label trend-y-label",
+        x: margin.left - 10,
+        y: y + 4,
+        "text-anchor": "end",
+      }, formatAxisValue(tickValue)));
+    }
+
+    const slotWidth = plotWidth / validRows.length;
+    const barWidth = Math.min(52, Math.max(8, slotWidth * 0.58));
+    const labelEvery = Math.ceil(validRows.length / 8);
+    validRows.forEach((row, index) => {
+      const day = row.day || row.date;
+      const value = trendValue(row, valueKey);
+      const center = margin.left + slotWidth * index + slotWidth / 2;
+      const point = svgElement("g", { class: `trend-point ${className}` });
+      point.appendChild(svgElement("title", {}, `${day}: ${formatUsageValue(value)} tokens`));
+      if (value === null) {
+        point.appendChild(svgElement("rect", {
+          class: "trend-missing-marker",
+          x: center - 1,
+          y: baseline - 3,
+          width: 2,
+          height: 3,
+          rx: 1,
+        }));
+      } else {
+        const barHeight = maximum > 0 && value > 0
+          ? Math.max(3, (value / maximum) * plotHeight)
+          : 2;
+        point.appendChild(svgElement("rect", {
+          class: "trend-bar",
+          "data-state": value === 0 ? "zero" : "reported",
+          x: center - barWidth / 2,
+          y: baseline - barHeight,
+          width: barWidth,
+          height: barHeight,
+          rx: Math.min(6, barWidth / 3),
+          fill: `url(#${gradientId})`,
+        }));
+      }
+      svg.appendChild(point);
+      if (index % labelEvery === 0 || index === validRows.length - 1) {
+        svg.appendChild(svgElement("text", {
+          class: "trend-axis-label trend-x-label",
+          x: center,
+          y: baseline + 27,
+          "text-anchor": "middle",
+        }, formatTrendDay(day)));
+      }
+    });
+    container.appendChild(svg);
   }
 
   function renderTrends() {
-    const dayRows = usageReport?.group_by === "day" ? usageReport.rows : [];
-    renderTrend("modelglotTrend", "modelglotTrendValues", dayRows, "output_tokens", "modelglot");
-    renderTrend("rtkTrend", "rtkTrendValues", report?.optimizations.rtk.daily || [], "tokens_saved", "rtk");
+    const isDayGroup = usageReport?.group_by === "day";
+    const dayRows = isDayGroup ? usageReport.rows : [];
+    renderTrend(
+      "modelglotTrend",
+      "modelglotTrendValues",
+      dayRows,
+      "output_tokens",
+      "modelglot",
+      isDayGroup ? "No daily samples for this filter." : "Select Day (UTC) to view daily ModelGlot usage.",
+    );
+    renderTrend(
+      "rtkTrend",
+      "rtkTrendValues",
+      report?.optimizations.rtk.daily || [],
+      "tokens_saved",
+      "rtk",
+      "No daily samples reported by RTK.",
+    );
   }
 
   function renderUsageRegions() {
@@ -384,6 +561,7 @@
       renderContextSection("code_session_current", "codeContextRows", "codeContextSummary");
     }
     byId("usageExport").href = `/admin/api/usage/export?${usageQuery().toString()}`;
+    renderUsageColumns();
     renderTrends();
   }
 
