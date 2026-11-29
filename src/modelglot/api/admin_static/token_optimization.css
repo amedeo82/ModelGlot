@@ -313,32 +313,198 @@
   padding: 16px;
 }
 
-.trend-chart {
+.trend-grid article {
+  background: linear-gradient(145deg, var(--panel-strong), var(--panel));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.trend-card-heading {
   display: flex;
-  min-height: 140px;
-  align-items: end;
-  gap: 5px;
-  border-bottom: 1px solid var(--line-strong);
-  padding-top: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+
+.trend-card-heading h4 {
+  margin-bottom: 6px;
+}
+
+.trend-card-heading p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.trend-total {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.14);
+  padding: 10px 14px;
+  text-align: right;
+}
+
+.trend-total span,
+.trend-total strong {
+  display: block;
+}
+
+.trend-total span {
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.trend-total strong {
+  color: var(--text-strong);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+#modelglotTrendTotal {
+  color: #60a5fa;
+}
+
+#rtkTrendTotal {
+  color: var(--accent);
+}
+
+.trend-chart {
+  min-height: 220px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.025), transparent 60%),
+    rgba(0, 0, 0, 0.12);
+  padding: 8px;
+}
+
+.trend-chart[data-empty="true"] {
+  display: grid;
+  min-height: 220px;
+  place-items: center;
+}
+
+.trend-svg {
+  display: block;
+  width: 100%;
+  min-width: 480px;
+  height: auto;
+}
+
+.trend-grid-line {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-grid-line.trend-baseline {
+  stroke: var(--line-strong);
+  stroke-dasharray: none;
+}
+
+.trend-axis-label {
+  fill: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-x-label {
+  fill: var(--text);
+  font-size: 11px;
 }
 
 .trend-bar {
-  min-width: 5px;
-  flex: 1;
-  border-radius: 3px 3px 0 0;
-  background: var(--accent);
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.22));
+  opacity: 0.9;
+  transition: filter var(--transition-fast), opacity var(--transition-fast);
 }
 
-.trend-bar.rtk {
-  background: var(--ok);
+.trend-point:hover .trend-bar {
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.36)) brightness(1.14);
+  opacity: 1;
+}
+
+.trend-bar[data-state="zero"] {
+  opacity: 0.5;
+}
+
+.trend-missing-marker {
+  fill: var(--neutral);
+}
+
+.modelglot-gradient .trend-gradient-start {
+  stop-color: #60a5fa;
+}
+
+.modelglot-gradient .trend-gradient-end {
+  stop-color: #2563eb;
+}
+
+.rtk-gradient .trend-gradient-start {
+  stop-color: #34d399;
+}
+
+.rtk-gradient .trend-gradient-end {
+  stop-color: var(--accent-dark);
+}
+
+.trend-empty {
+  max-width: 320px;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+}
+
+.trend-details {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.trend-details summary {
+  width: fit-content;
+  border-radius: var(--radius-sm);
+  padding: 5px 0;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.trend-details summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .trend-values {
-  max-height: 140px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 20px;
+  max-height: 180px;
+  margin: 8px 0 0;
   overflow-y: auto;
+  padding: 12px 12px 12px 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.12);
   color: var(--muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.6;
+}
+
+.usage-grouping-note {
+  margin: -8px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 @media (max-width: 1100px) {
@@ -394,5 +560,26 @@
 
   .token-optimization-methodology {
     padding: 18px;
+  }
+
+  .trend-card-heading {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .trend-total {
+    align-self: flex-start;
+    text-align: left;
+  }
+
+  .trend-values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trend-bar {
+    transition: none;
   }
 }

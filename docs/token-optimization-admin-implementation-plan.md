@@ -1,6 +1,6 @@
 # Implementation Plan: Token Optimization and Usage in the Admin Dashboard
 
-Status: implemented through S4.2 on 2026-11-19; optional S4.3 cost estimation deliberately disabled
+Status: implemented through S4.5 on 2026-11-28; optional S4.3 cost estimation deliberately disabled
 Input: [`token-optimization-admin-analysis.md`](token-optimization-admin-analysis.md)
 Scope: revalidated at commit `4946962c` on 2026-11-17
 Audience: maintainers and contributors
@@ -685,3 +685,73 @@ The full feature is accepted when:
 
 Rollback must leave provider routing, streaming, fallback, configuration, and existing Admin
 views unchanged.
+
+## 7. Post-implementation UX Review — 2026-11-28
+
+### 7.1 Diagnosis and implemented S4.4 improvements
+
+The live page review found two presentation ambiguities and one visualization weakness; it
+did not find evidence of a general provider-attribution failure:
+
+1. `runtime/usage_events.py` deliberately clears provider and model dimensions for
+   `group_by=day`. The table nevertheless displayed those dimensions as **Unknown** and em
+   dashes. S4.4 shows Day, Provider, or Gateway/Provider model columns only when they belong
+   to the selected aggregate and explains which dimensions each grouping combines. Truly
+   unattributed requests remain unknown in groupings where attribution is applicable.
+2. Context rows already contained the correct provider/model identifiers, but
+   `_with_context_utilization` did not project the catalog presentation metadata. S4.4 adds
+   `provider_display_name` and `model_display_name` from the same `CatalogModel` inventory
+   used by Model Config, with the canonical IDs as fallback. Both request-input and current
+   Code session rows use these labels; no model-name heuristic is introduced.
+3. Daily trends were unscaled bars without axes or a period summary. S4.4 replaces them with
+   responsive native SVG charts containing grid lines, compact token scales, UTC date labels,
+   distinct gradients, period totals, native point tooltips, and expandable accessible daily
+   values. Missing values use a separate marker and never become zero-height data; a
+   legitimate zero remains zero. No external chart dependency is added.
+
+The browser regression suite covers Day → Provider → Provider and model column behavior,
+friendly context labels, chart/table parity, totals, missing versus zero values, filtering,
+and CSV download. Runtime tests cover catalog-label projection and unchanged utilization
+semantics.
+
+### 7.2 Recommended follow-up backlog
+
+The following improvements are proposals, not claims of existing behavior. They preserve the
+read-only, provenance, privacy, and non-additivity rules above.
+
+| Priority | Step | Proposed outcome | Main acceptance criteria |
+| --- | --- | --- | --- |
+| High | S5.1 — Attribution and reporting coverage | Surface the existing `reported_counts` beside token totals and count genuinely unattributed requests only in provider/model groupings. | Unknown and zero stay distinct; failed-before-routing requests are explained rather than assigned to a guessed provider; CSV and visible rows retain identical semantics. |
+| High | S5.2 — Provider/model filters | Expose the API's existing provider, gateway-model, and provider-model filters through catalog-backed controls. | Filters compose with date/grouping, survive refresh, bound option counts, and apply identically to the table, trends, context population, and CSV export. |
+| Medium | S5.3 — Selectable daily metrics | Allow one metric at a time: requests, input total, output, cache reads, or estimated input for ModelGlot; tokens saved or savings percentage for RTK. | Every chart names its metric and basis; unknown buckets remain unknown; accessible values match the selected metric; different bases are never stacked or added. |
+| Medium | S5.4 — Reliability and context diagnostics | Add sanitized failure-category and duration summaries, plus visible context-limit coverage and stale-sample explanations. | No raw error or request content is exposed; latency aggregates declare their population; unknown limits remain “Not reported” and link conceptually to catalog metadata refresh, not to a fabricated percentage. |
+| Low | S5.5 — Measured aggregation scaling | Profile the 50,000-row retention bound before moving suitable filters and aggregates into SQL or bounded daily rollups. | Record before/after query latency and memory; results match the canonical aggregate fixtures exactly; no unbounded SQL or migration is introduced without measurements. |
+
+S4.3 theoretical cost estimation remains deliberately disabled. It should not be reprioritized
+ahead of attribution coverage and filter usability, and any future implementation still needs
+its maintained price source, timestamp, model matching, and explicit estimate labeling.
+
+### 7.3 Headroom cold-start reliability — implemented S4.5
+
+A local report showed Headroom repeatedly in `timeout`. Direct diagnosis did not find a broken
+CLI or parser: `headroom savings --json` returned a valid schema-v2 report in approximately
+0.96 seconds with the collector's sanitized environment, `--version` returned 0.40.0 in
+approximately 0.73 seconds, and three real collector refreshes all returned `available` in
+1.67–2.30 seconds including the concurrent RTK work. The previously running Admin instance
+was no longer listening when its endpoint was checked, so its process-specific environment
+could not be inspected.
+
+The default three-second budget nevertheless left insufficient tolerance for a cold Python
+CLI start on a loaded Windows host. S4.5 introduces an independent **10-second** bound for the
+Headroom summary and optional version calls while retaining the three-second RTK bound. This
+is not an unbounded wait or a retry loop: a process exceeding its budget is still killed and
+reported as `timeout`; output limits, sanitized environment, direct argv, single-flight, TTL
+caching, and optional-version failure semantics are unchanged.
+
+The regression test simulates a Headroom summary that raises `TimeoutExpired` below five
+seconds but returns a valid populated report with the new budget. It fails with the former
+three-second behavior and passes with S4.5, while also asserting that RTK remains at three
+seconds. Real post-change collection and the complete Token optimization browser suite remain
+required verification. A persistent timeout after this change should be diagnosed from the
+running server's command resolution and environment rather than hidden by another timeout
+increase.

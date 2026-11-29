@@ -162,16 +162,23 @@ class ExternalTokenOptimizationCollector:
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout_seconds: float = 3.0,
+        headroom_timeout_seconds: float = 10.0,
         cache_ttl_seconds: float = 5.0,
         max_output_bytes: int = 1024 * 1024,
     ) -> None:
-        if timeout_seconds <= 0 or cache_ttl_seconds < 0 or max_output_bytes <= 0:
+        if (
+            timeout_seconds <= 0
+            or headroom_timeout_seconds <= 0
+            or cache_ttl_seconds < 0
+            or max_output_bytes <= 0
+        ):
             raise ValueError("collector bounds must be positive")
         self._resolve = executable_resolver
         self._runner = process_runner
         self._monotonic = monotonic
         self._clock = clock
         self._timeout = timeout_seconds
+        self._headroom_timeout = headroom_timeout_seconds
         self._cache_ttl = cache_ttl_seconds
         self._max_output_bytes = max_output_bytes
         self._cache: JsonObject | None = None
@@ -225,7 +232,13 @@ class ExternalTokenOptimizationCollector:
         self._cache_expires_at = self._monotonic() + self._cache_ttl
         return payload
 
-    def _run(self, argv: Sequence[str], *, rtk: bool = False) -> ProcessResult:
+    def _run(
+        self,
+        argv: Sequence[str],
+        *,
+        rtk: bool = False,
+        timeout_seconds: float | None = None,
+    ) -> ProcessResult:
         # Copy only process-launch/locale values. Provider credentials and ModelGlot
         # configuration are neither needed by these CLIs nor allowed to cross
         # this process boundary.
@@ -254,7 +267,7 @@ class ExternalTokenOptimizationCollector:
         return self._runner(
             argv,
             env=env,
-            timeout=self._timeout,
+            timeout=self._timeout if timeout_seconds is None else timeout_seconds,
             max_output_bytes=self._max_output_bytes,
         )
 
@@ -326,14 +339,20 @@ class ExternalTokenOptimizationCollector:
                     "Headroom is not installed or not on PATH.",
                 )
             result = await asyncio.to_thread(
-                self._run, [executable, "savings", "--json"]
+                self._run,
+                [executable, "savings", "--json"],
+                timeout_seconds=self._headroom_timeout,
             )
             if result.returncode != 0:
                 return unavailable_headroom(
                     OptimizationState.ERROR,
                     "Headroom could not produce a savings report.",
                 )
-            version = await self._read_version(executable, rtk=False)
+            version = await self._read_version(
+                executable,
+                rtk=False,
+                timeout_seconds=self._headroom_timeout,
+            )
             return parse_headroom_report(result.stdout, version=version)
         except subprocess.TimeoutExpired as exc:
             self._log_failure("Headroom", exc)
@@ -352,12 +371,21 @@ class ExternalTokenOptimizationCollector:
                 OptimizationState.ERROR, "Headroom report is unavailable."
             )
 
-    async def _read_version(self, executable: str, *, rtk: bool) -> str | None:
+    async def _read_version(
+        self,
+        executable: str,
+        *,
+        rtk: bool,
+        timeout_seconds: float | None = None,
+    ) -> str | None:
         """Version enrichment is optional and never invalidates a valid summary."""
 
         try:
             result = await asyncio.to_thread(
-                self._run, [executable, "--version"], rtk=rtk
+                self._run,
+                [executable, "--version"],
+                rtk=rtk,
+                timeout_seconds=timeout_seconds,
             )
             if result.returncode != 0:
                 return None
