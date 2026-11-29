@@ -572,8 +572,10 @@ you are configuring.
 <summary><strong>Claude Desktop: the ModelGlot 3P profile</strong></summary>
 
 The dedicated [ModelGlot 3P profile](docs/claude-desktop-modelglot-profile.md)
-adds 1M-context metadata for compatible models, official Anthropic plugin
-marketplaces, sealed-key continuity, and preserves your custom model overrides.
+adds 1M-context metadata for compatible models, all five **Curated by Anthropic**
+plugin marketplaces (Claude Code, Cowork, Financial Services, Legal and Life Sciences),
+sealed-key continuity, and preserves your custom model overrides. Plugins remain
+available for manual installation; ModelGlot does not auto-install them.
 The integration dialog can also provision optional MCP connectors. **Composio** is
 the recommended broad-coverage option, including its Microsoft 365 toolkit; the
 direct Microsoft 365 remote or built-in local connector is available for
