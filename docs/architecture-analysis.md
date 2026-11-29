@@ -1,7 +1,7 @@
 # Architecture Analysis and Improvement Backlog
 
 Status: internal engineering document; baseline findings revalidated against the current tree
-Scope: `modelglot` on branch `main`, re-aligned on 2026-11-28 at `893d1cc8`
+Scope: `modelglot` on branch `main`, re-aligned on 2026-11-29 at `11364459`
 Audience: maintainers and contributors
 
 This document preserves the static analysis that produced the architecture backlog and
@@ -176,9 +176,10 @@ packaged assets; only lab logos are downloaded and validated from models.dev.
 `IntegrationService` owns asynchronous state and refresh workflows for VS Code, Claude VS
 Code/Desktop, DSH Desktop, Codex, and JetBrains integrations (`runtime/integration_service.py`).
 Harness-specific modules implement managed configuration and native onboarding under
-`harnesses/`. Native update code validates the latest stable GitHub/PyPI release, requests
-confirmation, performs a detached update, and reopens the desktop application (`updater/check.py`,
-`updater/desktop.py`).
+`harnesses/`. The Claude Desktop profile can also merge explicit, opt-in Composio and Microsoft
+365 managed-connector templates without storing OAuth tokens or Composio API keys. Native update
+code validates the latest stable GitHub/PyPI release, requests confirmation, performs a detached
+update, and reopens the desktop application (`updater/check.py`, `updater/desktop.py`).
 
 ---
 

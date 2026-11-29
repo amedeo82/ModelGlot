@@ -63,7 +63,7 @@ observability and a set of product improvements.
 | **Readable model catalog** | Descriptive titles, provider logos, capability badges, context limits, release state, provenance and freshness in the picker — while every canonical model ID and route stays unchanged. |
 | **Token optimization and usage dashboard** | A read-only Admin page that shows RTK and Headroom reports, provider-observed usage per model/provider/day, and Code session context occupancy — each with its own basis, never merged into one number. |
 | **Guided desktop experience** | Check for updates from the tray, install a stable release and reopen automatically, with branded native notifications and update logs. |
-| **Claude Desktop 3P profile** | A ModelGlot-owned profile that prefers 1M context for compatible models and registers Anthropic's official plugin marketplaces. |
+| **Claude Desktop 3P profile** | A ModelGlot-owned profile that prefers 1M context for compatible models, registers Anthropic's official plugin marketplaces and optionally provisions Composio or Microsoft 365 MCP connectors. |
 | **Clearer Admin UI** | Runtime settings now explain their unit, their effect and when a restart is needed; sections adapt to your platform and your configured providers. |
 | **Cleaner interruptions** | `Ctrl+C` closes the native client and its launcher with exit code 130 and no Python traceback; the local proxy keeps running. |
 | **Safer new data paths** | Admin routes stay loopback-only with `Cache-Control: no-store`; the usage schema stores no prompts, completions, tool arguments or credentials; CSV export neutralizes formula injection. |
@@ -578,11 +578,20 @@ The dedicated [ModelGlot 3P profile](docs/claude-desktop-modelglot-profile.md)
 adds 1M-context metadata for compatible models, all five **Curated by Anthropic**
 plugin marketplaces (Claude Code, Cowork, Financial Services, Legal and Life Sciences),
 sealed-key continuity, and preserves your custom model overrides. Plugins remain
-available for manual installation; ModelGlot does not auto-install them or add MCP
-connectors on your behalf.
-When the ModelGlot profile is active, **Disconnect** removes it and returns
-Desktop to the normal Claude sign-in path; it does not restore a previously active
-native profile.
+available for manual installation; ModelGlot does not auto-install them.
+The integration dialog can also provision optional MCP connectors. **Composio** is
+the recommended broad-coverage option, including its Microsoft 365 toolkit; the
+direct Microsoft 365 remote or built-in local connector is available for
+specialist Graph, tenant-policy and data-path requirements. All connectors start
+disabled and are enabled only when you save them explicitly.
+
+After saving, authorize each connector in **Claude Desktop → Customize →
+Connectors → Connect**. ModelGlot stores only non-secret connector configuration,
+never OAuth tokens or Composio API keys. Disabling a connector removes its
+ModelGlot-owned entry but does not revoke the vendor authorization; disconnect it
+in Claude Desktop or the vendor account as well. When the ModelGlot profile is
+active, **Disconnect** removes the whole profile and returns Desktop to the normal
+Claude sign-in path; it does not restore a previously active native profile.
 
 The 1M preference exposes the larger context only when the provider catalog
 declares a context window of at least one million tokens, and only for models that

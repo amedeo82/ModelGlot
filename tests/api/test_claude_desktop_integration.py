@@ -108,14 +108,150 @@ def test_desktop_routes_connect_disconnect_and_hide_credentials(
     assert not profile.exists()
 
 
-@pytest.mark.parametrize("action", ["", "/connect", "/disconnect", "/refresh"])
+def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
+    client: TestClient,
+) -> None:
+    assert response_object(client.get(ROOT))["connectors"] == {
+        "composio": {"enabled": False},
+        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "configuration_error": False,
+    }
+    disconnected = client.put(
+        ROOT + "/connectors",
+        json={"composio": {"enabled": True}, "microsoft_365": {"mode": "disabled"}},
+    )
+    assert disconnected.status_code == 400
+    assert not desktop.config_root().exists()
+
+    assert client.post(ROOT + "/connect").status_code == 200
+    tenant_id = "11111111-1111-4111-8111-111111111111"
+    remote_client = "22222222-2222-4222-8222-222222222222"
+    response = client.put(
+        ROOT + "/connectors",
+        json={
+            "composio": {"enabled": True},
+            "microsoft_365": {
+                "mode": "remote",
+                "tenant_id": f"  {tenant_id.upper()}  ",
+                "client_id": remote_client.upper(),
+            },
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response_object(response)["connectors"] == {
+        "composio": {"enabled": True},
+        "microsoft_365": {
+            "mode": "remote",
+            "tenant_id": tenant_id,
+            "client_id": remote_client,
+        },
+        "configuration_error": False,
+    }
+    profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert len(entries) == 2
+    remote = object_payload(entries[1])
+    assert remote["name"] == "ModelGlot Microsoft 365 Remote"
+    assert object_payload(remote["oauth"])["tenantId"] == tenant_id
+
+    custom = {"name": "User MCP", "clientSecret": "user-client-secret"}
+    config = decode_object(profile.read_text())
+    array_payload(config["managedMcpServers"]).insert(0, custom)
+    profile.write_text(json.dumps(config))
+    status = client.get(ROOT)
+    assert status.status_code == 200
+    assert "user-client-secret" not in status.text
+    assert "managedMcpServers" not in status.text
+
+    local_client = "33333333-3333-4333-8333-333333333333"
+    response = client.put(
+        ROOT + "/connectors",
+        json={
+            "composio": {"enabled": False},
+            "microsoft_365": {
+                "mode": "local",
+                "tenant_id": tenant_id,
+                "client_id": local_client,
+            },
+        },
+    )
+    assert response.status_code == 200
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert object_payload(entries[0]) == custom
+    local = object_payload(entries[1])
+    assert local["name"] == "ModelGlot Microsoft 365 Local"
+    assert local["clientId"] == local_client
+    assert not {"url", "transport", "command", "oauth"}.intersection(local)
+
+    response = client.put(
+        ROOT + "/connectors",
+        json={"composio": {"enabled": False}, "microsoft_365": {"mode": "disabled"}},
+    )
+    assert response.status_code == 200
+    assert array_payload(decode_object(profile.read_text())["managedMcpServers"]) == [
+        custom
+    ]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"composio": {"enabled": "yes"}, "microsoft_365": {"mode": "disabled"}},
+        {
+            "composio": {"enabled": False},
+            "microsoft_365": {
+                "mode": "remote",
+                "tenant_id": "secret-guid",
+                "client_id": "bad",
+            },
+        },
+        {
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "disabled"},
+            "clientSecret": "validation-secret",
+        },
+        {
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "disabled"},
+            "tools": [{"name": "validation-secret"}],
+            "messages": [{"role": "secret-guid"}],
+        },
+    ],
+)
+def test_desktop_connector_validation_never_writes_or_echoes_input(
+    client: TestClient, payload: dict[str, object]
+) -> None:
+    assert client.post(ROOT + "/connect").status_code == 200
+    profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    before = profile.read_bytes()
+    with patch("modelglot.api.app.trace_event") as trace:
+        response = client.put(ROOT + "/connectors", json=payload)
+    assert response.status_code == 422
+    assert profile.read_bytes() == before
+    assert "secret-guid" not in response.text
+    assert "validation-secret" not in response.text
+    assert "secret-guid" not in json.dumps(trace.call_args_list)
+    assert "validation-secret" not in json.dumps(trace.call_args_list)
+
+
+@pytest.mark.parametrize(
+    "action", ["", "/connect", "/disconnect", "/refresh", "/connectors"]
+)
 def test_desktop_admin_routes_reject_other_origins(
     client: TestClient, action: str
 ) -> None:
     response = client.request(
-        "POST" if action else "GET",
+        "GET" if not action else "PUT" if action == "/connectors" else "POST",
         ROOT + action,
         headers={"Origin": "https://evil.test"},
+        json={
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "disabled"},
+        }
+        if action == "/connectors"
+        else None,
     )
     assert response.status_code == 403
     assert not desktop.config_root().exists()

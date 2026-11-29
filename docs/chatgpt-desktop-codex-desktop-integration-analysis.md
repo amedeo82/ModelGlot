@@ -1,7 +1,7 @@
 # Analisi di fattibilità: ChatGPT Desktop e Codex Desktop
 
 Status: analisi completata; implementazione in corso
-Data: 2026-11-17; stato corrente riverificato su `main` a `893d1cc8` il 2026-11-28
+Data: 2026-11-17; stato corrente riverificato su `main` a `11364459` il 2026-11-29
 Ambito: integrazione delle superfici desktop OpenAI con ModelGlot
 Piano correlato: [`chatgpt-desktop-codex-desktop-integration-implementation-plan.md`](chatgpt-desktop-codex-desktop-integration-implementation-plan.md)
 
