@@ -3,7 +3,7 @@
 Status: implemented (S0–S4.2); approximate cost estimation (S4.3) deliberately disabled
 Scope: analyzed at commit `085059d0` on 2026-11-16; integration points and schemas
 revalidated at commit `4946962c` on 2026-11-17; current state revalidated on `main`
-at commit `893d1cc8` on 2026-11-28
+at commit `11364459` on 2026-11-29
 Audience: maintainers and contributors
 
 This document assesses whether ModelGlot can expose RTK and Headroom

@@ -5,7 +5,12 @@ import pytest
 from playwright.sync_api import Page, Route, expect
 
 from modelglot.harnesses import claude_desktop_integration as desktop
-from tests.wire_payload import object_payload, response_object
+from tests.wire_payload import (
+    array_payload,
+    decode_object,
+    object_payload,
+    response_object,
+)
 
 
 @pytest.mark.parametrize("status_failure", ["none", "read", "startup"])
@@ -150,4 +155,104 @@ def test_desktop_connect_disconnect_and_retry(
         == "1p"
     )
     assert not (tmp_path / "vscode/settings.json").exists()
+    expect(page.locator("#dirtyState")).to_have_text("No changes")
+
+
+def test_desktop_connector_configuration_lifecycle(
+    page: Page, admin_base_url: str, tmp_path: Path
+):
+    page.goto(admin_base_url + "/admin/integrations")
+    opener = page.locator("#openClaudeDesktopIntegration")
+    opener.click()
+    dialog = page.locator("#claudeDesktopIntegrationDialog")
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    expect(opener).to_have_text("Disconnect")
+    opener.click()
+
+    connectors = dialog.locator("#claudeDesktopConnectors")
+    expect(connectors).to_be_visible()
+    composio = dialog.locator("#claudeDesktopComposioEnabled")
+    mode = dialog.locator("#claudeDesktopMicrosoftMode")
+    tenant = dialog.locator("#claudeDesktopMicrosoftTenantId")
+    client = dialog.locator("#claudeDesktopMicrosoftClientId")
+    save = dialog.get_by_role("button", name="Save connectors", exact=True)
+    expect(composio).not_to_be_checked()
+    expect(mode).to_have_value("disabled")
+    expect(dialog.locator("#claudeDesktopMicrosoftIds")).to_be_hidden()
+
+    composio.check()
+    mode.select_option("remote")
+    tenant_id = "11111111-1111-4111-8111-111111111111"
+    remote_client = "22222222-2222-4222-8222-222222222222"
+    tenant.fill(tenant_id)
+    client.fill(remote_client)
+    save.click()
+    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
+        "Connector settings saved"
+    )
+    profile = tmp_path / "Claude-3p/configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert [object_payload(entry)["name"] for entry in entries] == [
+        "ModelGlot Composio",
+        "ModelGlot Microsoft 365 Remote",
+    ]
+
+    page.reload()
+    opener.click()
+    expect(composio).to_be_checked()
+    expect(mode).to_have_value("remote")
+    expect(tenant).to_have_value(tenant_id)
+    expect(client).to_have_value(remote_client)
+
+    mode.select_option("local")
+    expect(tenant).to_have_value("")
+    expect(client).to_have_value("")
+    local_client = "33333333-3333-4333-8333-333333333333"
+    tenant.fill(tenant_id)
+    client.fill(local_client)
+    guard: dict[str, object] = page.evaluate(
+        """() => {
+          document.getElementById("saveClaudeDesktopConnectors").click();
+          return {
+            busy: claudeDesktopIntegration.busy,
+            check: beginIntegrationCheck(claudeDesktopIntegration),
+          };
+        }"""
+    )
+    assert guard == {"busy": True, "check": None}
+    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
+        "Connector settings saved"
+    )
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert [object_payload(entry)["name"] for entry in entries] == [
+        "ModelGlot Composio",
+        "ModelGlot Microsoft 365 Local",
+    ]
+    assert "url" not in object_payload(entries[1])
+    assert "oauth" not in object_payload(entries[1])
+
+    endpoint = "**/admin/api/integrations/claude-desktop/connectors"
+    page.route(
+        endpoint,
+        lambda route: route.fulfill(
+            status=503, json={"detail": "Connector file is busy; retry."}
+        ),
+    )
+    composio.uncheck()
+    save.click()
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_role("alert")).to_contain_text("retry")
+    expect(composio).not_to_be_checked()
+    page.unroute(endpoint)
+
+    mode.select_option("disabled")
+    save.click()
+    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
+        "Connector settings saved"
+    )
+    assert "managedMcpServers" not in json.loads(profile.read_text())
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(dialog).to_be_visible()
+    save.scroll_into_view_if_needed()
+    expect(save).to_be_in_viewport()
     expect(page.locator("#dirtyState")).to_have_text("No changes")

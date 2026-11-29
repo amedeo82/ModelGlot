@@ -1,7 +1,7 @@
 # Web Tools
 
 Status: implemented
-Scope: `modelglot` on branch `main` at `893d1cc8`, revalidated on 2026-11-28
+Scope: `modelglot` on branch `main` at `11364459`, revalidated on 2026-11-29
 Audience: users and maintainers
 
 ModelGlot can execute the Anthropic server-tool shapes used by Claude Code:

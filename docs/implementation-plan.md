@@ -1,6 +1,6 @@
 # Implementation Plan: Architecture Analysis Backlog
 
-Status: active backlog; step statuses revalidated read-only on 2026-11-28
+Status: active backlog; step statuses revalidated read-only on 2026-11-29
 Input: [`architecture-analysis.md`](architecture-analysis.md) (findings F-01 … F-12)
 Audience: maintainers and contributors
 
@@ -10,7 +10,7 @@ a wave are independent and may run in parallel.
 
 ## Current Step Status
 
-Status values reflect `main` at commit `893d1cc8`. **Open** means the acceptance criteria are
+Status values reflect `main` at commit `11364459`. **Open** means the acceptance criteria are
 not evidenced in this tree; **Partially complete** means a substantial named part exists. The
 revalidation was static and read-only: historical test totals are not presented as current
 collection results, and each step's acceptance criteria remain authoritative.

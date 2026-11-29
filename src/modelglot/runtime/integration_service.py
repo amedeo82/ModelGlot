@@ -36,7 +36,7 @@ from modelglot.harnesses import (
 
 from .provider_manager import ProviderRuntimeManager
 
-IntegrationAction = Literal["status", "connect", "disconnect", "refresh"]
+IntegrationAction = Literal["status", "connect", "disconnect", "refresh", "configure"]
 
 
 @dataclass
@@ -585,6 +585,26 @@ class IntegrationService:
     async def claude_desktop_status(self) -> JsonObject:
         return await self._claude_desktop("status")
 
+    async def configure_claude_desktop_connectors(
+        self,
+        *,
+        composio: bool,
+        microsoft_365_mode: str,
+        tenant_id: str,
+        client_id: str,
+    ) -> JsonObject:
+        microsoft365 = (
+            None
+            if microsoft_365_mode == "disabled"
+            else claude_desktop_integration.Microsoft365Options(
+                microsoft_365_mode, tenant_id, client_id
+            )
+        )
+        options = claude_desktop_integration.ManagedMcpOptions(
+            composio=composio, microsoft365=microsoft365
+        )
+        return await self._claude_desktop("configure", options)
+
     async def connect_claude_desktop(self) -> JsonObject:
         return await self._claude_desktop("connect")
 
@@ -596,7 +616,11 @@ class IntegrationService:
             self._desktop_update, partial(self._claude_desktop, "refresh")
         )
 
-    async def _claude_desktop(self, action: IntegrationAction) -> JsonObject:
+    async def _claude_desktop(
+        self,
+        action: IntegrationAction,
+        managed_mcp: claude_desktop_integration.ManagedMcpOptions | None = None,
+    ) -> JsonObject:
         def operate(url: str, token: str, ready: bool) -> JsonObject:
             root = claude_desktop_integration.config_root()
             if action == "refresh":
@@ -608,6 +632,16 @@ class IntegrationService:
                         disconnect_path=claude_desktop_disconnect_path(),
                     )
                 }
+            if action == "configure":
+                if managed_mcp is None:
+                    raise ValueError("Managed MCP options are required")
+                return claude_desktop_integration.configure_managed_mcp(
+                    root,
+                    url,
+                    token,
+                    managed_mcp,
+                    disconnect_path=claude_desktop_disconnect_path(),
+                )
             return claude_desktop_integration.configure(
                 root,
                 url,
