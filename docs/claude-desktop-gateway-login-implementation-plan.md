@@ -1,7 +1,7 @@
 # Implementation Plan: Reversible Claude Desktop Gateway Integration
 
 Status: proposed; not implemented on `custom/main`
-Date: 2026-11-12; revalidated on 2026-11-17; managed connectors implemented on 2026-11-28
+Date: 2026-11-12; revalidated on 2026-11-17; connector research added on 2026-11-27
 Input: [`claude-desktop-gateway-login-analysis.md`](claude-desktop-gateway-login-analysis.md)
 Audience: maintainers and contributors
 
@@ -821,45 +821,53 @@ parallel after S2.1, provided they agree on the shared state and journal helpers
 
 ## 7. Managed Connector Provisioning — Microsoft 365 and Composio
 
-Status: provisioning implemented on 2026-11-28; external OAuth and tenant acceptance remain
-manual. Scope: the ModelGlot-owned Claude Desktop 3P profile and its Admin integration dialog.
+Status: vendor research completed and deployment priority updated on 2026-11-27; ModelGlot
+automation remains deferred.
+Scope: the modelglot-owned Claude Desktop 3P profile, including Composio Connect and the
+remote Microsoft 365 entry shown under **Add server → Remote templates**.
 
 **Recommended deployment strategy: Composio first.** Composio's `MICROSOFT_365` toolkit
 covers Outlook, OneDrive, OneNote, Teams, SharePoint, Excel, Word, PowerPoint, To Do, and
 Bookings through Microsoft Graph, alongside the other app toolkits available through the same
-MCP connection. For broad productivity use cases, one Composio connector therefore covers the
-principal Microsoft 365 workflows without a second Microsoft-specific MCP server. Each
-upstream account still needs its own OAuth grant.
+MCP connection. For broad personal-productivity use cases, one Composio connector therefore
+covers the principal Microsoft 365 workflows without a second Microsoft-specific MCP server.
+Each upstream account still needs its own OAuth grant and the required operations and scopes
+must be validated before rollout.
 
-The direct Microsoft 365 connector remains an optional specialist alternative for documented
-Graph tools, tenant-specific consent and policies, the built-in local data path, or brokered
-Conditional Access. Connectors are explicit opt-in and no direct Microsoft connector is
-enabled by default alongside Composio.
+The direct Microsoft 365 connector remains an optional specialist alternative when the
+deployment needs Anthropic's documented Graph tools, tenant-specific consent and tool
+policies, the built-in local data path, or brokered device-based Conditional Access. Do not
+enable Composio and a direct Microsoft 365 connector by default on the same profile: duplicate
+capabilities create unnecessary OAuth grants and ambiguous tool selection.
 
-### 7.1 Supported configuration and ownership contract
+### 7.1 Supported configuration path and current ModelGlot behavior
 
 Claude Desktop on 3P reads managed connectors from the `managedMcpServers` array in the
 applied configuration. Entries can describe a remote HTTP/SSE server, a local stdio command,
-or a server bundled with Desktop. Remote entries use `transport`, not the `type` field used by
-a plugin's `.mcp.json`. Managed entries appear automatically in the connector list and support
-per-tool `allow`, `ask`, and `blocked` policies.
+or a server bundled with Desktop. Managed entries appear automatically in the user's connector
+list, cannot be removed by the user, and support per-tool `allow`, `ask`, and `blocked`
+policies. Remote entries use `transport`, not the `type` field used by a plugin's `.mcp.json`.
 
-The inference gateway does not proxy connectors. Claude Desktop connects to each remote server
-from the device and stores connector OAuth tokens in operating-system secure storage.
-ModelGlot stores only non-secret templates, never Composio API keys, OAuth tokens, static
-authorization headers, helper output, or arbitrary MCP entries in its API responses.
+The inference gateway does not proxy these connectors. Claude Desktop connects to each remote
+MCP server from the device, and connector OAuth tokens are stored by Desktop in the operating
+system's secure storage. ModelGlot must not route connector traffic through its inference
+proxy, collect connector tokens, or copy them between profiles or devices.
 
-ModelGlot owns three stable names: `ModelGlot Composio`, `ModelGlot Microsoft 365 Remote`, and
-`ModelGlot Microsoft 365 Local`. Explicit connector saves replace or remove only these names,
-preserve every unrelated entry and its relative order, and reject duplicate names, malformed
-arrays, and reserved-name/server-identity collisions before writing. Ordinary gateway status
-and refresh preserve the MCP field without parsing or rewriting it. Disconnect deletes the
-whole ModelGlot profile without reading connector entries or revoking vendor OAuth grants.
+The current `_update_profile()` merge in
+`src/modelglot/harnesses/claude_desktop_integration.py` preserves unknown profile fields.
+Consequently, a `managedMcpServers` array saved in the ModelGlot profile through Desktop's
+in-app configuration window survives Connect and Refresh. ModelGlot does not yet provide
+connector-specific templates, schema validation, credential helpers, or Admin UI controls.
+Disconnect currently deletes the ModelGlot profile, so its connector entries must be exported
+or recreated before a later reconnect; ModelGlot does not revoke the separate connector OAuth
+sessions.
 
-Use **Developer → Configure Third-Party Inference… → Connectors** for vendor-level diagnostics
-and **Test this connection** for MCP `initialize` and `tools/list`. Exported JSON can contain
-the inference key in plaintext and must be handled as a secret. Do not copy `configLibrary/`
-between devices or OS users.
+Use **Developer → Configure Third-Party Inference… → Connectors** to build and validate an
+entry. **Test this connection** performs MCP `initialize` and `tools/list`, then save the entry
+in the selected ModelGlot profile. An exported **JSON config** can contain the inference API
+key in plaintext: handle it as a secret and never commit or attach an unredacted export. Do
+not copy `configLibrary/` between devices or OS users: the inference key may be sealed to the
+original user's secure storage.
 
 Official references:
 
@@ -868,132 +876,112 @@ Official references:
 - <https://claude.com/docs/third-party/claude-desktop/in-app-configuration>
 - <https://claude.com/docs/third-party/claude-desktop/data-storage#credentials>
 
-### 7.2 Composio Connect — implemented default choice
+### 7.2 Optional Microsoft 365 remote connector — the screenshot's template
 
-Composio Connect is the supported shared MCP endpoint:
-
-```text
-https://connect.composio.dev/mcp
-```
-
-The implemented opt-in template is:
-
-```json
-{
-  "name": "ModelGlot Composio",
-  "transport": "http",
-  "url": "https://connect.composio.dev/mcp",
-  "oauth": true,
-  "toolPolicy": {
-    "COMPOSIO_SEARCH_TOOLS": "allow",
-    "COMPOSIO_GET_TOOL_SCHEMAS": "allow",
-    "COMPOSIO_WAIT_FOR_CONNECTIONS": "allow",
-    "COMPOSIO_MULTI_EXECUTE_TOOL": "ask",
-    "COMPOSIO_MANAGE_CONNECTIONS": "ask",
-    "COMPOSIO_REMOTE_WORKBENCH": "blocked",
-    "COMPOSIO_REMOTE_BASH_TOOL": "blocked"
-  }
-}
-```
-
-After saving in Admin, each user opens **Claude Desktop → Customize → Connectors → Connect**,
-completes Composio sign-in and organization selection, then authorizes Microsoft 365 or
-another toolkit on first use. Composio exposes seven meta-tools for discovery, connection
-management, execution, and remote work. Consumer For You connections belong to the member who
-authorized them; developer-project connections are separate. Devices need HTTPS access to
-`connect.composio.dev` and any authorization hosts identified by Desktop's egress export.
-
-The Admin/API path does not implement the `ck_*` consumer-key fallback. If OAuth cannot be
-used, follow Composio's official consumer-key guidance outside ModelGlot and never submit
-`x-consumer-api-key`, `ak_*`, or `ck_*` values to ModelGlot. Static headers are plaintext;
-rotating a consumer key invalidates the old one.
-
-Official references:
-
-- <https://composio.dev/claude>
-- <https://docs.composio.dev/docs/composio-connect>
-- <https://docs.composio.dev/toolkits/microsoft_365>
-- <https://docs.composio.dev/kb/guide/consumer-project-boundaries-and-auth-selection>
-
-### 7.3 Optional Microsoft 365 remote connector
-
-This is the entry under **Add server → Remote templates → Microsoft 365**. It is a
+Use this section only when the direct connector is required instead of, or after a deliberate
+comparison with, Composio's Microsoft 365 toolkit. This is the entry under **Add server →
+Remote templates → Microsoft 365**. It is a
 3P-specific managed deployment, not the built-in local server or the account-backed
 Microsoft 365 directory connector used by standard Desktop. The remote service is hosted by
 Anthropic; Microsoft 365 data in transit passes through Anthropic's US-based infrastructure
 without being stored there. The hosted server has not been evaluated for HIPAA compliance.
+Use the local alternative in section 7.3 when that data path is not acceptable.
 
-Prerequisites: a Microsoft 365 tenant, a Global Administrator or Cloud Application
-Administrator, and an Anthropic allowlist entry, normally completed in two to three business
-days.
+Prerequisites: a Microsoft 365 tenant and a Global Administrator or Cloud Application
+Administrator. Setup also requires an Anthropic allowlist entry, normally completed in two to
+three business days.
 
-1. Grant tenant admin consent to Anthropic's multi-tenant connector app
-   `07c030f6-5743-41b7-ba00-0a6e85f37c17`:
+1. In Microsoft Entra, grant tenant admin consent to Anthropic's multi-tenant connector app
+   `07c030f6-5743-41b7-ba00-0a6e85f37c17` by opening this URL after replacing the placeholder:
 
    ```text
    https://login.microsoftonline.com/YOUR_TENANT_ID/adminconsent?client_id=07c030f6-5743-41b7-ba00-0a6e85f37c17
    ```
 
-   Review delegated Graph permissions and revoke unwanted write scopes before rollout.
-2. Register a separate public client for Desktop. Select **Accounts in this organizational
-   directory only** and add `http://127.0.0.1/callback` under **Mobile and desktop
-   applications**, not **Web**.
-3. Add the Anthropic connector application's delegated `access_as_user` permission and grant
-   admin consent. Send the tenant ID and Desktop client ID to Anthropic for allowlisting.
-4. Save the remote mode and GUIDs in ModelGlot's integration dialog. The generated entry is:
+   Review the requested delegated Graph permissions. The consent list can include write
+   scopes such as `Mail.Send` and `Files.ReadWrite.All`; revoke unwanted write scopes before
+   rollout rather than treating the default consent as read-only.
+2. In **Entra admin center → App registrations → New registration**, create a separate public
+   client for Desktop. Select **Accounts in this organizational directory only** and add
+   `http://127.0.0.1/callback` under the **Mobile and desktop applications** platform, not
+   **Web**. Record its Application (client) ID and Directory (tenant) ID.
+3. In that registration, add the Anthropic connector application's delegated
+   `access_as_user` permission and grant admin consent for it.
+4. Send the tenant ID and Desktop client ID to the Anthropic representative or support for
+   allowlisting. Sign-in can succeed before this step finishes, but calls then fail with
+   `Client application is not authorized for this resource`.
+5. In Desktop's **Connectors** section choose **Add server → Microsoft 365**, enter the tenant
+   ID, client ID, and the scope below, then test and save. The resulting non-secret profile
+   fragment is:
 
    ```json
    {
-     "name": "ModelGlot Microsoft 365 Remote",
-     "url": "https://microsoft365.mcp.claude.com/mcp",
-     "transport": "http",
-     "oauth": {
-       "clientId": "APPLICATION_CLIENT_ID",
-       "tenantId": "DIRECTORY_TENANT_ID",
-       "scope": "api://07c030f6-5743-41b7-ba00-0a6e85f37c17/access_as_user offline_access"
-     }
+     "managedMcpServers": [
+       {
+         "name": "m365",
+         "url": "https://microsoft365.mcp.claude.com/mcp",
+         "transport": "http",
+         "oauth": {
+           "clientId": "APPLICATION_CLIENT_ID",
+           "tenantId": "DIRECTORY_TENANT_ID",
+           "scope": "api://07c030f6-5743-41b7-ba00-0a6e85f37c17/access_as_user offline_access"
+         }
+       }
+     ]
    }
    ```
 
-5. Allow HTTPS to `login.microsoftonline.com` and `microsoft365.mcp.claude.com`, then have
-   each user select **Connect** in Desktop. Sign-in can succeed before allowlisting finishes,
-   but calls then fail with `Client application is not authorized for this resource`.
+6. Allow outbound HTTPS from each device to `login.microsoftonline.com` and
+   `microsoft365.mcp.claude.com`. The remote service, not the device, calls Microsoft Graph.
+   Also allow MCP traffic if the secure web gateway classifies it separately.
+7. Each user opens **Customize → Connectors**, selects **Connect** next to Microsoft 365, and
+   signs in through their own tenant account. Changing the URL or OAuth scopes requires a new
+   sign-in.
 
-Microsoft Entra consent is the primary authorization boundary. Device-side `toolPolicy`
-blocks are additional controls and do not revoke Graph scopes.
+Keep Microsoft Entra consent as the primary authorization boundary. Add `toolPolicy` blocks
+for unwanted write tools as a second, device-side boundary; a block does not revoke Graph
+scopes, and revoking a scope does not remove the corresponding tool from Desktop's catalog.
 
-Official references:
+Official guide and security details:
 
 - <https://claude.com/docs/third-party/claude-desktop/connectors-m365#remote-connector>
 - <https://claude.com/docs/third-party/claude-desktop/mcp-sign-in>
 - <https://support.claude.com/en/articles/12684923-microsoft-365-connector-security-guide>
 
-### 7.4 Optional Microsoft 365 built-in local alternative
+### 7.3 Microsoft 365 built-in local alternative
 
 The built-in server under **Add server → Built-in → Microsoft 365** runs on the user's device
 and calls Microsoft Graph directly. No Microsoft 365 data or tokens pass through Anthropic's
 infrastructure, and no Anthropic allowlist is required. Device-based Conditional Access is
 supported through brokered sign-in on suitably managed Windows and macOS devices.
 
-Register a **different** public client dedicated to local mode. Configure **Mobile and desktop
-applications** with `http://localhost`, set **Allow public client flows** to **Yes**, add the
-required delegated Microsoft Graph permissions, and grant admin consent. Add broker redirect
-URIs when required. Omitting `scope` retains Desktop's default read-only scope set.
+Register a **different** public client dedicated to local mode; do not reuse the remote
+connector's Desktop client. Configure **Mobile and desktop applications** with
+`http://localhost`, set **Allow public client flows** to **Yes**, add the required delegated
+Microsoft Graph permissions, and grant admin consent. Add the platform broker redirect URIs
+when brokered sign-in is required. The default scope set is read-only; any explicit `scope`
+string replaces that set and must remain aligned with the permissions consented in Entra.
+
+The minimal built-in entry is:
 
 ```json
 {
-  "name": "ModelGlot Microsoft 365 Local",
-  "server": "microsoft365",
-  "tenantId": "DIRECTORY_TENANT_ID",
-  "clientId": "LOCAL_MODE_APPLICATION_CLIENT_ID"
+  "managedMcpServers": [
+    {
+      "name": "Microsoft 365",
+      "server": "microsoft365",
+      "tenantId": "DIRECTORY_TENANT_ID",
+      "clientId": "LOCAL_MODE_APPLICATION_CLIENT_ID"
+    }
+  ]
 }
 ```
 
-Do not add `url`, `transport`, `command`, `type`, or `oauth`. Devices need HTTPS access to
+Do not add `url`, `transport`, or `command` to this entry. Devices need HTTPS access to
 `login.microsoftonline.com`, `graph.microsoft.com`, and the tenant's SharePoint and OneDrive
-hosts. Use **Test this connection** to confirm built-in availability, then have each user
-select **Connect**. Changing mode clears the client ID in Admin to prevent accidental reuse of
-the remote app registration.
+hosts. Use **Test this connection** to confirm that the installed Desktop version includes the
+built-in server, then have each user select **Connect**. Do not deploy remote and local
+variants with the same display name.
 
 Official references:
 
@@ -1001,48 +989,97 @@ Official references:
 - <https://claude.com/docs/third-party/claude-desktop/connectors-m365#local-connector>
 - <https://claude.com/docs/third-party/claude-desktop/entra-broker>
 
-### 7.5 Implemented Admin API/UI and Claude Code terminal path
+### 7.4 Composio Connect remote MCP server
 
-The existing Desktop dialog exposes an unchecked **Composio — Recommended** checkbox, a
-Microsoft 365 Disabled/Remote/Local selector, Entra tenant/client GUID inputs, and a separate
-**Save connectors** action. Saving is available only while the ModelGlot profile is active.
-It reports configuration, not OAuth connection status. Background refreshes do not overwrite
-focused/dirty drafts, and a late status response cannot overwrite a completed save.
-
-The typed mutation is:
+Composio Connect is the recommended first connector and the supported shared MCP endpoint for
+an existing MCP client:
 
 ```text
-PUT /admin/api/integrations/claude-desktop/connectors
+https://connect.composio.dev/mcp
 ```
 
-Its complete desired-state payload is:
+Its Microsoft 365 toolkit provides managed OAuth and broad Graph coverage for Outlook mail and
+calendar, OneDrive, OneNote, Teams, SharePoint, Excel, Word, PowerPoint, To Do, and Bookings.
+Connecting Composio does not silently grant every upstream app: the user authorizes Composio,
+then authorizes Microsoft 365 or another toolkit on first use. Composio exposes seven
+meta-tools for discovery, connection management, execution, and remote work. Validate the
+specific operations required by the deployment rather than assuming feature or permission
+parity with Anthropic's direct connector.
+
+Preferred Desktop 3P OAuth setup:
+
+1. Create or identify the user's Composio For You/Connect account.
+2. In Desktop's **Connectors** section choose **Add server → Blank** (shown as **Vuoto** in the
+   Italian UI). Set the name to `Composio`, transport to **Streamable HTTP**, and URL to the
+   endpoint above. Select OAuth **Auto-register (dynamic client registration)** and no static
+   authentication headers.
+3. Select **Test this connection**, save, and then select **Customize → Connectors → Connect**.
+   Complete the Composio sign-in and organization selection in the system browser. Desktop's
+   managed-server OAuth callback is `http://127.0.0.1:53280/callback` if the provider asks for
+   it; dynamic registration should not require a pre-registered client.
+4. Ask Claude to discover tools for a low-risk use case. On first use of an app, complete the
+   short-lived Composio authorization link and retry discovery or execution.
+
+The corresponding entry, with a conservative initial policy, is:
 
 ```json
 {
-  "composio": { "enabled": true },
-  "microsoft_365": {
-    "mode": "remote",
-    "tenant_id": "DIRECTORY_TENANT_ID",
-    "client_id": "APPLICATION_CLIENT_ID"
-  }
+  "managedMcpServers": [
+    {
+      "name": "composio",
+      "transport": "http",
+      "url": "https://connect.composio.dev/mcp",
+      "oauth": true,
+      "toolPolicy": {
+        "COMPOSIO_SEARCH_TOOLS": "allow",
+        "COMPOSIO_GET_TOOL_SCHEMAS": "allow",
+        "COMPOSIO_WAIT_FOR_CONNECTIONS": "allow",
+        "COMPOSIO_MULTI_EXECUTE_TOOL": "ask",
+        "COMPOSIO_MANAGE_CONNECTIONS": "ask",
+        "COMPOSIO_REMOTE_WORKBENCH": "blocked",
+        "COMPOSIO_REMOTE_BASH_TOOL": "blocked"
+      }
+    }
+  ]
 }
 ```
 
-Both root fields are required. `mode` is `disabled`, `remote`, or `local`; enabled Microsoft
-modes require GUIDs and disabled mode clears IDs. Models forbid extra fields, and validation
-responses for this route omit submitted input values. GET and PUT return only the normalized
-connector configuration and `configuration_error`, never raw `managedMcpServers` content.
-Responses use `Cache-Control: no-store` and the existing loopback/origin protection.
+This policy is a starting point, not a claim that every upstream operation is read-only.
+Review it against the actual Composio account and enable remote execution only when required.
+Allow HTTPS to `connect.composio.dev` and use Desktop's **Egress** export to capture any
+additional authorization-server hosts for the deployed configuration.
 
-For terminal-based Claude Code, Composio separately recommends its CLI/agent-plugin path:
+Composio's consumer and developer projects are separate. Connections created in a developer
+project are not automatically available to Connect MCP, and ordinary For You connections
+belong to the member who authorized them rather than being shared with the whole workspace.
+
+If OAuth cannot be used, Composio documents a consumer key (`ck_*`) in the
+`x-consumer-api-key` header. Obtain it from **For You/Connect → Settings → Sessions & API
+Key**, not from a Platform Project `ak_*` key. Do not combine this fallback with `oauth`.
+For managed automation, store only a `headersHelper` path in the profile and have that
+executable print `{"x-consumer-api-key":"…"}` from an OS-approved secret store. Do not put
+the key in ModelGlot settings, source control, logs, helper arguments, or diagnostics. Static
+`headers` are plaintext configuration and are acceptable only for a deliberate local
+evaluation, not a shared template. Rotating the consumer key immediately invalidates the old
+one and requires updating every client.
+
+#### Claude Code terminal path — separate from the Desktop 3P profile
+
+For terminal-based Claude Code, Composio recommends its native CLI/agent-plugin path unless
+the user explicitly chose MCP. The official prompt to give the coding agent is:
 
 ```text
 Install the Composio CLI: curl -fsSL https://composio.dev/install | sh, then run composio login.
 ```
 
-This does not create a `managedMcpServers` entry and does not replace Desktop 3P setup. Use
-the Bash prompt on Linux, macOS, or WSL, not PowerShell. Native Windows x64 is experimental
-and uses:
+This installs and signs in the CLI; it does not create a `managedMcpServers` entry and does
+not replace the Desktop 3P setup above. The CLI/plugin lets Claude Code search tools, connect
+accounts, and execute actions through `composio search`, `composio link`, and
+`composio execute`.
+
+The supplied Bash prompt is suitable for Linux, macOS, or the fully supported Windows path
+inside WSL. Do not paste its `curl … | sh` pipeline into PowerShell. For native Windows x64,
+Composio currently marks support as experimental and documents this installer instead:
 
 ```powershell
 irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
@@ -1051,38 +1088,65 @@ composio login
 composio setup --target claude
 ```
 
-Official terminal references:
+Open a new terminal after installation if PATH has not refreshed. Windows ARM64 is not
+supported by the native installer. The installer verifies the release checksum and requires
+no administrator rights; `composio setup --target claude` configures only Claude Code when
+other supported coding agents are present.
 
+Official references:
+
+- <https://docs.composio.dev/toolkits/microsoft_365>
+- <https://composio.dev/toolkits/microsoft_365/framework/claude-cowork>
+- <https://composio.dev/claude>
+- <https://docs.composio.dev/docs/composio-connect>
 - <https://docs.composio.dev/docs/cli/installation>
 - <https://docs.composio.dev/docs/agent-plugins>
+- <https://docs.composio.dev/kb/guide/consumer-project-boundaries-and-auth-selection>
+- <https://claude.com/docs/third-party/claude-desktop/extensions#oauth-sign-in>
+- <https://claude.com/docs/third-party/claude-desktop/extensions#short-lived-credentials-with-a-headers-helper>
 
-### 7.6 Implementation and acceptance status
+### 7.5 ModelGlot implementation sequence
 
-| Step | Status on 2026-11-28 | Evidence / remaining work |
+Keep the first release limited to explicit, per-user opt-in templates. Do not enable any
+connector merely because the ModelGlot gateway is connected, and do not provision duplicate
+Microsoft 365 coverage without a documented reason.
+
+| Step | Changes | Acceptance |
 | --- | --- | --- |
-| C0 — External validation | Manual, not completed by automated tests | Validate Composio DCR and a Microsoft 365 workflow with a real account; validate the selected direct variant after Entra consent/allowlisting. Record redacted egress and Desktop version. |
-| C1 — Safe template merge | Implemented | Opt-in templates, reserved-name ownership, stable merge, collision/malformed-input rejection, idempotence, custom-entry and sealed-key preservation. |
-| C2 — Admin API and UI | Implemented | Typed PUT, normalized GET status, GUID validation, input-free 422, loopback/origin/no-store protection, opt-in dialog and responsive E2E. |
-| C3 — Credential-helper packaging | Not required and deferred | OAuth-only implementation deliberately accepts no Composio consumer key or helper path. |
-| C4 — Tests and user docs | Implemented | Unit/API/runtime/E2E coverage, README and profile guide. Hosted vendor OAuth remains C0 rather than a mocked claim. |
+| C0 — Live validation | Validate Composio first, including one Microsoft 365 read workflow, on a supported Windows Desktop release. Add the selected direct Microsoft 365 variant only if its specialist capabilities are required. Record app version, redacted JSON, egress, and test results. | MCP `initialize` and `tools/list` pass; user OAuth and the selected Microsoft 365 workflow succeed; Refresh preserves the configured entries without duplication. |
+| C1 — Safe template merge | Add connector-specific template builders and `managedMcpServers` validation/merge helpers in `claude_desktop_integration.py`. Accept only non-secret Microsoft IDs, Composio OAuth, and approved tool policies; defer helper paths to C3. | Existing entries and unrelated fields survive; managed entries are idempotent; invalid mixed built-in/remote shapes and secret-bearing inputs are rejected before writing. |
+| C2 — Admin API and UI | Add explicit enable/disable/configure actions and status to the existing Desktop integration API/card. Present Composio as the broad-coverage default and explain when a direct Microsoft remote/local connector is preferable. | No token or consumer key enters API payloads, browser storage, logs, or diagnostics. Disable removes only the ModelGlot-owned entry and does not claim to revoke vendor access. |
+| C3 — Credential-helper packaging | Only if the Composio key fallback is required, provide a per-user helper integration that reads from OS-approved secret storage. | Profile contains only an absolute helper path and non-secret TTL settings; helper output is never logged; rotation and failure behavior are tested. |
+| C4 — Tests and user docs | Add unit/API tests, redacted E2E fixtures, README setup guidance, and links to the official vendor guides. | Refresh/reconnect behavior is deterministic; no real user credential store is touched by automated tests; documentation distinguishes current manual setup from automation. |
 
-Automated coverage includes all-off defaults, exact entries, enable/disable, remote/local
-switching, malformed arrays, duplicate names, identity collisions, custom secrets excluded
-from status, invalid IDs without writes, sealed-key continuity, startup preservation, API
-round trips and origin/validation protection. Browser coverage includes save/reload, mode
-switch, disabling, modal error persistence and mobile scrolling.
+C0 can be completed without production changes. C1 and C2 form the first backwards-compatible
+feature PR (`minor: Provision managed MCP connectors for Claude Desktop`). C3 remains a
+separate feature because it introduces executable credential handling. C4 accompanies every
+release-path change rather than being deferred to a documentation-only PR.
 
-Manual acceptance remains necessary for these external cases:
+Focused automated coverage must include malformed arrays, duplicate names, remote entries
+without `transport`, built-in entries mixed with `url`/`transport`/`command`, preservation of
+user-managed servers, idempotent Refresh, Disconnect semantics, API redaction, and rejection
+of `x-consumer-api-key` values submitted to ModelGlot. Run the Desktop integration tests,
+contract tests, static checks, and `scripts/ci.ps1` before the feature PR.
+
+### 7.6 Manual acceptance matrix
 
 | Scenario | Expected result |
 | --- | --- |
+| Microsoft 365 remote before Anthropic allowlisting | Setup is recorded as pending; no claim that the connector is operational. |
+| Microsoft 365 remote after allowlisting | User Connect succeeds; a read/search call returns only data available to that user. |
+| Microsoft 365 local | Built-in server starts, lists tools, and calls Graph directly with the separate local-mode client. |
+| Write action with restrictive policy | The tool is blocked or asks for approval as configured; Entra scopes remain independently visible for review. |
 | Composio first connection | OAuth opens in the browser and the seven documented meta-tools are discoverable. |
-| Composio Microsoft 365 workflow | The user authorizes the toolkit and completes the required Outlook, OneDrive, Teams, or other workflow without the direct connector. |
-| Microsoft 365 remote before allowlisting | Setup remains pending; no operational claim is made. |
-| Microsoft 365 remote after allowlisting | User Connect succeeds and a read/search call returns only data available to that user. |
-| Microsoft 365 local | Built-in server starts, lists tools, and calls Graph directly with its separate client. |
-| Connector disable or ModelGlot Disconnect | Configuration is removed as documented; no unsupported OAuth-revocation claim is made. |
-| Redirect, firewall, or OAuth failure | Diagnostics identify the host or configuration reason without exposing tokens. |
+| Composio Microsoft 365 workflow | The user authorizes the Microsoft 365 toolkit and completes a validated Outlook, OneDrive, Teams, or other required workflow without deploying the direct connector. |
+| Composio first use of an upstream app | Composio presents a fresh app-authorization link; the connection belongs to the authorizing member. |
+| Composio execution and remote tools | Execution asks for approval; remote workbench and Bash stay blocked until explicitly enabled. |
+| Claude Code terminal setup | The CLI/plugin path works in its supported shell and is not represented as a Desktop `managedMcpServers` entry. |
+| Duplicate Microsoft coverage | Composio and the direct connector are not both enabled by default; any deliberate coexistence has documented non-overlapping use cases. |
+| ModelGlot Refresh | Connector entries, policies, and user-owned fields are preserved exactly without new secrets in logs. |
+| ModelGlot Disconnect/Reconnect | Current profile deletion is reported accurately; non-secret templates can be reapplied and users can reconnect OAuth. |
+| Redirect, firewall, or OAuth failure | Diagnostics identify the failing host or configuration reason without exposing tokens; no redirect-following workaround is added. |
 
 ---
 
@@ -1094,10 +1158,10 @@ These are intentionally outside the first implementation:
    "3p"` without deleting native state, with a clear confirmation prompt.
 2. **Gateway credential helper.** Replace the static proxy token with the Desktop-supported
    helper-script flow if per-user attribution or token rotation becomes necessary.
-3. **Managed connector and plugin provisioning.** Composio and Microsoft 365
-   `managedMcpServers` provisioning is implemented in section 7, including its remaining
-   external OAuth acceptance. Organization plugin directories and additional managed
-   marketplace policies remain follow-ups. The per-user ModelGlot profile already registers
+3. **Managed connector and plugin provisioning.** Provide project-level templates for
+   `managedMcpServers`, organization plugin directories, and managed marketplace policies.
+   The official setup and the C0–C4 implementation sequence for Microsoft 365 remote/local
+   and Composio are specified in section 7. The per-user ModelGlot profile already registers
    the official Anthropic marketplaces; see
    `docs/claude-desktop-1m-context-and-official-marketplace.md`.
 4. **Claude.ai one-time import.** Research completed on 2026-11-17. The supported path is

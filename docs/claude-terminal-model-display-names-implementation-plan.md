@@ -9,6 +9,12 @@ The descriptive title feature itself is already implemented and shared with Clau
 The plan therefore improves credential compatibility, real-client coverage, diagnostics, and
 operator documentation without creating a second title resolver.
 
+The shared enrichment and publication contracts are owned by
+[`admin-model-picker-enrichment-implementation-plan.md`](admin-model-picker-enrichment-implementation-plan.md)
+Wave 6 and [`model-display-names-implementation-plan.md`](model-display-names-implementation-plan.md)
+Wave 5. This plan verifies Claude Code's receipt and client-owned caching of those snapshots; it does
+not add Terminal-specific provider mappings, metadata joins, or fallback rules.
+
 ## Current Step Status
 
 Status values reflect `custom/main` at commit `12914bd`.
@@ -239,11 +245,19 @@ setting is silently removed.
 - Use `MODELGLOT_SMOKE_CLAUDE_BIN` when present, consistent with the existing Claude CLI smoke
   convention (`smoke/features.py:53-90`).
 - Set an isolated `CLAUDE_CONFIG_DIR` for every launched Claude Code process.
+- Use the shared Wave 5/Wave 6 fixture bundle with a deterministic NVIDIA-hosted partner row whose
+  upstream ID and canonical lab differ, plus an unmapped/custom row with no external metadata. Keep
+  provider traffic local and deterministic; no live NVIDIA credential is required.
 - Use an isolated model and a minimal deterministic prompt.
 - Wait for the documented gateway-model cache under the isolated config directory and assert
-  that the expected model has a descriptive `display_name` and a provider `description`.
-- Assert that the raw provider/model reference is not the cached display title for the
-  selected known model.
+  that the expected model has the shared revision's descriptive `display_name` and supported
+  `description` projection, including correct hosting-provider attribution.
+- Assert that the raw provider/model reference is not replaced by a title or canonical lab ID in
+  discovery, the cached presentation, or subsequent routing.
+- First record the installed client version's reload trigger, separating cold load, next discovery,
+  new session, and restart. Repeat discovery after a metadata-only refresh across that boundary:
+  stale content is permitted before it, but not afterward; a restart-only result does not prove hot
+  reload.
 - Never read or write the developer's real `~/.claude` directory.
 
 **Tests.**
@@ -253,13 +267,20 @@ The live test must:
 - skip cleanly when the Claude Code binary is absent;
 - skip when a required local-prerequisite setting is absent;
 - fail on HTTP 401, 404, timeout, or redirect from discovery;
-- fail when the cache contains the old raw label for the selected model;
+- fail when the cache contains the old raw label or the pre-refresh enriched label after the
+  documented reload boundary;
+- keep Terminal assertions on documented `id`, `display_name`, `description`, and their absence of
+  unsupported fields; shared snapshot/API tests, not the Terminal client, assert hosted limits and
+  capabilities; verify that the unmapped row exposes only the approved fallback fields;
 - clean up the isolated Claude config directory and child process;
 - avoid provider credentials and network inference dependencies by using the local test
   provider.
 
 **Acceptance.** An available Claude Code binary completes discovery against ModelGlot and stores
-the descriptive Terminal presentation in its isolated cache.
+the supported Terminal presentation expected from the shared internal snapshot revision in its
+isolated cache, without requiring a revision field unsupported by the client. Cold discovery,
+metadata-only refresh, and the documented reload boundary preserve routing IDs. Successful completion
+of this local step is an input to Wave 5 S5.4; only S5.4 declares the integrated feature qualified.
 
 **Effort.** 1.5 days.
 

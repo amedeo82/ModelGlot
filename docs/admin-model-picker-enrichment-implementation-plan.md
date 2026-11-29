@@ -1,6 +1,6 @@
 # Implementation Plan: Admin Model Picker Enrichment
 
-Status: implemented for Waves 0–5, including the approved Wave 4 catalog expansion
+Status: Waves 0–5 implemented; Wave 6 proposed for universal provider correctness and lifecycle hardening
 Input: [`admin-model-picker-enrichment-analysis.md`](admin-model-picker-enrichment-analysis.md)
 Audience: Admin UI, API, model metadata, configuration, and test maintainers
 
@@ -1083,3 +1083,308 @@ Wave 4 verification on 2026-11-20:
 - `scripts/ci.ps1 -Only pytest`: **11,931 passed, 33 skipped, 3 failed**. The remaining failures are the two pre-existing discovery expectations and the unrelated `updater/desktop.py -> config.paths` import violation. No Wave 4 test remains failing.
 - `scripts/ci.ps1 -Only playwright`: **328 passed, 1 skipped, 4 failed, 6 errors**. Six were fixture startup timeouts under 14 workers. One option-text assertion caused by the new identity hierarchy was corrected to inspect `.model-picker-title` and passed on isolated rerun; the other failures are in concurrent fallback/integration/Code Sessions behavior.
 - The complete `scripts/ci.ps1` remains **not green**: global Ruff stops on the pre-existing `SIM112` in `cli/windows_app_identity.py`, and global `ty check` has unrelated concurrent diagnostics. Focused Wave 4 checks are green, but this is not claimed as full-CI success.
+
+---
+
+## Wave 6 — Universal Provider Correctness and Lifecycle Hardening (Proposed)
+
+Status: proposed from the read-only review on 2026-11-27. Nothing in this wave is implemented by this
+planning update. Wave 6 extends the existing source, catalog, and resolver; it must not introduce a
+second enrichment pipeline.
+
+Cross-harness snapshot publication and consumer qualification are owned by
+[`model-display-names-implementation-plan.md`](model-display-names-implementation-plan.md) Wave 5.
+The Terminal and Codex client plans consume the same fixtures and contract; they do not define their
+own metadata rules.
+
+### 6.1 Verified findings and target outcome
+
+The current hosted-model join is fundamentally correct and must be preserved:
+
+- `MODEL_CATALOG_PROVIDER_MAPPING` explicitly maps ModelGlot providers to models.dev providers,
+  including `nvidia_nim -> nvidia`;
+- `lookup_model_catalog_entry()` and `_catalog_model()` look up the exact
+  `(models.dev hosting provider, complete upstream model ID)` pair;
+- `split_provider_model_ref()` splits only at the first slash, preserving IDs such as
+  `moonshotai/kimi-k3` and `stepfun-ai/step-5-preview`;
+- `_reduce_catalog()` takes titles, descriptions, and structured facts from the same provider-scoped
+  `api.json` row, not from provider-agnostic `models.json` data;
+- `canonical_model_id` identifies the originating lab. It is not a routing ID and is not an alternate
+  lookup key for host-specific facts;
+- provider runtime facts and models.dev declarations remain separate, with explicit runtime facts
+  winning conflicts and unknown values remaining unknown.
+
+For example, NVIDIA Step 5 Preview must resolve through
+`("nvidia", "stepfun-ai/step-5-preview")`; its lab is read from
+`stepfun/step-5-preview`. NVIDIA limits and capabilities must never be replaced by generic StepFun
+values. The same rule applies to MoonshotAI, MistralAI, MiniMax, NVIDIA-owned models, and every other
+host/lab combination.
+
+The review also confirmed these gaps:
+
+1. The source cache has no `source` or `source_url`. A fresh cache from URL A can be reused after the
+   operator configures URL B, including after restart or a manual model refresh.
+2. `ModelCatalogSource.refresh()` writes before the manager can validate currency, and
+   `_refresh_title_catalog()` publishes results and errors captured from old settings. A delayed
+   response can therefore repopulate metadata after `models.dev -> none`, or let A overwrite B in
+   memory and on disk.
+3. The Codex publisher receives `_ProviderGeneration.snapshot()` without title/catalog metadata, and
+   a metadata-only refresh does not advance `_catalog_revision`. Cross-harness publication is
+   therefore not covered by the existing publisher-only fake test. Wave 5 owns the fix.
+4. The heuristic prefix table omits `moonshotai`, `mistralai`, and `stepfun-ai`; lab labels currently
+   degrade to `Moonshotai` and `Stepfun` when canonical metadata is present.
+5. Existing deep fixtures cover MiniMax and Gemma, but not MoonshotAI, StepFun, and MistralAI hosted
+   by NVIDIA.
+6. `modelDisplayValue()` counts every globally configured provider. Default local URLs can therefore
+   produce a provider suffix even when only one provider contributes models to the selector, while
+   connected OAuth providers follow separate state and are not counted.
+7. The built-in inventory has 61 providers: 34 are mapped and 27 are merely absent from the mapping.
+   `opencode_go -> opencode` is not demonstrated by the provider's actual `opencode-go` catalog scope;
+   OAuth, Azure deployments, Gemini native names, and LM Studio instances also require product-scope
+   review rather than blind reuse of public rows.
+8. `model_description_source`, Admin `catalog.source`, UI source text, and lab logo downloads are
+   hardcoded to models.dev even when `MODELGLOT_MODEL_CATALOG_URL` points at a compatible mirror.
+   Cache/source fixes must therefore cover visible provenance and assets, not only freshness.
+9. Admin serializes `input_modalities` with `modalities or None`, collapsing an explicit empty set to
+   unknown. The UI can then reopen a catalog modality that the runtime projection should suppress.
+
+The target is **correct behavior for every configured provider**, not fabricated universal coverage:
+a provider with an exact authoritative external row receives that row's enrichment; an unmapped,
+custom, local, OAuth, offline, or otherwise unknown provider keeps its exact runtime identity and
+uses only runtime facts, curated metadata, and deterministic fallback presentation.
+
+### 6.2 Definitive identity, authority, and fallback contract
+
+These rules apply to every provider and every later consumer:
+
+| Concern | Required behavior |
+| --- | --- |
+| Routing identity | Preserve `provider_model_ref`, upstream model ID, wire slug, fallback order, API-key association, and provider requests byte-for-byte. |
+| External lookup | Match exact, case-sensitive `(source identity, resolution scope, models.dev hosting provider, upstream model ID)`. Resolution scope distinguishes host, plan, deployment, account, local instance, and custom endpoint. No fuzzy, suffix, title, canonical-ID, or cross-provider match. |
+| Hosted versus lab facts | Host-scoped limits/capabilities come only from the exact hosting row. `canonical_model_id` supplies lab attribution only. |
+| Aliases | Permit only curated, non-transitive aliases to one explicit hosting row. Ambiguity, cycles, or duplicates are invalid and produce no external enrichment. |
+| Titles/descriptions | Preserve curated override -> exact hosted catalog entry -> explicit bounded `ProviderModelInfo.display_name`/`description` -> deterministic heuristic -> raw reference. Provider-native presentation metadata is not proof of availability and never changes routing. |
+| Runtime facts | Explicit provider/ModelGlot facts win per field. Preserve whether each fact is `provider_reported`, `modelglot_adapter`, or `curated`; do not label adapter-curated values as directly provider-reported. An explicit runtime `false` or empty set is not overwritten by a catalog `true` or non-empty set. |
+| Catalog facts | Missing runtime facts may show attributed catalog declarations only where the consumer supports that distinction. They never become runtime guarantees. |
+| Unknown/unmapped | No external match means no lab, limit, modality, price, lifecycle, or capability is invented. Unknown is not `false`, zero, free, stable, or a default limit. |
+| Custom providers | Do not guess a catalog provider from display name, base URL, or model prefix. An optional explicit catalog mapping must belong to the custom-provider definition and use the same exact resolver. |
+| Network boundary | Discovery and external refresh stay outside model reads and inference. Failure leaves the last valid same-source state or the safe local fallback. |
+
+Every built-in provider must be accounted for in the existing mapping layer as either explicitly
+mapped or explicitly unmapped with a tested reason and resolution scope. Adding a provider without
+making that choice must fail a contract test. Provider IDs must be validated against a reviewed source
+fixture; no model IDs, provider capabilities, or mapping coverage may be invented to make the matrix
+pass. A configured reference is not proof of discovery or availability, and an OpenCode selector ID,
+an upstream request model ID, an Azure deployment name, and a canonical lab ID remain distinct
+identities.
+
+### S6.1 — Make provider coverage explicit and add hosted-partner fixtures
+
+**Goal.** Guarantee deterministic behavior for every provider configurable in Admin Providers while
+preserving the already-correct exact hosted join.
+
+**Changes.**
+
+- `src/modelglot/config/model_catalog_mapping.py`:
+  - audit every `PROVIDER_CATALOG` entry against the reviewed models.dev provider fixture;
+  - correct stale mappings and add only verified mappings;
+  - declare intentionally unmapped providers explicitly instead of silently treating missing coverage
+    as equivalent to a provider with no models;
+  - keep shared or gateway mappings provider-scoped even when two ModelGlot providers currently point
+    at the same external provider entry; permit a shared destination only after an explicit
+    `shared_scope_verified` fixture proves equivalent scope;
+  - use a typed binding in this existing module with exact/unmapped resolution, source provider,
+    resolution scope, optional curated aliases, and an unmapped reason rather than adding a parallel
+    provider registry.
+- `src/modelglot/config/custom_providers.py` and the existing Admin custom-provider manifest:
+  - if external enrichment for a custom host is desired, add an optional validated models.dev
+    provider ID and exact per-model aliases owned by that custom definition;
+  - omitting the mapping retains safe local-only resolution and does not block the provider.
+- `src/modelglot/application/model_titles.py` and `application/model_catalog.py`:
+  - keep one exact lookup implementation for titles and structured metadata;
+  - add no case-folding, substring search, canonical-ID fallback, or provider-owner fallback;
+  - resolve optional aliases explicitly without rewriting the upstream routing ID;
+  - consume bounded provider-native `ProviderModelInfo.display_name`/`description` after an exact
+    hosted catalog miss and before heuristic fallback, preserving provider attribution separately.
+- `src/modelglot/config/model_catalog_metadata.py` and `application/model_titles.py`:
+  - add reviewed labels/prefixes for Moonshot AI, StepFun, and MistralAI-shaped IDs;
+  - retain conservative behavior when canonical metadata is absent.
+
+**Tests.**
+
+- A parameterized built-in-provider contract proves `mapped union explicitly_unmapped == all 61
+  PROVIDER_CATALOG entries`, with no overlap and a scope/reason for every entry.
+- Mandatory scope fixtures review `opencode_go` against `opencode-go`, ChatGPT OAuth `openai` versus
+  API-platform `openai_api`, Azure deployment names, Gemini native `models/...` IDs, and LM Studio
+  loaded-model/local-context semantics. No prefix stripping or shared mapping is allowed merely to
+  obtain a match.
+- NVIDIA fixtures cover MoonshotAI/Kimi, StepFun, MistralAI, MiniMax, Gemma, and an NVIDIA-owned model.
+- StepFun asserts the NVIDIA row's exact limits and structured-output declaration, not generic
+  StepFun values.
+- The same upstream ID on NVIDIA, OpenRouter, and its originating lab has deliberately conflicting
+  values and produces three isolated results.
+- Removing the NVIDIA row while retaining canonical and originating-provider rows produces no
+  structured external metadata and no external lab attribution: canonical data is eligible only after
+  an exact hosting-row match.
+- Custom, local, OAuth, unmapped, malformed, alias, configured-but-not-discovered, and
+  absent-canonical cases retain routing and use only the approved fallback. OpenCode selector and
+  upstream request IDs remain distinct, and runtime provenance distinguishes provider-reported from
+  ModelGlot-adapter facts.
+
+**Acceptance.** Every Admin provider has a declared resolution path; no provider can acquire another
+host's metadata through an indirect lookup.
+
+**PR title.** `minor: Make model catalog enrichment explicit for every provider`
+
+### S6.2 — Bind cache entries and freshness to the exact source configuration
+
+**Goal.** Prevent fresh or structured metadata from one external source being attributed to another.
+
+**Changes.**
+
+- `src/modelglot/providers/model_catalog_source.py`:
+  - introduce cache schema v3 with `source`, normalized `source_url`, parser/schema version,
+    `fetched_at`, entries, and structured metadata;
+  - use a schema-specific default cache filename so a rollback to the old reader cannot silently
+    reinterpret v3 data as an unscoped fresh cache; preserve the old file for safe rollback;
+  - make source identity part of freshness and reuse decisions in addition to
+    `(hosting provider, upstream model ID)`;
+  - do not put credentials, signed query values, or secret URL material in diagnostics or logs;
+  - keep atomic last-known-good writes and defensive field validation;
+  - propagate actual source identity to `model_description_source`, Admin `catalog.source`, UI source
+    text, freshness diagnostics, and logo policy instead of hardcoding models.dev;
+  - fetch lab logos only when the active source and asset provenance explicitly support that same
+    models.dev identity; mirrors and unknown sources use initials rather than silently downloading
+    models.dev assets.
+- `src/modelglot/runtime/provider_manager.py`:
+  - load and reuse a fresh cache only when source and URL match current settings;
+  - a source/URL change bypasses the success TTL and schedules the correct source immediately;
+  - `none` clears in-memory external titles, metadata, and dependent presentation state without
+    requiring destructive deletion of an older cache file.
+- Legacy v1/v2 caches remain readable for migration diagnostics, but have no provable source identity:
+  they are never fresh and cannot supply structured capabilities, limits, modalities, lifecycle, or
+  lab attribution. Until a same-source refresh succeeds, use curated/runtime/heuristic resolution.
+  Do not destructively migrate or delete the user's file.
+
+**Tests.**
+
+- Fresh A followed by configured B never returns A's entries or metadata and fetches B despite the TTL.
+- Restart and manual refresh preserve the same source-isolation rule.
+- Legacy, corrupt, wrong-schema, partial-write, and mismatched-source caches cannot provide structured
+  facts or freshness.
+- `none` performs no fetch and leaves no active in-memory external metadata.
+- A compatible mirror is displayed with its actual source identity in API/UI/diagnostics and cannot
+  trigger models.dev-branded descriptions or lab-logo downloads.
+
+**Acceptance.** A cache hit proves model, source, and scope identity; unknown provenance degrades to
+the safe local fallback and no visible/API provenance claims models.dev unless that is the real source.
+
+**PR title.** `patch: Bind model catalog caches to their source configuration`
+
+### S6.3 — Fence asynchronous refresh before every observable commit
+
+**Goal.** Make source disabling and A/B configuration changes immune to delayed responses and errors.
+
+**Changes.**
+
+- Split fetch/validation from publication. `ModelCatalogSource.refresh()` returns an uncommitted
+  candidate; it does not write the cache as a side effect of network completion.
+- The manager captures a monotonically increasing source epoch with `(source, source_url)`. Changing
+  source, URL, or `none` invalidates the previous epoch and cancels or fences its task. A separate
+  per-refresh sequence number prevents an older same-source response from overwriting a newer one.
+- Before updating memory, disk, logos, freshness, diagnostics, or publication revision, verify the
+  epoch, refresh sequence, and current source identity. Apply the same fence to success and error paths.
+- Serialize candidate commits so an older candidate cannot overwrite a newer one. Publish only the
+  complete immutable candidate, never a mixture of old titles and new structured metadata.
+- Preserve last-known-good data from the same source identity on fetch, HTTP, parse, and logo failures.
+  After A -> B, a B failure leaves B's valid state or the local fallback; it never reactivates A.
+  Separate the 24-hour success TTL from a short bounded failure retry so one error does not suppress
+  retries for another 24 hours.
+- Notify Wave 5 publication only after the committed title/metadata snapshot changes observably.
+
+**Tests.**
+
+- Switching to `none` publishes one cleared snapshot when observable state changes. After that commit,
+  releasing blocked A produces no further memory, disk, logo, diagnostic, or revision update.
+- Block A, switch to B, release A and B out of order: only B is committed. Two same-source refreshes
+  completing out of order likewise retain only the newest eligible sequence.
+- In A -> B -> A, release the first epoch's A response after returning to A: matching source and URL
+  must not bypass the epoch fence; only the newest epoch's candidate may commit.
+- Delayed A errors cannot overwrite B's cache or `last_error` state; a B failure after A -> B cannot
+  reactivate A as last-known-good.
+- Concurrent no-op refreshes do not advance revisions; each observable change advances exactly once.
+- Source errors preserve same-source last-known-good; the retry schedule is independent of the success TTL.
+
+**Acceptance.** Only the currently configured source can commit a complete candidate, and disabling
+external enrichment remains disabled after every outstanding task completes.
+
+**PR title.** `patch: Fence model catalog refreshes against stale source completion`
+
+### S6.4 — Align Admin provider qualification and fallback presentation
+
+**Goal.** Make the Default Model and related selectors describe the options actually available.
+
+**Changes.**
+
+- `src/modelglot/api/admin_static/admin.js::modelDisplayValue()`:
+  - derive distinct provider IDs from the full unfiltered `state.modelOptions`;
+  - show `Title (Provider)` only when more than one provider is represented;
+  - do not use global `provider_status`, OAuth polling, search-filtered options, or provider
+    reachability as a proxy for the visible model inventory;
+  - keep canonical state, Apply payloads, fallback serialization, custom values, `None`, provider
+    badges, search text, and accessible canonical identity unchanged.
+- Use the reviewed Moonshot AI/StepFun labels and expanded deterministic prefix fallback from S6.1.
+- `src/modelglot/api/admin_routes.py` and `model_picker_details.js`:
+  - preserve `null` for unknown, an explicit empty list for a known empty modality set, and a non-empty
+    list for explicit modalities;
+  - apply runtime-versus-catalog precedence to empty as well as false values and preserve the
+    provider-reported/ModelGlot-adapter provenance distinction in the additive contract.
+
+**Tests.**
+
+- One provider in the options plus many globally configured/local providers has no suffix.
+- Two providers in the options have suffixes even when one reference is cached, offline, custom, or
+  OAuth-backed; a configured provider with no options has no effect.
+- Duplicate titles from different providers remain distinguishable, existing same-provider
+  `disambiguate_duplicate_titles()` behavior is preserved, search does not change labels, and
+  Apply/reload/custom/fallback behavior retains canonical values.
+- Explicit empty modalities do not become `null` and cannot reactivate a catalog-only modality badge;
+  unknown modalities retain the existing attributed fallback behavior.
+
+**Acceptance.** The suffix follows the complete selectable inventory, not unrelated global state.
+
+**PR title.** `patch: Qualify Admin model labels from the available provider inventory`
+
+### S6.5 — Complete provider and cross-harness qualification
+
+**Goal.** Prove the integrated contract rather than only the Admin rendering.
+
+**Changes and verification.**
+
+- Run focused source/cache/application/Admin/runtime suites and the complete local CI sequence.
+- Reuse the same reviewed fixture bundle and expected identities in Wave 5's cross-harness contract
+  tests, the Claude Terminal live discovery test, and Codex CLI/IDE/ChatGPT Desktop validation.
+- Cover cold/warm/legacy cache, offline, stale cache, source A/B/none races, missing canonical IDs,
+  explicit aliases, provider/catalog conflicts, and no-op refreshes.
+- Update the Admin analysis, model-display analysis, README, and linked client plans in the same
+  changes; clearly distinguish historical verification from new results.
+
+**Acceptance.**
+
+- All S6.1–S6.4 criteria pass together.
+- Every harness receives the correct available information for the selected model through its
+  supported projection, with one immutable snapshot/revision and unchanged routing.
+- No harness introduces an independent resolver, source cache, provider mapping, or title join.
+- Wave 6 is not marked implemented until the Wave 5 cross-harness release gate and the client-specific
+  live checks are green. Individual steps may record local completion, but not integrated completion.
+
+**Rollback.** Disable external enrichment, fence or drain outstanding tasks, and return to
+curated/runtime/heuristic presentation without changing model IDs or deleting user caches. Verify that
+no delayed completion repopulates metadata after disabling. The schema-specific v3 file lets the old
+reader continue using its previous cache without misreading v3; cover this downgrade in a rollback
+test. Roll back source fencing, cache schema, publisher, and UI changes as coherent units; never roll
+back only the manager check while leaving eager disk writes.
+
+**Dependencies and effort.** S6.1 -> S6.2 -> S6.3; S6.4 may proceed independently after S6.1. Wave 5
+snapshot publication depends on S6.3. Estimated effort: 6–8 developer-days plus client live
+qualification.

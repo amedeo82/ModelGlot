@@ -1,14 +1,14 @@
 # Implementation Plan: Descriptive Model Names
 
-Status: implemented
+Status: Waves 0–4 implemented; Wave 5 proposed for universal cross-harness catalog publication
 Input: [`model-display-names-analysis.md`](model-display-names-analysis.md)
 Audience: maintainers and contributors
 
-The implementation is complete. The shipped behavior uses a curated override layer, a
-reduced 24-hour models.dev cache refreshed outside the request path, a deterministic
-model-ID heuristic, and the original provider/model reference as the final fallback. Model
-IDs, routing candidates, fallback order, capability facts, and provider requests remain
-unchanged.
+Waves 0–4 are complete. The shipped behavior uses a curated override layer, a reduced 24-hour
+models.dev cache refreshed outside the request path, a deterministic model-ID heuristic, and the
+original provider/model reference as the final fallback. Model IDs, routing candidates, fallback
+order, capability facts, and provider requests remain unchanged. Wave 5 is not implemented by this
+planning update.
 
 The waves below are retained as the implementation record and acceptance contract. Each
 step is one pull request except where a step states that a single pull request covers
@@ -476,3 +476,299 @@ and
 | 3 — Client presentation | S3.1, S3.2, S3.3 | 3.5 |
 | 4 — Hardening | S4.1, S4.2 | 1.5 |
 | **Total** | 10 steps | **14** |
+
+---
+
+## Wave 5 — Universal Cross-Harness Catalog Publication (Proposed)
+
+Status: proposed from the read-only review on 2026-11-27. Nothing in this wave is implemented by this
+planning update. Provider resolution, source-cache identity, and asynchronous fencing are owned by
+[`admin-model-picker-enrichment-implementation-plan.md`](admin-model-picker-enrichment-implementation-plan.md)
+Wave 6. This wave owns the single enriched snapshot, its revision/publication semantics, and proof
+that every harness receives the correct supported projection.
+
+### 5.1 Verified publication gap and definitive contract
+
+S3.3 correctly required Admin, Codex, and client pickers to inherit the same application title, but
+the current manager-to-publisher path does not satisfy that contract:
+
+- `ProviderRuntimeManager.catalog_snapshot()` adds `title_catalog` and `catalog_metadata`;
+- `_ProviderGeneration.snapshot()` contains only settings and model infos;
+- `_publish_catalog()` passes the latter to `CodexModelCatalogPublisher`;
+- `_catalog_revision` advances for model-info changes but not for an effective title/catalog-only
+  refresh;
+- `tests/runtime/test_codex_catalog.py` verifies a fake runtime that is already enriched, bypassing
+  the defective manager-to-publisher boundary.
+
+Consequently, Codex can retain heuristic titles or a pre-enrichment publication while Admin and API
+consumers already see newer data. Any additional file publisher or long-lived harness would be
+exposed to the same class of defect if it consumed the raw generation snapshot.
+
+The complete harness review found these additional contract gaps:
+
+- the persistent Codex schema already has `description`, but its builder emits a generic ModelGlot
+  sentence instead of `model_description`/provider attribution; Pi receives Messages `displayName`
+  but writes the raw `provider_model_ref` into its native `name`;
+- `_catalog_model()` currently drops explicit `ProviderModelInfo.display_name` and `description`,
+  losing adapter/provider-native presentation metadata before every projection;
+- Admin Model Config composes live reads rather than one pinned snapshot, Admin Code bootstrap reads
+  catalog and revision separately, and Muse/Grok can acquire launcher/default and native catalog in
+  two uncorrelated responses;
+- DSH Desktop and VS Code Chat use complete snapshots and refresh callbacks, but title-only changes
+  are not represented by the current revision tests;
+- several serializers turn unknown reasoning/modalities into optimistic support or supply output
+  defaults. Where a native schema requires such a default it is a client policy, not a provider fact;
+  optional API fields must not advertise unknown as `true`;
+- Codex ephemeral launchers and native Code sessions already consume complete Responses/snapshots,
+  so they require coherence and projection tests rather than the persistent-publisher fix;
+- there is no downstream Gemini models.list view, no explicit `view=openai`, and no Kilo client
+  harness. Antigravity uses a native Gemini settings file, while Kilo is only an upstream provider.
+
+The definitive contract is:
+
+1. **One application inventory.** Every consumer derives from `read_model_catalog()` over one
+   immutable, complete `ModelCatalogSnapshot`; no harness performs provider mapping, title lookup,
+   canonical-lab inference, or external I/O.
+2. **One pinned internal revision per read.** A single API response or generated file contains one
+   coherent combination of settings, model infos, titles, descriptions, runtime facts, and catalog
+   metadata. The revision/digest is internal diagnostic evidence and is serialized only where the
+   existing consumer schema supports it; tests correlate other clients through expected content and
+   non-secret diagnostics, not by inventing a wire field.
+3. **Observable changes are publishable.** Add/remove/model-info changes, effective title or metadata
+   changes, source changes, and a valid transition to `none` advance the catalog revision exactly
+   once. Fetch timestamps, ordering-only changes, and no-op refreshes do not. Compare a canonical
+   digest of sorted model identity and all observable facts/presentation/source state, excluding
+   fetch timestamps. Revisions are process-local and monotonic; after restart the first snapshot is
+   always published, while the canonical content digest remains comparable across restarts and
+   A -> B -> A transitions.
+4. **Commit before notification.** Source candidates become visible to snapshots only after Wave 6's
+   source/epoch/sequence checks and atomic cache commit. Consumer notification follows the completed
+   snapshot replacement.
+5. **Protocol-specific projection only.** Each harness receives all correct information its
+   documented schema supports, and nothing its schema cannot represent. Catalog declarations never
+   become runtime capabilities merely because a client has a similarly named field.
+6. **Client reload is explicit.** Immediate server-side coherence does not imply that an already
+   running client reloads instantly. Each consumer documents whether it observes a new revision on
+   the next request, next session, catalog refresh, or restart.
+
+### S5.1 — Publish the complete enriched snapshot through the real manager boundary
+
+**Goal.** Remove the raw-generation shortcut and make every metadata-only change publishable.
+
+**Changes.**
+
+- `src/modelglot/runtime/provider_manager.py`:
+  - build the publisher input with the same enriched title/catalog mappings returned by
+    `catalog_snapshot()`; do not pass a bare `_ProviderGeneration.snapshot()` to any catalog
+    publisher;
+  - pin the complete snapshot and its revision before invoking synchronous or asynchronous
+    publishers, so a concurrent refresh cannot mix two revisions in one file;
+  - advance `_catalog_revision` for every effective change to titles, descriptions, structured
+    metadata, source-active state, model inventory, or runtime model facts;
+  - compare effective snapshot content rather than `fetched_at`, so no-op refreshes and timestamp-only
+    changes do not cause publication loops;
+  - preserve existing atomic last-known-good publisher behavior and prevent an older publish from
+    overwriting a newer revision. A source-disable clears only external enrichment, not routable model
+    inventory. A projection with zero routable models remains invalid and retains the previous valid
+    file; Wave 5 does not introduce a publishable empty catalog.
+- `src/modelglot/runtime/codex_catalog.py`:
+  - continue consuming only `ModelCatalogPort` and `read_model_catalog()`; do not add a Codex-specific
+    resolver or cache.
+- `src/modelglot/api/admin_routes.py` and `api/code_sessions_routes.py`:
+  - construct each response from one pinned enriched snapshot and its matching revision/status;
+  - Admin Code bootstrap must not combine catalog N with revision N+1;
+  - preserve additive response fields and avoid network/discovery work in the read path.
+- Audit DSH Desktop, VS Code Chat, native Code sessions, and every current/future file publisher
+  against the same boundary. Title/metadata-only revision changes must trigger their existing sync
+  and callback paths without requiring a model-info change or reconnection after disconnect. Register
+  each consumer in the matrix below before adding another snapshot path.
+- For Muse and Grok, correlate launcher/default acquisition and native catalog acquisition with an
+  explicit revision policy: retry/realign the default or reject a selection absent from the native
+  catalog; never silently accept incompatible allowlist/default and visible inventory revisions.
+
+**Tests.**
+
+- Start the real manager with an external cache and verify the generated Codex file contains the
+  enriched title/description with unchanged slugs.
+- Publish first without enrichment, then commit a metadata-only refresh without changing model infos;
+  the second publication contains the new revision and presentation.
+- Source disable publishes one external-metadata-cleared/fallback snapshot with the same routable
+  inventory; delayed pre-disable results produce no further publication. Every zero-routable-model
+  projection preserves last-known-good.
+- Model add/remove, runtime facts, effective metadata, source A/B/A, no-op, restart, concurrent and
+  out-of-order publication cases have exact canonical-digest, revision, and file-content assertions.
+- Existing empty-projection protection leaves the previous valid file untouched.
+
+**Acceptance.** The real manager-to-publisher test fails if any enriched field is omitted or if an
+observable metadata-only update is skipped.
+
+**PR title.** `patch: Publish enriched model catalog snapshots to every harness`
+
+### S5.2 — Keep every client projection on the shared inventory
+
+**Goal.** Deliver correct model information to every harness without exceeding its protocol.
+
+**Shared projection rules.**
+
+- `CatalogModel.provider_model_ref` and `wire_slug` remain routing-owned and are never replaced by a
+  title or models.dev `canonical_model_id`.
+- Titles and model-purpose descriptions use curated override -> exact hosted catalog -> explicit
+  `ProviderModelInfo.display_name`/`description` -> heuristic -> raw reference. The currently dropped
+  provider-native fields are bounded, sanitized presentation input, not routing identity or proof of
+  availability. Hosting-provider attribution still comes from the provider/custom definition.
+- Hosting-provider attribution comes from the ModelGlot provider/custom definition; lab attribution
+  comes only from the canonical ID of an exact hosting-row match.
+- Context, output, reasoning, modalities, tools, structured output, search, and similar operational
+  fields are populated from explicit provider/ModelGlot facts only. models.dev may supply attributed
+  editorial text and explicitly labeled catalog declarations, never silent runtime backfill.
+- Formatters are pure projections of `CatalogModel`; they do not mutate shared objects or add
+  provider-specific lookups. Unknown fields are omitted or `null` whenever the schema permits.
+  Unknown must not become optimistic `true` in additive API fields. If a native client requires a
+  boolean/default, the serializer documents a conservative client policy and its tests do not label
+  that value provider-reported; zero cost, default output budgets, and fallback modalities are not
+  external model facts.
+
+| Consumer/harness | Existing delivery boundary | Required projection and coherence/reload verification |
+| --- | --- | --- |
+| Admin Model Config | `/admin/api/models` | One pinned snapshot; additive `model_details`, actual source/host/lab, exact unknown/empty semantics, canonical Apply, Wave 6 provider qualification. |
+| Admin Code bootstrap | `/admin/api/code/bootstrap` | `CodeModel.id` stays canonical; catalog and startup/revision come from the same pinned snapshot. Browser selection and refresh have separate coverage. |
+| Native Code sessions | `CodexHarnessFactory.prepare()` and temporary Codex catalog | Retain the already-complete snapshot; title/capabilities and selected default refer to one revision, including during refresh. |
+| Claude Code Terminal | `GET /v1/models`, `claude` view | Only documented `id`, `display_name`, `description` and no-thinking identity; real isolated cache test and documented reload boundary. |
+| Claude Desktop | `claude-desktop` discovery | Same pre-personalization facts as Terminal, hex IDs and `supports_1m`; user pins/`labelOverride` remain unchanged and visually authoritative. Live discovery/reload is explicit. |
+| VS Code Claude and JetBrains ACP | Existing connection configuration plus Claude discovery | Reuse Claude discovery without another projection; verify the integration does not cache or rewrite separate model metadata. |
+| Persistent Codex CLI/IDE/ChatGPT Desktop | `~/.modelglot/codex-model-catalog.json` | Complete manager snapshot, existing slugs/aliases/capabilities, and `description = model_description` with provider-attribution fallback instead of generic text. One validated file/reload contract for all three surfaces. |
+| Ephemeral `modelglot-codex` | Responses HTTP -> process-local catalog | Keep complete Responses acquisition and cleanup; observe the file during the real process and verify title/capability/default coherence. |
+| Messages API | `/v1/models?view=messages` | Preserve native Anthropic passthrough, aliases, provider attribution, runtime fields, and omitted unknowns; add model-purpose text only in an existing supported field. |
+| Responses API | `/v1/models?view=responses` | Preserve existing backend/retry fields; unknown reasoning must not become advertised `supportsReasoningEffort=true` with every level. Add no catalog backfill. |
+| Muse Code | Launcher Responses + `/muse-code/models` native envelope/cache | Keep required Muse envelope and visibility; correlate the two acquisitions, and extend real cache assertions to title/provider/runtime facts. |
+| OpenCode 2 | Responses -> process-local `opencode.json`/overlay | Preserve `name = display_name`, tools/modalities/limits supported by the schema; derived output budgets remain documented client defaults. Verify the native model list where available. |
+| Cline | Responses -> temporary provider/model/hub JSON | Preserve native names and supported fields; unknown reasoning cannot be presented as provider-confirmed `supportsReasoning=true`. Use a documented conservative native default if omission is invalid. |
+| DSH CLI | Responses -> temporary patch/credentials | Preserve IDs and supported runtime fields with exact unknown policy; no second metadata source. |
+| DSH Desktop | Shared snapshot/revision -> `cordis.patch.yml` | Title-only revision triggers sync; file/status converge after the write and disconnect remains disconnected. |
+| Aider | Messages -> model settings/metadata files | Bare and `anthropic/` aliases resolve to the same canonical model; project only supported runtime limits/capabilities and no invented display/description field. |
+| Hermes | Responses -> managed `config.yaml` | Preserve the native model map keyed by `wire_slug`; no title/description/capability field is invented without a documented Hermes schema. |
+| Antigravity CLI/Gemini | Responses -> native `settings.json` | Preserve `ModelGlot: <display_name>` and `modelName` routing identity; unknown images/thinking do not become optimistic provider support, and unsupported output limits remain omitted. |
+| Pi | Messages -> `pi.registerProvider()` | Set native `name` from Messages `displayName` while preserving `id`/`provider_model_ref`; use conservative unknown reasoning/modality/output policy and keep zero cost explicitly a client placeholder. |
+| Grok Build | Launcher Responses + native live Responses catalog | Correlate default/allowlist and second fetch by revision policy; verify the native client's parsed fields rather than only HTTP 200. |
+| VS Code Chat | Shared snapshot/revision -> `chatLanguageModels.json` | Preserve canonical `family`, title, native runtime fields and conservative unknown policy; title-only revision updates the file without reconnecting disconnected state. |
+| Gemini generation, generic OpenAI callers, Kilo | Existing inference routes/default `/v1/models` behavior | No Gemini models.list, explicit `view=openai`, or Kilo harness is invented. Negative tests document these absences; Kilo remains an upstream provider only. |
+
+The implementation baseline must confirm this inventory against `api/model_catalog.py`,
+`api/routes.py`, `runtime/codex_catalog.py`, `cli/launchers/`, and `harnesses/` before coding. A newly
+discovered consumer is added to the same contract rather than given a parallel metadata path.
+
+**Tests.**
+
+- Golden fixtures assert both supported fields and the absence of unsupported fields for every view.
+- Terminal and Desktop receive equal shared presentation facts before client personalization, with
+  their different documented routing IDs. A Desktop `labelOverride` may intentionally change the final
+  visible title and must remain user-owned and visually authoritative.
+- Codex schema/capability validation remains conservative for each supported client version; the
+  persistent file carries the actual model-purpose/provider description and Pi carries `displayName`.
+- DSH Desktop and VS Code Chat receive a title-only update through their real sync path; Admin Code
+  catalog/status are barrier-tested against mixed revisions.
+- Muse and Grok receive different A/B responses across their two acquisitions and must apply the
+  chosen retry/realign/reject policy rather than silently mixing default and visible inventory.
+- Every serializer has explicit unknown reasoning/modality/limit assertions. Optional additive fields
+  omit unknown; mandatory native defaults are named client policies, never provider facts.
+- Muse and Responses cannot diverge in shared model facts; Admin and API projections agree on title,
+  host, runtime facts, and canonical identity.
+
+**Acceptance.** Every harness receives the correct available information through its existing
+supported contract, without routing or user-owned-state changes.
+
+**PR title.** `minor: Project enriched model metadata consistently across harnesses`
+
+### S5.3 — Add one shared provider fixture bundle and a cross-harness contract suite
+
+**Goal.** Make provider and consumer coverage deterministic, reviewable, and reusable.
+
+**Fixture bundle.**
+
+- first-party provider with an exact direct mapping;
+- explicit renamed provider mapping;
+- NVIDIA-hosted MoonshotAI, StepFun, MistralAI, MiniMax, Gemma, and NVIDIA-owned rows;
+- the same upstream ID on multiple hosts with conflicting titles, limits, and capabilities;
+- canonical lab different from the hosted upstream prefix;
+- missing canonical ID, curated exact alias, ambiguous alias, and missing hosting row;
+- deliberately unmapped built-in, custom, local, OAuth, offline, and malformed-metadata cases;
+- source A/B/none, legacy cache, cold/warm/stale cache, no-op refresh, and out-of-order completion.
+
+The expected fixture output has two layers: an enriched application snapshot containing the ModelGlot
+routing ref, upstream ID, host, canonical lab when eligible, title, description, runtime facts,
+catalog declarations, and internal source/revision; and separate per-projection golden outputs with
+negative assertions for unsupported fields. Tests consume this bundle rather than copying slightly
+different partner values into each harness suite.
+
+**Contract matrix.**
+
+- Unit/provider tests prove exact source+host+model lookup and no cross-provider fallback.
+- Application tests prove field-level authority, unknown semantics, and routing invariance.
+- API and native-builder tests cover every projection in S5.2 and their complete key sets/negative
+  fields, including OpenCode, Cline, DSH, Aider, Hermes, Antigravity, Pi, Grok, and VS Code Chat.
+- The real manager-to-Codex-publisher test covers initial and metadata-only publication; DSH Desktop,
+  VS Code Chat, Admin Code, Muse, and Grok have their own revision-race regressions.
+- Admin Model Config browser tests cover partner details, canonical Apply/reload, and provider
+  qualification; separate Code-session tests cover model selection and session creation.
+- Claude Terminal/Desktop tests cover shared presentation and client-owned cache reload boundaries;
+  Desktop also verifies final user-label precedence.
+- Codex CLI/IDE/ChatGPT Desktop validation covers the same generated file and supported client schema.
+
+**Acceptance.** Changing one fixture's host-specific fact exposes any cross-host fallback or consumer
+ divergence; all deterministic harness suites pass before live qualification.
+
+**PR title.** `minor: Add cross-harness model catalog enrichment contracts`
+
+### S5.4 — Qualify real clients and close the integrated release gate
+
+**Goal.** Verify receipt, reload, and persistence at the actual harness boundary.
+
+**Changes and verification.**
+
+- Complete the isolated real Claude Code scenario in
+  [`claude-terminal-model-display-names-implementation-plan.md`](claude-terminal-model-display-names-implementation-plan.md)
+  S2.3 using the shared hosted-partner and unmapped fixtures.
+- Complete Codex CLI/IDE/ChatGPT Desktop catalog validation in
+  [`chatgpt-desktop-codex-desktop-integration-implementation-plan.md`](chatgpt-desktop-codex-desktop-integration-implementation-plan.md)
+  S08/S11 using the same generated revision.
+- Verify Claude Desktop discovery and preservation of user-owned `inferenceModels`/`labelOverride`.
+- Extend the isolated product smoke/manual matrix to persistent and ephemeral Codex, Muse, OpenCode,
+  Cline, DSH CLI/Desktop, Aider, Hermes, Antigravity, Pi, Grok, VS Code Chat, VS Code Claude, and
+  JetBrains ACP. Use each client's actual model-list/picker/cache output where available; a client
+  without a documented display field is checked for canonical inventory and absence of invented
+  metadata, not forced to show a title.
+- The required live set is the finite list above plus Claude Terminal/Desktop and persistent Codex
+  CLI/IDE/ChatGPT Desktop. Messages/Responses are protocol projections verified at their API boundary,
+  not a claim to test every arbitrary SDK. Gemini generation and Kilo require only the documented
+  negative contract because no corresponding downstream discovery/harness exists.
+- Before executing each live scenario, record the client/version-specific reload contract: cold load,
+  next request, new session, Refresh, and restart are separate scenarios. Stale content is permitted
+  before the documented boundary but must be replaced afterward; a restart-only test cannot be used
+  to claim hot reload.
+- Run focused provider/application/API/runtime/harness suites, relevant Playwright tests, and
+  `.\scripts\ci.ps1` (or `./scripts/ci.sh`). Record actual results separately from historical Waves
+  0–4 results.
+- Update README and the related analysis documents with source precedence, safe unmapped behavior,
+  cache migration/rollback, and per-harness reload semantics.
+
+**Acceptance and Definition of Done.**
+
+- All Wave 6 source/lifecycle criteria and all Wave 5 snapshot/projection criteria pass together.
+- Every harness in the S5.2 matrix has deterministic coverage. Every member of the finite live set in
+  S5.4 has an automated smoke result or recorded version-specific manual evidence. A missing binary,
+  skipped prerequisite, or absent manual qualification leaves the integrated feature unqualified;
+  protocol-only and negative-contract rows follow their explicitly narrower gate.
+- No routing ID, fallback order, credential association, provider request, or user-owned client pin
+  changes in any fixture, live run, or persisted before/after refresh and restart state.
+- No consumer owns a second enrichment resolver, external cache, or provider mapping.
+- Wave 5 and Wave 6 may record individual local steps, but neither is marked implemented until this
+  integrated gate is green and the results are recorded.
+
+**Rollback.** Revert publishers/projections as coherent units while retaining routing and the last
+valid generated file. Disabling external enrichment must fence outstanding work and return every
+consumer to curated/runtime/heuristic presentation; client-specific rollback includes the documented
+reload/restart and never deletes user-owned configuration.
+
+**Dependencies and effort.** S5.1 depends on Wave 6 S6.3; S5.2 and S5.3 may be prepared in parallel
+but merge against the S5.1 snapshot contract; S5.4 is last. Estimated effort: 8–12 developer-days
+plus real-client qualification across the finite live matrix.
