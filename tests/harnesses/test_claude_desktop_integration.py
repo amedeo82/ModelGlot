@@ -283,6 +283,297 @@ def test_fresh_connection_and_disconnect_preserve_native_library(
     assert {p: p.read_bytes() for p in root.rglob("*.json")} == after
 
 
+def composio_entry() -> JsonObject:
+    return {
+        "name": "ModelGlot Composio",
+        "transport": "http",
+        "url": "https://connect.composio.dev/mcp",
+        "oauth": True,
+        "toolPolicy": {
+            "COMPOSIO_SEARCH_TOOLS": "allow",
+            "COMPOSIO_GET_TOOL_SCHEMAS": "allow",
+            "COMPOSIO_WAIT_FOR_CONNECTIONS": "allow",
+            "COMPOSIO_MULTI_EXECUTE_TOOL": "ask",
+            "COMPOSIO_MANAGE_CONNECTIONS": "ask",
+            "COMPOSIO_REMOTE_WORKBENCH": "blocked",
+            "COMPOSIO_REMOTE_BASH_TOOL": "blocked",
+        },
+    }
+
+
+def microsoft_entry(mode: str, tenant_id: str, client_id: str) -> JsonObject:
+    if mode == "remote":
+        return {
+            "name": "ModelGlot Microsoft 365 Remote",
+            "url": "https://microsoft365.mcp.claude.com/mcp",
+            "transport": "http",
+            "oauth": {
+                "clientId": client_id,
+                "tenantId": tenant_id,
+                "scope": "api://07c030f6-5743-41b7-ba00-0a6e85f37c17/access_as_user offline_access",
+            },
+        }
+    return {
+        "name": "ModelGlot Microsoft 365 Local",
+        "server": "microsoft365",
+        "tenantId": tenant_id,
+        "clientId": client_id,
+    }
+
+
+def test_composio_connector_merge_is_idempotent_and_hides_user_secrets(
+    tmp_path: Path,
+) -> None:
+    record = claude_desktop_disconnect_path()
+    options = desktop.ManagedMcpOptions(composio=True)
+    result = desktop.configure(
+        tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
+    )
+    assert result["connectors"] == {
+        "composio": {"enabled": True},
+        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "configuration_error": False,
+    }
+    custom = {
+        "name": "User server",
+        "url": "https://user.invalid/mcp",
+        "headers": {"Authorization": "Bearer user-secret"},
+    }
+    config = read(profile(tmp_path))
+    config["managedMcpServers"] = [custom]
+    write(profile(tmp_path), config)
+
+    assert not desktop.configure(
+        tmp_path, URL, TOKEN, disconnect_path=record, managed_mcp=options
+    )["connected"]
+    assert desktop.refresh_connected(
+        tmp_path, URL, TOKEN, disconnect_path=record, managed_mcp=options
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == [custom, composio_entry()]
+    before = profile(tmp_path).read_bytes()
+    assert not desktop.refresh_connected(
+        tmp_path, URL, TOKEN, disconnect_path=record, managed_mcp=options
+    )
+    assert profile(tmp_path).read_bytes() == before
+    status = desktop.configure(tmp_path, URL, TOKEN, disconnect_path=record)
+    assert status["connected"]
+    assert "user-secret" not in json.dumps(status)
+    assert "managedMcpServers" not in json.dumps(status)
+
+
+@pytest.mark.parametrize("mode", ["remote", "local"])
+def test_microsoft365_connector_and_mode_switch(tmp_path: Path, mode: str) -> None:
+    record = claude_desktop_disconnect_path()
+    tenant_id = "11111111-1111-4111-8111-111111111111"
+    client_id = "22222222-2222-4222-8222-222222222222"
+    options = desktop.ManagedMcpOptions(
+        microsoft365=desktop.Microsoft365Options(mode, tenant_id, client_id)
+    )
+    result = desktop.configure(
+        tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == [
+        microsoft_entry(mode, tenant_id, client_id)
+    ]
+    assert object_payload(result["connectors"])["microsoft_365"] == {
+        "mode": mode,
+        "tenant_id": tenant_id,
+        "client_id": client_id,
+    }
+    assert not desktop.refresh_connected(
+        tmp_path, URL, TOKEN, disconnect_path=record, managed_mcp=options
+    )
+
+    new_mode = "local" if mode == "remote" else "remote"
+    new_client = "33333333-3333-4333-8333-333333333333"
+    result = desktop.configure_managed_mcp(
+        tmp_path,
+        URL,
+        TOKEN,
+        desktop.ManagedMcpOptions(
+            microsoft365=desktop.Microsoft365Options(
+                new_mode, f"  {tenant_id}  ", f"  {new_client}  "
+            )
+        ),
+        disconnect_path=record,
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == [
+        microsoft_entry(new_mode, tenant_id, new_client)
+    ]
+    assert object_payload(result["connectors"])["microsoft_365"] == {
+        "mode": new_mode,
+        "tenant_id": tenant_id,
+        "client_id": new_client,
+    }
+
+
+def test_disabling_connectors_removes_only_modelglot_entries(tmp_path: Path) -> None:
+    record = claude_desktop_disconnect_path()
+    desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        True,
+        disconnect_path=record,
+        managed_mcp=desktop.ManagedMcpOptions(composio=True),
+    )
+    result = desktop.configure_managed_mcp(
+        tmp_path, URL, TOKEN, desktop.ManagedMcpOptions(), disconnect_path=record
+    )
+    assert "managedMcpServers" not in read(profile(tmp_path))
+    assert object_payload(result["connectors"])["composio"] == {"enabled": False}
+
+    options = desktop.ManagedMcpOptions(
+        composio=True,
+        microsoft365=desktop.Microsoft365Options(
+            "remote",
+            "11111111-1111-4111-8111-111111111111",
+            "22222222-2222-4222-8222-222222222222",
+        ),
+    )
+    desktop.configure(
+        tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
+    )
+    custom = {"name": "User server", "clientSecret": "user-secret"}
+    config = read(profile(tmp_path))
+    config["managedMcpServers"].insert(0, custom)
+    write(profile(tmp_path), config)
+    result = desktop.configure_managed_mcp(
+        tmp_path, URL, TOKEN, desktop.ManagedMcpOptions(), disconnect_path=record
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == [custom]
+    assert "user-secret" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        desktop.Microsoft365Options("remote", "", "client"),
+        desktop.Microsoft365Options("local", "tenant", "  "),
+        desktop.Microsoft365Options("invalid", "tenant", "client"),
+    ],
+)
+def test_invalid_microsoft365_options_never_write(
+    tmp_path: Path, options: desktop.Microsoft365Options
+) -> None:
+    record = claude_desktop_disconnect_path()
+    desktop.configure(tmp_path, URL, TOKEN, True, disconnect_path=record)
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*.json")}
+    fingerprint = token_record().read_bytes()
+    with pytest.raises(ValueError, match="Invalid Microsoft 365"):
+        desktop.configure_managed_mcp(
+            tmp_path,
+            URL,
+            TOKEN,
+            desktop.ManagedMcpOptions(microsoft365=options),
+            disconnect_path=record,
+        )
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*.json")} == before
+    assert token_record().read_bytes() == fingerprint
+
+
+@pytest.mark.parametrize("mode", ["remote", "local"])
+def test_invalid_microsoft_ids_in_profile_are_not_returned(
+    tmp_path: Path, mode: str
+) -> None:
+    record = claude_desktop_disconnect_path()
+    tenant_id = "11111111-1111-4111-8111-111111111111"
+    client_id = "22222222-2222-4222-8222-222222222222"
+    options = desktop.ManagedMcpOptions(
+        microsoft365=desktop.Microsoft365Options(mode, tenant_id, client_id)
+    )
+    desktop.configure(
+        tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
+    )
+    config = read(profile(tmp_path))
+    entry = config["managedMcpServers"][0]
+    if mode == "remote":
+        entry["oauth"]["tenantId"] = "tenant-secret"
+        entry["oauth"]["clientId"] = "client-secret"
+    else:
+        entry["tenantId"] = "tenant-secret"
+        entry["clientId"] = "client-secret"
+    write(profile(tmp_path), config)
+    before = profile(tmp_path).read_bytes()
+
+    status = desktop.configure(tmp_path, URL, TOKEN, disconnect_path=record)
+    assert status["connected"]
+    assert object_payload(status["connectors"]) == {
+        "composio": {"enabled": False},
+        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "configuration_error": True,
+    }
+    assert "tenant-secret" not in json.dumps(status)
+    assert "client-secret" not in json.dumps(status)
+    assert not desktop.refresh_connected(tmp_path, URL, TOKEN, disconnect_path=record)
+    assert profile(tmp_path).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {},
+        ["not-an-object"],
+        [{"url": "https://missing-name.invalid"}],
+        [{"name": "User server"}, {"name": "User server"}],
+        [{"name": "ModelGlot Composio", "url": "https://collision.invalid"}],
+        [
+            {
+                "name": "ModelGlot Microsoft 365 Local",
+                "url": "https://collision.invalid",
+            }
+        ],
+    ],
+)
+def test_invalid_mcp_entries_are_preserved_and_disconnect_still_works(
+    tmp_path: Path, value: JsonValue
+) -> None:
+    record = claude_desktop_disconnect_path()
+    desktop.configure(tmp_path, URL, TOKEN, True, disconnect_path=record)
+    config = read(profile(tmp_path))
+    config["managedMcpServers"] = value
+    write(profile(tmp_path), config)
+    before = profile(tmp_path).read_bytes()
+
+    status = desktop.configure(tmp_path, URL, TOKEN, disconnect_path=record)
+    assert status["connected"]
+    assert object_payload(status["connectors"])["configuration_error"] is True
+    assert not desktop.refresh_connected(tmp_path, URL, TOKEN, disconnect_path=record)
+    with pytest.raises(ValueError):
+        desktop.configure_managed_mcp(
+            tmp_path,
+            URL,
+            TOKEN,
+            desktop.ManagedMcpOptions(),
+            disconnect_path=record,
+        )
+    assert profile(tmp_path).read_bytes() == before
+
+    assert not desktop.configure(tmp_path, URL, TOKEN, False, disconnect_path=record)[
+        "connected"
+    ]
+    assert not profile(tmp_path).exists()
+
+
+def test_connector_repair_preserves_sealed_gateway_key(tmp_path: Path) -> None:
+    record = claude_desktop_disconnect_path()
+    options = desktop.ManagedMcpOptions(composio=True)
+    desktop.configure(
+        tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
+    )
+    seal(tmp_path)
+    config = read(profile(tmp_path))
+    config["managedMcpServers"] = []
+    write(profile(tmp_path), config)
+
+    assert desktop.refresh_connected(
+        tmp_path, URL, TOKEN, disconnect_path=record, managed_mcp=options
+    )
+    refreshed = read(profile(tmp_path))
+    assert refreshed["managedMcpServers"] == [composio_entry()]
+    assert refreshed["inferenceGatewayApiKey"] == "__sealed__:v1:opaque"
+
+
 def test_gateway_profile_entry_is_named_modelglot(tmp_path: Path) -> None:
     desktop.configure(
         tmp_path, URL, TOKEN, True, disconnect_path=claude_desktop_disconnect_path()

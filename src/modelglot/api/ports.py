@@ -59,6 +59,15 @@ class AdminIntegrationsPort(Protocol):
 
     async def claude_desktop_status(self) -> JsonObject: ...
 
+    async def configure_claude_desktop_connectors(
+        self,
+        *,
+        composio: bool,
+        microsoft_365_mode: str,
+        tenant_id: str,
+        client_id: str,
+    ) -> JsonObject: ...
+
     async def jetbrains_acp_status(self) -> JsonObject: ...
 
     async def connect_jetbrains_acp(self) -> JsonObject: ...
