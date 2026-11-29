@@ -1,9 +1,15 @@
 # Analisi di fattibilità: ChatGPT Desktop e Codex Desktop
 
 Status: analisi completata; implementazione in corso
-Data: 2026-11-17
+Data: 2026-11-17; stato corrente riverificato su `main` a `11364459` il 2026-11-29
 Ambito: integrazione delle superfici desktop OpenAI con ModelGlot
 Piano correlato: [`chatgpt-desktop-codex-desktop-integration-implementation-plan.md`](chatgpt-desktop-codex-desktop-integration-implementation-plan.md)
+
+> **Aggiornamento di implementazione — 2026-11-28.** Naming e scope della card/README,
+> capability conservative del catalogo e diagnostica di provider/modello/catalogo sono
+> implementati. Restano in corso la qualificazione con client desktop reali, il rilevamento
+> della versione del client bundled e la validazione della matrice di compatibilità. Le sezioni
+> 8.1, 8.4 e 8.5 registrano questi delta senza chiudere la qualificazione live complessiva.
 
 ## 1. Sintesi
 
@@ -296,7 +302,7 @@ il Codex CLI incluso nella desktop app.
 | --- | --- | --- | --- |
 | Codex CLI | Alta | Implementato e testato | Nessuna nuova integrazione necessaria |
 | Codex IDE extension | Alta | Condivide `config.toml` | Validazione live utile |
-| Codex locale in ChatGPT Desktop | Alta | Supporto implicito già presente | Consolidare e qualificare officially |
+| Codex locale in ChatGPT Desktop | Alta | Integrazione esplicita; qualificazione live in corso | Consolidare e qualificare officially |
 | Vecchio Codex App/Desktop | Alta | Stessa Codex home | Trattare come alias, non come nuova card |
 | Chat standard in ChatGPT Desktop | Bassa | Nessun percorso supportato | Non promettere il routing ModelGlot |
 | ChatGPT Work locale/Cloud | Bassa | Fuori dal contratto `model_provider` locale | Richiede una superficie client differente |
@@ -305,11 +311,11 @@ il Codex CLI incluso nella desktop app.
 
 ## 8. Gap e rischi
 
-### 8.1 Naming obsoleto
+### 8.1 Naming obsoleto — risolto
 
-La UI e il README usano ancora “Codex App”. La denominazione attuale è ChatGPT desktop app
-con una superficie Codex locale. Il rischio è che l'utente non riconosca che la card già
-copre il desktop.
+La card e il README usano ora **Codex CLI, IDE & ChatGPT Desktop** e limitano esplicitamente lo
+scope al workspace Codex locale. Chat standard e funzionalità cloud continuano a usare i servizi
+OpenAI; non viene promesso il routing ModelGlot per quelle superfici.
 
 ### 8.2 Assenza di una validazione live
 
@@ -322,28 +328,22 @@ OpenAI raccomanda di abbinare il catalogo alla versione del client, usando per l
 app la versione del CLI bundled. Il catalogo ModelGlot è costruito dal progetto e non registra
 una versione minima o una matrice di compatibilità.
 
-### 8.4 Capability eccessivamente generiche
+### 8.4 Capability eccessivamente generiche — risolto
 
-Il catalogo dichiara attualmente:
+Il catalogo non dichiara più `web_search_tool_type` e imposta `supports_search_tool = false` con
+`experimental_supported_tools = []`: non pubblica web search Responses come capacità universale.
+La validazione dello schema e delle capability resta coperta dai test; la qualificazione della
+matrice per versione client resta invece parte del lavoro live ancora aperto.
 
-- `web_search_tool_type = "text_and_image"`;
-- `supports_search_tool = true`;
+Riferimento: `src/modelglot/harnesses/codex_model_catalog.py`.
 
-per ogni modello.
-
-Riferimenti:
-
-- `src/modelglot/harnesses/codex_model_catalog.py:82`;
-- `src/modelglot/harnesses/codex_model_catalog.py:95`.
-
-Non tutti i provider upstream supportano il web search Responses. Il catalogo non deve
-pubblicare capacità che il provider non implementa.
-
-### 8.5 Modello selezionato e provider selezionato
+### 8.5 Modello selezionato e provider selezionato — diagnostica implementata
 
 Connect imposta il provider ModelGlot ma conserva il modello precedente. Se il modello non
-appartiene al catalogo ModelGlot, l'utente deve selezionare un modello ModelGlot dal picker. Lo stato
-corrente non rende questa condizione esplicita.
+appartiene al catalogo ModelGlot, l'utente deve ancora selezionare un modello ModelGlot dal picker.
+Lo stato dell'integrazione espone ora provider, modello selezionato, disponibilità del catalogo e
+del modello, versione dello schema, numero di modelli, superfici supportate e avvisi, senza
+restituire segreti.
 
 ### 8.6 Riavvio obbligatorio
 
@@ -361,8 +361,8 @@ Riferimenti:
 - `README.md:118-122`;
 - `docs/architecture-analysis.md:185-189`.
 
-Prima di distribuire l'integrazione desktop è opportuno consigliare `HOST=127.0.0.1` oppure
-l'attivazione della Proxy Authentication.
+Prima di distribuire l'integrazione desktop è opportuno consigliare `MODELGLOT_HOST=127.0.0.1`
+oppure l'attivazione della Proxy Authentication.
 
 ## 9. Design raccomandato
 

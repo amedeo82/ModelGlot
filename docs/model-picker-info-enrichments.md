@@ -2,8 +2,10 @@
 
 > Questo documento riguarda la proposta Terminal/Desktop. L'arricchimento Admin è implementato
 > separatamente secondo [`admin-model-picker-enrichment-implementation-plan.md`](admin-model-picker-enrichment-implementation-plan.md):
-> titolo, provider, descrizione attribuita e riferimento canonico sono visibili, mentre i badge
-> di capability e limiti usano soltanto fatti confermati dal provider.
+> titolo, provider e descrizione attribuita sono visibili; il riferimento canonico resta in stato,
+> ricerca, identità accessibile e payload Apply senza essere renderizzato nelle normali informazioni
+> del modello. I badge pieni sono fatti provider/ModelGlot; quelli tratteggiati e marcati **Catalog**
+> sono dichiarazioni models.dev limitate alla riga del provider ospitante, non garanzie runtime.
 
 La base attuale è già corretta:
 

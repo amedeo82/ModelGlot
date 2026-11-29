@@ -117,9 +117,9 @@ The complete local CI sequence remains:
 
 If only its Playwright stage fails with the known pattern, retain the passing output from the other stages and report both results explicitly.
 
-## CI shard replay
+## CI shard test-selection replay
 
-GitHub Actions splits the Playwright suite into platform-specific shards. To replay a Windows shard, use the same split and group arguments shown in `.github/workflows/tests.yml`:
+GitHub Actions splits the Playwright suite into platform-specific shards. To replay a Windows shard's test selection, use the same split and group arguments shown in `.github/workflows/tests.yml`:
 
 ```powershell
 uv run --locked pytest e2e -c pyproject.toml -v --tb=short `
@@ -129,7 +129,12 @@ uv run --locked pytest e2e -c pyproject.toml -v --tb=short `
   --splits 3 --group 1 --splitting-algorithm=least_duration
 ```
 
-Change the group number to replay another shard. Add `-n 4` when the goal is a resource-controlled local run rather than an exact reproduction of the hosted runner.
+Change the group number to replay another shard. Add `-n 4` for a resource-controlled local run.
+This command replays test selection, not the hosted timing-instrumentation lifecycle. The workflow
+additionally runs `uv run --locked python -m scripts.ci_timings start` and `record`, and passes
+`--store-durations --clean-durations --durations-path <working/durations.json>` with the timing
+environment declared in `.github/workflows/tests.yml`. Reproduce those steps as well when diagnosing
+timing collection rather than a test failure.
 
 ## Artifacts and cleanup
 

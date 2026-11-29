@@ -1,7 +1,7 @@
 # Code Sessions
 
 Status: implemented
-Scope: `modelglot` on branch `custom/main`, aligned on 2026-11-17
+Scope: `modelglot` on branch `main` at `11364459`, revalidated on 2026-11-29
 Audience: users and maintainers
 
 Code sessions provide a browser-based workspace for running Codex through ModelGlot.
