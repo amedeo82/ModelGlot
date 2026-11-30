@@ -48,6 +48,8 @@ Useful iteration flags are `--only`, `--skip`, and `--dry-run` on macOS/Linux, o
 
 Before repeating a full local-CI diagnosis, consult [`docs/local-ci-troubleshooting.md`](docs/local-ci-troubleshooting.md). It records the known Windows Playwright parallel-startup failure, a fast triage procedure, controlled-worker commands, CI shard replay, and artifact cleanup.
 
+On Windows, pytest-xdist automatically runs at most four workers in every test tree, so `-n auto` cannot exhaust the machine. Use `-n 0` for focused runs and for verifying that a parallel failure is not a real regression.
+
 Individual repair and test commands:
 
 ```bash
@@ -55,6 +57,7 @@ uv run ruff format
 uv run ruff check --fix
 uv run pyrefly check
 uv run pytest -v --tb=short
+uv run pytest <path> -n 0 -v --tb=short
 ```
 
 Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also bans `# type: ignore`, `# ty: ignore`, `# pyrefly: ignore`, and legacy annotation workarounds. Fix underlying typing and import-boundary problems instead of suppressing them.
