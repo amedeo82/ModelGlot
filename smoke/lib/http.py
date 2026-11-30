@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from modelglot.core.anthropic.stream_contracts import SSEEvent, parse_sse_lines
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_lines
 
 from .config import SmokeConfig, auth_headers, redacted
 from .server import RunningServer

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from modelglot.application.response_collection import WireProtocol
 from modelglot.core.anthropic.models import MessagesRequest
 from modelglot.core.anthropic.passthrough import NativeMessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.core.reasoning import ReasoningPolicy

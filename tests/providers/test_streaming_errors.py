@@ -19,10 +19,7 @@ from modelglot.api.response_streams import (
 from modelglot.application.response_collection import collect_response
 from modelglot.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    assert_anthropic_stream_contract,
-    parse_sse_text,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.openai_responses import OpenAIResponsesRequest
@@ -46,6 +43,7 @@ from tests.providers.support import (
     profiled_provider,
     sdk_chat_chunk,
 )
+from tests.stream_contracts import assert_anthropic_stream_contract
 from tests.wire_payload import (
     array_payload,
     object_array,

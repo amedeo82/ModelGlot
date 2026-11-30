@@ -13,11 +13,7 @@ from modelglot.application.errors import InvalidRequestError
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    assert_anthropic_stream_contract,
-    parse_sse_text,
-    text_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.json_types import JsonObject
 from modelglot.core.model_capabilities import ModelInputModality
@@ -35,6 +31,7 @@ from modelglot.providers.openai_codex.auth import (
 from modelglot.providers.openai_codex.provider import OpenAICodexProvider
 from tests.mock_calls import keyword_arguments
 from tests.providers.support import immediate_admission, make_provider_config
+from tests.stream_contracts import assert_anthropic_stream_contract, text_content
 from tests.wire_payload import (
     decode_object,
     object_array,

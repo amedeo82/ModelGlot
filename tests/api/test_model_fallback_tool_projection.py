@@ -8,7 +8,7 @@ import pytest
 from modelglot.api.response_streams import (
     openai_responses_sse_streaming_response,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject
 from modelglot.core.openai_responses import ResponsesToolPolicy
 from modelglot.core.stream_output import StreamOutput

@@ -1,10 +1,6 @@
 import pytest
 
-from modelglot.core.anthropic.stream_contracts import (
-    assert_anthropic_stream_contract,
-    parse_sse_text,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.history_replay import ReplayOrigin, decode_replay
 from modelglot.core.json_types import JsonObject
 from modelglot.core.openai_responses.provider_stream import (
@@ -12,6 +8,7 @@ from modelglot.core.openai_responses.provider_stream import (
     ResponsesStreamFailure,
 )
 from modelglot.core.openai_tool_names import OpenAIToolNameCodec
+from tests.stream_contracts import assert_anthropic_stream_contract, thinking_content
 from tests.wire_payload import object_payload, string_payload
 
 

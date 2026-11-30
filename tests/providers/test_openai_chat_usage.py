@@ -13,10 +13,10 @@ from openai.types.completion_usage import CompletionUsage, PromptTokensDetails
 from modelglot.application.response_collection import collected_frames
 from modelglot.core.anthropic import ReasoningReplayMode
 from modelglot.core.anthropic.models import MessagesRequest
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.anthropic.sse_aggregation import (
     aggregate_anthropic_sse_to_message,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
 from modelglot.core.json_types import JsonObject
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy

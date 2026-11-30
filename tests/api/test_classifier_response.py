@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 import pytest
 
 from modelglot.api.handlers.classifier_response import classifier_response
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.anthropic.streaming import format_sse_event
 from modelglot.core.json_types import JsonObject, JsonValue
 from tests.wire_payload import string_payload

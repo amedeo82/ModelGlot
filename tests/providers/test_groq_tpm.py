@@ -8,7 +8,7 @@ import openai
 import pytest
 
 from modelglot.config.provider_catalog import GROQ_DEFAULT_BASE
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.reasoning import ReasoningEffort, ReasoningPolicy

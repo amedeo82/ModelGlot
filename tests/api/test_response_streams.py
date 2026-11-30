@@ -22,7 +22,7 @@ from modelglot.core.anthropic import (
     anthropic_error_payload,
     anthropic_failure_payload,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from tests.assertions import record_extra, require_exception_info
 from tests.stream_packets import packets

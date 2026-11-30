@@ -2,7 +2,7 @@
 
 import pytest
 
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject
 from modelglot.providers.open_router import OpenRouterProvider
 from tests.api.test_tool_call_buffer import _response

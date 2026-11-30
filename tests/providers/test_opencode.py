@@ -24,11 +24,7 @@ from modelglot.application.routing import (
 )
 from modelglot.config.reasoning import ReasoningPreference
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    assert_anthropic_stream_contract,
-    parse_sse_text,
-    text_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.history_replay import ReplayOrigin, prepare_history
 from modelglot.core.json_types import JsonObject, load_json_value
@@ -58,6 +54,7 @@ from tests.providers.support import (
     reasoning_for,
     without_empty_reasoning,
 )
+from tests.stream_contracts import assert_anthropic_stream_contract, text_content
 from tests.wire_payload import (
     array_payload,
     decode_object,

@@ -1,7 +1,5 @@
 """Admin configuration manifest."""
 
-from collections.abc import Iterable
-
 from modelglot.config.provider_catalog import PROVIDER_CATALOG
 from modelglot.config.reasoning import (
     FALLBACK_REASONING_PREFERENCES,
@@ -656,15 +654,3 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
     *_catalog_smoke_fields(),
 )
 FIELD_BY_KEY = {field.key: field for field in FIELDS}
-
-
-def env_keys() -> frozenset[str]:
-    """Return env keys owned by the admin manifest."""
-
-    return frozenset(field.key for field in FIELDS)
-
-
-def fields_with_attrs() -> Iterable[ConfigFieldSpec]:
-    """Yield fields that validate through Settings."""
-
-    return (field for field in FIELDS if field.settings_attr is not None)

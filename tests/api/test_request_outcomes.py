@@ -587,9 +587,7 @@ async def test_successful_named_events_skip_json_decoding(
     async def send(message: object):
         pass
 
-    with patch(
-        "modelglot.core.anthropic.stream_contracts.json.loads", wraps=json.loads
-    ) as loads:
+    with patch("modelglot.core.anthropic.sse.json.loads", wraps=json.loads) as loads:
         await RequestCorrelationMiddleware(RequestOutcomeMiddleware(app))(
             _http_scope("/v1/responses"), receive, send
         )

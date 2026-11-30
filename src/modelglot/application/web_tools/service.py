@@ -30,7 +30,7 @@ from modelglot.core.anthropic.server_tool_sse import (
     web_search_result_block,
     web_tool_error_block,
 )
-from modelglot.core.anthropic.stream_contracts import SSEEvent
+from modelglot.core.anthropic.sse import SSEEvent
 from modelglot.core.anthropic.streaming import format_sse_event
 from modelglot.core.anthropic.streaming.decoder import AnthropicSSEDecoder
 from modelglot.core.failures import ExecutionFailure, FailureKind

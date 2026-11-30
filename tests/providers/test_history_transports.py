@@ -28,7 +28,7 @@ from modelglot.application.response_collection import (
 )
 from modelglot.core.anthropic import aggregate_anthropic_sse_to_message
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.history_replay import (
     HistoryProtocol,

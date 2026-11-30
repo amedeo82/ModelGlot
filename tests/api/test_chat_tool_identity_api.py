@@ -13,7 +13,7 @@ from modelglot.application.response_collection import (
     collect_response,
 )
 from modelglot.config.settings import Settings
-from modelglot.core.anthropic.stream_contracts import SSEEvent, parse_sse_text
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.json_types import JsonObject, JsonValue, load_json_value
 from modelglot.providers.google_openai import GoogleOpenAIProvider

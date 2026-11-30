@@ -21,7 +21,7 @@ from modelglot.config.reasoning import (
 )
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.providers.custom import CustomProvider
 from modelglot.providers.runtime.config import build_custom_provider_config

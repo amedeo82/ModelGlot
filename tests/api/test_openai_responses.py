@@ -12,7 +12,7 @@ from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.constants import DEFAULT_MODEL
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic import ReasoningReplayMode
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.json_types import JsonObject
 from modelglot.core.openai_responses import OpenAIResponsesRequest

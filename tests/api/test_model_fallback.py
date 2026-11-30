@@ -3,7 +3,7 @@
 import pytest
 
 from modelglot.application.errors import InvalidRequestError
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.anthropic.streaming import format_sse_event
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.json_types import JsonObject

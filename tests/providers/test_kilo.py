@@ -13,11 +13,7 @@ from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.application.response_collection import collect_response
 from modelglot.config.provider_catalog import KILO_DEFAULT_BASE
 from modelglot.core.anthropic.models import Message, MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonValue
 from modelglot.core.model_capabilities import ModelInputModality
 from modelglot.core.reasoning import ReasoningPolicy
@@ -32,6 +28,7 @@ from tests.providers.support import (
     reasoning_for,
     sdk_chat_chunk,
 )
+from tests.stream_contracts import text_content, thinking_content
 from tests.wire_payload import array_payload, object_payload
 
 

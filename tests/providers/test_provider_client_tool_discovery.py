@@ -8,7 +8,7 @@ from openai import AsyncOpenAI
 
 from modelglot.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
 from modelglot.config.settings import Settings
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject, load_json_value
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.providers.admission_policy import ProviderAdmissionLimits

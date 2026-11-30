@@ -10,7 +10,7 @@ from modelglot.core.anthropic.server_tool_sse import (
     web_search_result_block,
     web_tool_error_block,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject
 from modelglot.core.web_tools import WebFetchResult, WebSearchResult
 from tests.wire_payload import object_payload

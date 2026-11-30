@@ -13,7 +13,7 @@ from starlette.responses import StreamingResponse
 from modelglot.api.response_streams import anthropic_sse_streaming_response
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import DecimalJsonObject, JsonObject
 from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.core.stream_delivery import current_stream_delivery

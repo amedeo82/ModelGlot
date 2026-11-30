@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from modelglot.core.anthropic.stream_contracts import SSEEvent, parse_sse_text
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_text
 from modelglot.core.chat_completions.request import ChatRequest
 from modelglot.core.chat_completions.response import ChatResponseAccumulator
 from modelglot.core.json_types import JsonValue

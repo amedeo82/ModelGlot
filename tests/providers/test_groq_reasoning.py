@@ -11,10 +11,7 @@ import pytest
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.provider_catalog import GROQ_DEFAULT_BASE
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.json_types import JsonObject
 from modelglot.core.reasoning import (
@@ -36,6 +33,7 @@ from tests.providers.support import (
     make_provider_config,
     sdk_chat_chunk,
 )
+from tests.stream_contracts import text_content
 
 _MODEL = "opaque-model-a"
 _ISSUE_MESSAGE = "`reasoning_effort` must be one of `none` or `default`"

@@ -8,7 +8,7 @@ import pytest
 
 from modelglot.api.stream_delivery import PublicResponseStream
 from modelglot.application.response_collection import WireProtocol
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.continuation_stream import ContinuationStream
 from modelglot.core.json_types import JsonObject
 from modelglot.core.stream_delivery import (

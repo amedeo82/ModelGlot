@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.async_iterators import AsyncCloseable
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.providers.admission import ProviderOperationKind

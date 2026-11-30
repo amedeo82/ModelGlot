@@ -8,7 +8,7 @@ from openai import AsyncOpenAI
 
 from modelglot.config.model_refs import ModelFallback
 from modelglot.config.settings import Settings
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject
 from tests.api.support import create_test_app, provider_manager_for_app
 from tests.api.test_delivered_stream_recovery import (

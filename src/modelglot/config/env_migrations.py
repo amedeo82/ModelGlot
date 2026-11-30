@@ -435,12 +435,6 @@ def migrate_env_setting_in_text(
     return "".join(lines), True
 
 
-def env_text_needs_migration(text: str, migration: EnvMigration) -> bool:
-    """Return whether one setting migration would change text."""
-
-    return migrate_env_setting_in_text(text, migration)[1]
-
-
 def _read_text(path: Path | None) -> str:
     return "" if path is None else _read_required_text(path)
 

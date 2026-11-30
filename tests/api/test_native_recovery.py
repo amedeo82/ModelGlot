@@ -12,7 +12,7 @@ from starlette.types import Message
 
 from modelglot.config.model_refs import ModelFallback
 from modelglot.config.settings import Settings
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.stream_delivery import (
     StreamDeliveryState,
     bind_stream_delivery,

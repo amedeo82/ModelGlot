@@ -1,8 +1,6 @@
 """Chat-client writer for semantic events from a translated upstream."""
 
-from modelglot.core.chat_completions.response import ChatOutput, chat_frame
-from modelglot.core.failures import ExecutionFailure
-from modelglot.core.openai_responses import openai_error_from_failure
+from modelglot.core.chat_completions.response import ChatOutput
 
 from .stream_output import ChatStreamOutput, ChatStreamUsage, CompletedToolCall
 
@@ -73,6 +71,3 @@ class NativeChatStreamOutput(ChatStreamOutput):
                 },
             },
         )
-
-    def _finish_failure(self, failure: ExecutionFailure) -> list[str]:
-        return [chat_frame({"error": openai_error_from_failure(failure)})]
