@@ -75,6 +75,22 @@ Run the complete CI-equivalent sequence before proposing a pull request:
 The local scripts repair formatting and autofixable lint issues. Re-run them
 and inspect the diff after any automatic modification.
 
+## Local test execution
+
+On Windows, pytest-xdist automatically runs at most four workers in every test
+tree (`tests/`, `e2e/`, and `smoke/`). The shared policy lives in
+`tests/worker_limits.py`; do not duplicate the worker cap in a single
+conftest.
+
+- Use `-n 0` for focused runs and for verifying that a parallel failure is not
+  a real regression.
+- Use `-n 4` for suite-level runs on Windows; `-n auto` is equivalent there.
+- On other platforms `-n auto` keeps its default behavior.
+- Do not report a failure as a regression until it has been rerun serially.
+  Parallel startup timeouts such as `Admin browser-test server did not start`
+  are known local contention; read `docs/local-ci-troubleshooting.md` before
+  diagnosing them.
+
 ## Change classification and pull-request titles
 
 The release policy is implemented in `scripts/check_version_policy.py`.
