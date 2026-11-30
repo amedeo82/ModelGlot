@@ -8,7 +8,7 @@ from typing import cast
 
 from modelglot.config.server_urls import same_proxy_url
 from modelglot.core.json_types import JsonObject
-from modelglot.harnesses.claude import claude_proxy_values
+from modelglot.harnesses.claude import HOST_MANAGED, claude_proxy_values
 from modelglot.harnesses.config_file import atomic_write_text, decode_json
 
 _ENV = "claudeCode.environmentVariables"
@@ -82,6 +82,7 @@ def _connect(
 ) -> bool:
     before = json.dumps(document, allow_nan=False)
     document[_LOGIN] = True
+    entries[:] = [entry for entry in entries if entry["name"] != HOST_MANAGED]
     remaining = dict(values)
     for entry in entries:
         name = cast(str, entry["name"])
@@ -110,7 +111,11 @@ def _disconnect(
 ) -> None:
     before = json.dumps(document, allow_nan=False)
     document.pop(_LOGIN, None)
-    retained = [entry for entry in entries if entry["name"] not in values]
+    retained = [
+        entry
+        for entry in entries
+        if entry["name"] not in values and entry["name"] != HOST_MANAGED
+    ]
     if len(retained) != len(entries):
         if retained:
             document[_ENV] = retained
