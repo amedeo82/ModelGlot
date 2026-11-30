@@ -1449,7 +1449,7 @@ def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> No
     assert calls.index(aider_install) < calls.index("aider:--version")
     assert any(
         call.startswith(
-            "uv:tool install --force --refresh-package modelglot "
+            "uv:tool install --refresh-package modelglot "
             f"--python {PYTHON_VERSION} modelglot=={RELEASE_VERSION}"
         )
         for call in calls
@@ -3907,7 +3907,7 @@ def test_install_ps1_fresh_install_is_verified(
     assert calls.index(aider_install) < calls.index("aider:--version")
     assert any(
         call.startswith(
-            "uv:tool install --force --refresh-package modelglot "
+            "uv:tool install --refresh-package modelglot "
             f"--python cpython-{PYTHON_VERSION}-windows-x86_64-none "
             "modelglot"
         )

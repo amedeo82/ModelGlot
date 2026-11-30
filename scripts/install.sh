@@ -1688,7 +1688,7 @@ install_modelglot() {
     assert_no_modelglot_processes_running
     spec=$(package_spec)
 
-    set -- uv tool install --force --refresh-package modelglot
+    set -- uv tool install --refresh-package modelglot
     if [ "$(uname -s)" = "Darwin" ]; then
         # Keep interpreter discovery outside the caller's project. uv can select
         # an installed +gil build but needs the plain version to download it.

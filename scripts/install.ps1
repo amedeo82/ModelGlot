@@ -1836,7 +1836,6 @@ function Install-ModelGlot {
     $arguments = @(
         "tool",
         "install",
-        "--force",
         "--refresh-package",
         "modelglot",
         "--python",

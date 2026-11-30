@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from modelglot.core.json_types import JsonObject
-from modelglot.harnesses.claude import claude_proxy_values
+from modelglot.harnesses.claude import HOST_MANAGED, claude_proxy_values
 from modelglot.harnesses.config_file import atomic_write_text, decode_json
 
 _NAME = "Claude Code (ModelGlot)"
@@ -204,8 +204,9 @@ def _connect(
     before = json.dumps(document, allow_nan=False)
     entry = dict(previous)
     entry.update(command=command, args=args)
+    env = _object(previous.get("env", {}))
     entry["env"] = {
-        **_object(previous.get("env", {})),
+        **{name: value for name, value in env.items() if name != HOST_MANAGED},
         **claude_proxy_values(url, token),
         _MARKER: "1",
     }
