@@ -51,6 +51,12 @@ from modelglot.runtime.configuration import ConfigurationService
 from modelglot.runtime.folder_picker import NativeFolderPicker
 from modelglot.runtime.provider_manager import ProviderRuntimeManager
 from tests.web_tools_support import StubWebToolsClient
+from tests.worker_limits import windows_xdist_worker_cap
+
+
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
+    """Cap Windows test workers so the browser-test server stays responsive."""
+    return windows_xdist_worker_cap()
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -49,6 +49,10 @@ $env:MODELGLOT_SMOKE_TARGETS = "providers"
 uv run pytest smoke -n auto --dist=loadgroup -s --tb=short
 ```
 
+On Windows, `-n auto` creates at most four workers, so provider groups beyond
+the fourth start as earlier groups finish. Set `PYTEST_XDIST_AUTO_NUM_WORKERS`
+to raise or lower that cap for a single run.
+
 Provider product E2E runs once per configured provider, independent of `MODEL`,
 `MODEL_FABLE`, `MODEL_OPUS`, `MODEL_SONNET`, and `MODEL_HAIKU`. Defaults come from the provider
 catalog/docs and can be overridden with `MODELGLOT_SMOKE_MODEL_<PROVIDER>`, for example

@@ -37,6 +37,7 @@ from tests.providers.support import (
     immediate_admission,
     make_provider_config,
 )
+from tests.worker_limits import windows_xdist_worker_cap
 
 # Set deterministic process overrides before any test resolves Settings.
 os.environ.setdefault("NVIDIA_NIM_API_KEY", "test_key")
@@ -45,14 +46,10 @@ os.environ["PTB_TIMEDELTA"] = "1"
 # Tests keep proxy authentication disabled unless a case enables it explicitly.
 os.environ["ANTHROPIC_AUTH_TOKEN"] = ""
 
-_WINDOWS_MAX_XDIST_WORKERS = 4
-
 
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
     """Cap Windows test workers so subprocess-heavy tests keep stable budgets."""
-    if os.name == "nt":
-        return _WINDOWS_MAX_XDIST_WORKERS
-    return None
+    return windows_xdist_worker_cap()
 
 
 @pytest.fixture(autouse=True)

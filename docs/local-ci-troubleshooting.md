@@ -45,7 +45,7 @@ TimeoutError: Admin browser-test server did not start
 
 Typical evidence includes:
 
-- pytest creates many workers, commonly `14/14 workers` on the affected workstation;
+- pytest created more than four workers, commonly `14/14 workers` on the affected workstation;
 - numerous E2E tests fail during setup while unrelated tests pass;
 - the failures cluster around the same startup window;
 - the captured server log shows `Starting ModelGlot...`, followed by provider discovery or import work;
@@ -53,6 +53,10 @@ Typical evidence includes:
 - the complete E2E suite passes serially.
 
 This pattern is an environment and parallelism failure, not evidence that every reported test has a separate regression. The test names are usually incidental because each test independently requests the function-scoped Admin server fixture.
+
+The shared worker policy now prevents this pattern on Windows by capping every tree at four
+workers. A run that still shows an automatic worker pool larger than four workers, or the same
+startup timeouts, is a regression of that policy and must be investigated.
 
 ### Mechanism
 
@@ -62,7 +66,11 @@ This pattern is an environment and parallelism failure, not evidence that every 
 addopts = "-p e2e.thread_diagnostics -n auto --dist=worksteal"
 ```
 
-The Windows four-worker cap in `tests/conftest.py` applies to the `tests/` subtree. It does not apply to the separate `e2e/` tree, so `pytest e2e` uses `-n auto` and may create one worker per logical CPU.
+The Windows four-worker cap is shared by every test tree. `tests/worker_limits.py` owns the
+policy, and `tests/conftest.py`, `e2e/conftest.py`, and `smoke/conftest.py` apply it through the
+`pytest_xdist_auto_num_workers` hook. On Windows, `pytest e2e` therefore creates four workers
+instead of one per logical CPU. On other platforms the hook returns no value and `-n auto` keeps
+its default behavior.
 
 Every E2E test that needs the Admin UI starts an isolated Uvicorn server in a thread. The fixture waits up to 30 seconds for `server.started`. Under high Windows worker concurrency, importing provider modules, loading the application, and performing provider discovery can exceed that startup budget. The fixture then reports `Admin browser-test server did not start`, even though the application can start normally with less contention.
 
@@ -86,6 +94,8 @@ Use this sequence to avoid repeating the investigation:
 
 1. Confirm that the errors are setup errors and contain `Admin browser-test server did not start`.
 2. Confirm that pytest created the automatic worker pool rather than a deliberately constrained one.
+   On Windows the automatic pool is capped at four workers, so a larger pool means the shared
+   worker policy was bypassed.
 3. Rerun the failing file or node with `-n 0`.
 4. If it passes, run the E2E suite with `-n 4` to verify behavior under controlled parallelism.
 5. If both pass, record the automatic-worker failure as local resource contention and continue with the non-Playwright checks.
@@ -102,7 +112,9 @@ The CI-equivalent local Playwright check is:
 .\scripts\ci.ps1 -Only playwright
 ```
 
-It installs Chromium and runs the E2E suite with automatic xdist workers. For diagnosis, prefer an explicit worker count:
+It installs Chromium and runs the E2E suite with automatic xdist workers. On Windows the shared
+worker policy caps that automatic pool at four workers. For diagnosis, prefer an explicit worker
+count:
 
 ```powershell
 uv run --locked pytest e2e -n 4 -v --tb=short

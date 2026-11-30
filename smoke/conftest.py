@@ -6,6 +6,13 @@ from _pytest.mark.structures import ParameterSet
 from smoke.lib.config import ProviderModel, SmokeConfig, auth_headers
 from smoke.lib.report import SmokeReport
 from smoke.lib.server import RunningServer, start_server
+from tests.worker_limits import windows_xdist_worker_cap
+
+
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
+    """Cap Windows test workers so provider smoke servers keep stable budgets."""
+    return windows_xdist_worker_cap()
+
 
 DISABLED_PROVIDER_MODEL = ProviderModel(
     provider="smoke_disabled",
