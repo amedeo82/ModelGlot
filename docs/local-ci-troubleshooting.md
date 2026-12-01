@@ -72,9 +72,9 @@ policy, and `tests/conftest.py`, `e2e/conftest.py`, and `smoke/conftest.py` appl
 instead of one per logical CPU. On other platforms the hook returns no value and `-n auto` keeps
 its default behavior.
 
-Every E2E test that needs the Admin UI starts an isolated Uvicorn server in a thread. The fixture waits only five seconds for `server.started`. Under high Windows worker concurrency, importing provider modules, loading the application, and performing provider discovery can exceed that startup budget. The fixture then reports `Admin browser-test server did not start`, even though the application can start normally with less contention.
+Every E2E test that needs the Admin UI starts an isolated Uvicorn server in a thread. The fixture waits up to 30 seconds for `server.started`. Under high Windows worker concurrency, importing provider modules, loading the application, and performing provider discovery can exceed that startup budget. The fixture then reports `Admin browser-test server did not start`, even though the application can start normally with less contention.
 
-The separate Playwright assertion timeout is ten seconds. It controls browser assertions and does not extend the five-second Admin server startup deadline.
+The separate Playwright assertion timeout is ten seconds. It controls browser assertions and does not extend the 30-second Admin server startup deadline.
 
 The fixture teardown also has its own bounded shutdown budget. A teardown interruption after a startup timeout is not an independent root cause.
 

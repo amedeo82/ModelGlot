@@ -13,11 +13,7 @@ from openai.types.chat import ChatCompletionChunk
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.provider_catalog import CLINE_DEFAULT_BASE
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.history_replay import decode_replay
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.reasoning import ReasoningPolicy
@@ -33,6 +29,7 @@ from tests.providers.support import (
     profiled_provider,
     sdk_chat_chunk,
 )
+from tests.stream_contracts import text_content, thinking_content
 from tests.wire_payload import array_payload, object_payload, string_payload
 
 
@@ -292,9 +289,9 @@ def test_build_request_body_preserves_readable_and_native_reasoning(
     assert object_payload(assistant)["reasoning"] == "Need a tool."
     assert "reasoning_content" not in object_payload(assistant)
     assert (
-        cline_pass_provider._profile.reasoning_delta(
+        cline_pass_provider._profile.native_reasoning_delta(
             SimpleNamespace(reasoning="next thought", reasoning_content="ignored")
-        )
+        )[1]
         == "next thought"
     )
 

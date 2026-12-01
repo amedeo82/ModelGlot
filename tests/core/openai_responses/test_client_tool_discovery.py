@@ -10,7 +10,7 @@ from openai.types.responses import ResponseStreamEvent
 from pydantic import TypeAdapter
 
 from modelglot.core.anthropic import ReasoningReplayMode
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.json_types import (
     DecimalJsonObject,

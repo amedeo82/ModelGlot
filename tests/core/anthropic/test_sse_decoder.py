@@ -44,7 +44,7 @@ def test_event_filter_skips_json_and_preserves_unnamed_events_at_every_split(
     for split in range(len(wire) + 1):
         decoder = AnthropicSSEDecoder(event_names=frozenset({"error"}))
         with patch(
-            "modelglot.core.anthropic.stream_contracts.json.loads",
+            "modelglot.core.anthropic.sse.json.loads",
             wraps=json.loads,
         ) as loads:
             events = (

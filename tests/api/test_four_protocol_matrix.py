@@ -17,7 +17,7 @@ from modelglot.config.model_refs import ModelFallback
 from modelglot.config.provider_catalog import GEMINI_DEFAULT_BASE
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic import aggregate_anthropic_sse_to_message
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.chat_completions.response import ChatResponseAccumulator
 from modelglot.core.gemini.response import GeminiResponseAccumulator
 from modelglot.core.json_types import JsonObject, JsonValue

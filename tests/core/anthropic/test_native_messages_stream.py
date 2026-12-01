@@ -10,10 +10,10 @@ from modelglot.core.anthropic.native_stream import (
     NativeMessagesRelay,
     NativeMessagesStreamState,
 )
+from modelglot.core.anthropic.sse import parse_sse_lines
 from modelglot.core.anthropic.sse_aggregation import (
     aggregate_anthropic_sse_to_message,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_lines
 from modelglot.core.json_types import JsonObject, JsonValue
 from tests.wire_payload import object_payload
 

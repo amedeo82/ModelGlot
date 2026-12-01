@@ -12,7 +12,7 @@ from modelglot.application.response_collection import collected_frames
 from modelglot.config.provider_catalog import GEMINI_DEFAULT_BASE
 from modelglot.core.anthropic import aggregate_anthropic_sse_to_message
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.chat_completions.request import ChatRequest
 from modelglot.core.chat_completions.response import ChatResponseAccumulator
 from modelglot.core.gemini import GeminiRequest

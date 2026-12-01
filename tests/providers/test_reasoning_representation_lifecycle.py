@@ -6,7 +6,7 @@ from copy import deepcopy
 import pytest
 
 from modelglot.application.response_collection import WireProtocol
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.history_replay import decode_replay
 from modelglot.core.json_types import JsonObject
 from modelglot.providers.kilo import KiloProvider

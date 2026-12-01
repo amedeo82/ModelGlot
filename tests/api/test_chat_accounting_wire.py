@@ -13,7 +13,7 @@ from modelglot.application.response_collection import (
     WireProtocol,
     collect_response,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.async_iterators import AsyncCloseable
 from modelglot.core.chat_completions.request import ChatRequest
 from modelglot.core.chat_completions.response import ChatResponseAccumulator

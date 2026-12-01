@@ -6,7 +6,7 @@ import pytest
 from httpx2 import Timeout
 
 from modelglot.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.providers.openai_chat import OpenAIChatProvider
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (

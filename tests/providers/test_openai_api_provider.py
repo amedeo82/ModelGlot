@@ -11,16 +11,14 @@ from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.provider_catalog import PROVIDER_CATALOG
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.core.stream_output import StreamOutput
 from modelglot.providers.openai_api.provider import OpenAIAPIProvider
 from modelglot.providers.runtime.config import build_provider_config
 from tests.providers.support import immediate_admission, make_provider_config
+from tests.stream_contracts import text_content
 from tests.wire_payload import decode_object, object_payload
 
 

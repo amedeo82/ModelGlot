@@ -9,11 +9,7 @@ import pytest
 from openai import AsyncOpenAI
 
 from modelglot.core.anthropic import MessagesRequest, ReasoningReplayMode
-from modelglot.core.anthropic.stream_contracts import (
-    assert_anthropic_stream_contract,
-    parse_sse_text,
-    text_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject, load_json_value
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.core.reasoning import DEFAULT_REASONING_POLICY
@@ -30,6 +26,7 @@ from tests.providers.support import (
     make_provider_config,
     without_empty_reasoning,
 )
+from tests.stream_contracts import assert_anthropic_stream_contract, text_content
 from tests.wire_payload import (
     array_payload,
     decode_object,

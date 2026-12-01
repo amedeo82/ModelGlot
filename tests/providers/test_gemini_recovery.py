@@ -15,7 +15,7 @@ from modelglot.api.response_streams import (
     bind_response_lifetime,
     gemini_sse_streaming_response,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.gemini.models import GeminiRequest
 from modelglot.core.gemini.replay import decode_bundle
 from modelglot.core.gemini.response import GeminiOutput, gemini_parts

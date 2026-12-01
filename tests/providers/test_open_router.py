@@ -14,11 +14,7 @@ from modelglot.application.errors import InvalidRequestError
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import FailureKind
 from modelglot.core.json_types import JsonValue
 from modelglot.core.model_capabilities import ModelInputModality
@@ -34,6 +30,7 @@ from tests.providers.support import (
     reasoning_for,
     sdk_chat_chunk,
 )
+from tests.stream_contracts import text_content, thinking_content
 from tests.wire_payload import array_payload, object_payload
 
 

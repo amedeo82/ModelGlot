@@ -7,10 +7,7 @@ import pytest
 
 from modelglot.application.routing import ModelRouter
 from modelglot.config.reasoning import ReasoningPreference
-from modelglot.core.anthropic.stream_contracts import (
-    SSEEvent,
-    parse_sse_lines,
-)
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_lines
 from modelglot.core.history_replay import decode_replay, is_replay
 from smoke.lib.config import ProviderModel, SmokeConfig
 from smoke.lib.e2e import (

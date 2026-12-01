@@ -6,7 +6,7 @@ from hashlib import sha256
 import pytest
 
 from modelglot.application.response_collection import WireProtocol
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.gemini.errors import GeminiConversionError
 from modelglot.core.gemini.replay import (

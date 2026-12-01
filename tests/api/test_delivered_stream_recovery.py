@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from modelglot.application.response_collection import WireProtocol
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic.passthrough import NativeMessagesRequest
-from modelglot.core.anthropic.stream_contracts import SSEEvent, parse_sse_text
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_text
 from modelglot.core.history_replay import (
     ReplayOrigin,
     ReplayRecord,

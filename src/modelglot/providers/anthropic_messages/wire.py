@@ -7,7 +7,7 @@ from contextlib import aclosing
 import httpx
 
 from modelglot.core.anthropic.errors import anthropic_failure_from_error
-from modelglot.core.anthropic.stream_contracts import SSEEvent
+from modelglot.core.anthropic.sse import SSEEvent
 from modelglot.core.anthropic.streaming.decoder import AnthropicSSEDecoder
 from modelglot.core.diagnostics import (
     ERROR_DETAIL_DISPLAY_CAP_BYTES,

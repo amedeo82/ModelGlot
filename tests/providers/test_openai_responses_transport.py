@@ -15,12 +15,7 @@ from modelglot.application.errors import InvalidRequestError
 from modelglot.application.response_collection import collect_response
 from modelglot.core.anthropic import ReasoningReplayMode
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    assert_anthropic_stream_contract,
-    parse_sse_text,
-    text_content,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure, FailureKind
 from modelglot.core.json_types import JsonObject, load_json_value
 from modelglot.core.openai_responses import (
@@ -42,6 +37,11 @@ from tests.providers.support import (
     without_empty_reasoning,
 )
 from tests.public_stream import delivered
+from tests.stream_contracts import (
+    assert_anthropic_stream_contract,
+    text_content,
+    thinking_content,
+)
 from tests.wire_payload import (
     array_payload,
     decode_object,

@@ -17,7 +17,7 @@ from modelglot.config.constants import (
 )
 from modelglot.config.provider_catalog import NVIDIA_NIM_DEFAULT_BASE
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.history_replay import (
     ReplayOrigin,

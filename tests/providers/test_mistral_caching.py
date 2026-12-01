@@ -11,7 +11,7 @@ from modelglot.config.provider_catalog import (
     MISTRAL_DEFAULT_BASE,
     XAI_DEFAULT_BASE,
 )
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.openai_responses.models import OpenAIResponsesRequest
 from modelglot.providers.base import ProviderConfig
 from modelglot.providers.mistral import MistralProvider

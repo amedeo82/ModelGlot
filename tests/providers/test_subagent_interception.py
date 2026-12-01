@@ -3,7 +3,7 @@ import json
 import pytest
 
 from modelglot.core.anthropic import ReasoningReplayMode
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.chat_completions.tool_calls import (
     restore_tool_argument_aliases,
 )

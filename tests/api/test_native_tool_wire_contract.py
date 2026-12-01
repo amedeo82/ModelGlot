@@ -18,7 +18,7 @@ from modelglot.application.response_collection import (
     collect_response,
 )
 from modelglot.core.anthropic.passthrough import NativeMessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.chat_completions.request import ChatRequest
 from modelglot.core.json_types import JsonObject
 from modelglot.core.stream_output import StreamOutput

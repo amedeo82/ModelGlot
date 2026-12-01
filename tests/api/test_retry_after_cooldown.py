@@ -10,7 +10,7 @@ import httpx2
 import pytest
 
 from modelglot.config.model_refs import ModelFallback
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.providers import admission, failure_reporting
 from tests.api.test_delivered_stream_recovery import public_text, text_events
 from tests.api.test_four_protocol_matrix import ingress_request, matrix_app

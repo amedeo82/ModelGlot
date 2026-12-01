@@ -10,7 +10,7 @@ import pytest
 from openai import AsyncOpenAI
 
 from modelglot.application.response_collection import collected_frames
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.gemini import GeminiRequest
 from modelglot.core.gemini.replay import decode_bundle

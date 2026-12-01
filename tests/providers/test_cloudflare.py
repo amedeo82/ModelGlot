@@ -13,7 +13,7 @@ from modelglot.application.errors import ApplicationUnavailableError
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.provider_catalog import CLOUDFLARE_AI_REST_ROOT
 from modelglot.core.anthropic.models import Message, MessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.chat_completions.request import ChatRequest
 from modelglot.core.chat_completions.response import ChatResponseAccumulator
 from modelglot.core.failures import ExecutionFailure

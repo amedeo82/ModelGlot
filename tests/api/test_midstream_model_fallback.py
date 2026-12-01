@@ -7,7 +7,7 @@ import pytest
 from modelglot.application.model_fallback import stream_model_candidates
 from modelglot.application.response_collection import WireProtocol
 from modelglot.application.routing import ProviderModelCandidate
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.core.stream_delivery import current_stream_delivery

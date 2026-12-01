@@ -10,7 +10,7 @@ from urllib.parse import quote
 import httpx
 
 from modelglot.application.errors import InvalidRequestError
-from modelglot.core.anthropic.stream_contracts import SSEEvent
+from modelglot.core.anthropic.sse import SSEEvent
 from modelglot.core.anthropic.streaming.decoder import AnthropicSSEDecoder
 from modelglot.core.continuation_request import ContinuationRequest
 from modelglot.core.history_replay import HistoryReplayError

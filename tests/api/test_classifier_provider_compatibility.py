@@ -20,11 +20,7 @@ from modelglot.config.reasoning import (
 )
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.reasoning import ReasoningCapability
 from modelglot.providers.gemini import GeminiProvider
@@ -40,6 +36,7 @@ from tests.providers.support import (
     sdk_chat_chunk,
 )
 from tests.providers.test_gemini import _sse
+from tests.stream_contracts import text_content, thinking_content
 from tests.web_tools_support import StubWebToolsClient
 from tests.wire_payload import decode_object, int_payload, object_payload
 

@@ -7,7 +7,7 @@ from itertools import pairwise
 import pytest
 
 from modelglot.application.response_collection import WireProtocol
-from modelglot.core.anthropic.stream_contracts import SSEEvent, parse_sse_text
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_text
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.stream_delivery import current_stream_delivery
 from modelglot.core.stream_output import completed_output

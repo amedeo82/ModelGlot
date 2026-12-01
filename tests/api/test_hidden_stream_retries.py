@@ -17,7 +17,7 @@ from modelglot.application.response_collection import WireProtocol
 from modelglot.application.routing import ProviderModelCandidate
 from modelglot.core.anthropic import aggregate_anthropic_sse_to_message
 from modelglot.core.anthropic.passthrough import NativeMessagesRequest
-from modelglot.core.anthropic.stream_contracts import parse_sse_text
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import JsonObject, load_json_value
 from modelglot.core.stream_delivery import current_stream_delivery
 from modelglot.core.stream_output import StreamOutput

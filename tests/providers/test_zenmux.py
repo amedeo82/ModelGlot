@@ -14,11 +14,7 @@ from modelglot.application.errors import InvalidRequestError
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.config.provider_catalog import ZENMUX_DEFAULT_BASE
 from modelglot.core.anthropic.models import MessagesRequest
-from modelglot.core.anthropic.stream_contracts import (
-    parse_sse_text,
-    text_content,
-    thinking_content,
-)
+from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.history_replay import decode_replay
 from modelglot.core.model_capabilities import ModelInputModality
 from modelglot.core.reasoning import (
@@ -36,6 +32,7 @@ from tests.providers.support import (
     reasoning_for,
     sdk_chat_chunk,
 )
+from tests.stream_contracts import text_content, thinking_content
 from tests.wire_payload import array_payload, object_payload, string_payload
 
 
@@ -303,21 +300,21 @@ def test_reasoning_delta_prefers_reasoning_and_falls_back_to_reasoning_content(
     profile = zenmux_provider._profile
 
     assert (
-        profile.reasoning_delta(
+        profile.native_reasoning_delta(
             SimpleNamespace(reasoning="primary", reasoning_content="fallback")
-        )
+        )[1]
         == "primary"
     )
     assert (
-        profile.reasoning_delta(
+        profile.native_reasoning_delta(
             SimpleNamespace(reasoning=None, reasoning_content="fallback")
-        )
+        )[1]
         == "fallback"
     )
     assert (
-        profile.reasoning_delta(
+        profile.native_reasoning_delta(
             SimpleNamespace(reasoning="", reasoning_content="fallback")
-        )
+        )[1]
         == "fallback"
     )
 

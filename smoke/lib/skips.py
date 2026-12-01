@@ -3,8 +3,9 @@
 import httpx
 import pytest
 
-from modelglot.core.anthropic.stream_contracts import SSEEvent, text_content
+from modelglot.core.anthropic.sse import SSEEvent
 from smoke.lib.outcomes import is_upstream_unavailable_text
+from tests.stream_contracts import text_content
 
 
 def skip_upstream_unavailable(reason: str) -> None:

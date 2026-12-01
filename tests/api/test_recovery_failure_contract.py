@@ -7,7 +7,7 @@ import pytest
 
 from modelglot.api.request_outcomes import _observe_event
 from modelglot.application.response_collection import WireProtocol
-from modelglot.core.anthropic.stream_contracts import SSEEvent, parse_sse_text
+from modelglot.core.anthropic.sse import SSEEvent, parse_sse_text
 from modelglot.core.continuation_stream import ContinuationStream
 from modelglot.core.json_types import JsonObject
 from modelglot.core.request_outcomes import (
