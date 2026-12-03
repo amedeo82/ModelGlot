@@ -120,8 +120,12 @@ def test_five_header_controls_fit_without_hiding_composer(
         "codeHarness",
         "codeMode",
     ):
-        expect(page.locator(f"#{control}")).to_be_visible()
-        box = visible_bounds(page.locator(f"#{control}"))
+        locator = page.locator(f"#{control}")
+        expect(locator).to_be_visible()
+        expect(locator).to_have_css("font-size", "14px")
+        expect(locator).to_have_css("font-weight", "400")
+        expect(locator).to_have_css("letter-spacing", "normal")
+        box = visible_bounds(locator)
         assert box["x"] >= 0 and box["x"] + box["width"] <= width
     controls = visible_bounds(page.locator(".session-controls"))
     composer = visible_bounds(page.locator("#codeComposer"))
@@ -376,6 +380,7 @@ def test_review_updates_inline_and_unfinished_review_settles_after_restart_view(
         code_control.run(notify("item/autoApprovalReview/started", payload))
         review = page.locator('[data-kind="auto_review"]')
         expect(review.locator("summary")).to_have_text("Auto-review: Reviewing")
+        expect(review.locator(".code-prose")).to_have_css("white-space", "pre-wrap")
         review.locator("summary").click()
         code_control.run(
             notify(
@@ -430,6 +435,7 @@ def test_child_review_outlives_parent_and_updates_in_place_in_both_tabs(
         expect(review.locator("summary")).to_have_text(
             "Sub-agent Auto-review: Reviewing"
         )
+        expect(review.locator(".code-prose")).to_have_css("white-space", "pre-wrap")
         identity = review.get_attribute("data-id")
         review.locator("summary").click()
         code_control.run(connection.finish("turn-1"))
@@ -675,6 +681,25 @@ def open_creation(page: Page, base_url: str):
     page.goto(f"{base_url}/admin/code")
     page.get_by_role("button", name="New code session", exact=True).click()
     return page.get_by_role("dialog", name="New code session", exact=True)
+
+
+def test_code_creation_dialog_uses_shared_admin_typography(
+    page: Page, admin_base_url: str
+) -> None:
+    form = open_creation(page, admin_base_url)
+    expect(form.locator("h3")).to_have_css("font-size", "18px")
+    expect(form.locator("h3")).to_have_css("margin-bottom", "12px")
+    for paragraph in form.locator("p").all():
+        expect(paragraph).to_have_css("color", "rgb(156, 163, 175)")
+        expect(paragraph).to_have_css("font-size", "13px")
+        expect(paragraph).to_have_css("line-height", "19.5px")
+    labels = form.locator(".code-field > span, .code-field > label")
+    expect(labels).to_have_count(2)
+    for label in labels.all():
+        expect(label).to_have_css("color", "rgb(255, 255, 255)")
+        expect(label).to_have_css("font-size", "13px")
+        expect(label).to_have_css("font-weight", "700")
+    form.get_by_role("button", name="Cancel", exact=True).click()
 
 
 def test_settings_apply_preserves_open_creation_and_picker(
@@ -1100,10 +1125,19 @@ def test_thinking_respects_prompts_refresh_navigation_and_stop(
     connection = code_control.connection()
     code_control.run(connection.prompt(0))
     expect(page.get_by_role("button", name="Allow", exact=True)).to_be_visible()
+    prompt = page.locator(".code-prompt")
+    expect(prompt.locator("h3")).to_have_css("font-size", "18px")
+    assert "ui-monospace" in prompt.locator("pre").evaluate(
+        "element => getComputedStyle(element).fontFamily"
+    )
     page.clock.run_for(1000)
     expect(page.locator("#codeActivity")).to_be_hidden()
     page.get_by_role("button", name="Allow", exact=True).click()
     expect(page.locator(".code-prompt-state")).to_have_text("Resolved")
+    expect(page.locator(".code-prompt-state")).to_have_css("font-size", "13px")
+    expect(page.locator(".code-prompt-state")).to_have_css(
+        "color", "rgb(156, 163, 175)"
+    )
     page.clock.run_for(499)
     expect(page.locator("#codeActivity")).to_be_hidden()
     page.clock.run_for(1)
@@ -1122,6 +1156,7 @@ def test_thinking_respects_prompts_refresh_navigation_and_stop(
     )
     notice = page.locator('.code-item[data-kind="notice"] .code-prose')
     expect(notice).to_have_text("Retrying… Upstream paused")
+    expect(notice).to_have_css("white-space", "pre-wrap")
     expect(page.locator("#codeActivity")).to_be_hidden()
     page.reload()
     expect(notice).to_have_text("Retrying… Upstream paused")
@@ -1438,6 +1473,10 @@ def test_rename_and_delete_sync_library_without_touching_project(
             second.get_by_role("textbox", name="Code title", exact=True)
         ).to_have_value("My project")
         page.get_by_role("button", name="Delete", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Delete session?", exact=True)
+        expect(dialog.locator("h3")).to_have_css("font-size", "18px")
+        expect(dialog.locator("p").first).to_have_css("font-size", "13px")
+        expect(dialog.locator("p").first).to_have_css("color", "rgb(156, 163, 175)")
         page.get_by_role("button", name="Delete session", exact=True).click()
         expect(page).to_have_url(f"{admin_base_url}/admin/code")
         expect(second).to_have_url(f"{admin_base_url}/admin/code")
@@ -1497,6 +1536,9 @@ def test_answered_question_keeps_its_place_across_turns_tabs_and_refresh(
     try:
         second.goto(url)
         expect(second.get_by_text("Which task?", exact=True)).to_be_visible()
+        prompt_form = page.locator(".code-prompt")
+        expect(prompt_form.locator("h3")).to_have_css("font-size", "18px")
+        expect(prompt_form.locator("pre")).to_be_hidden()
         page.get_by_role("radio").check()
         page.get_by_role("button", name="Submit answers", exact=True).click()
         expect(second.locator(".code-prompt-state")).to_have_text("Resolved")
@@ -1530,6 +1572,59 @@ def test_answered_question_keeps_its_place_across_turns_tabs_and_refresh(
         assert connection.answers == [(7, {"answers": {"task": ["Search"]}})]
     finally:
         second.close()
+
+
+def test_form_prompt_uses_sans_for_explanatory_text_and_shared_field_labels(
+    page: Page, admin_base_url: str, tmp_path: Path, code_control: CodeControl
+) -> None:
+    create_session(page, admin_base_url, tmp_path)
+    send(page, "Ask for project details")
+    connection = code_control.connection()
+    prompt = PromptRequest(
+        8,
+        "form",
+        {
+            "title": "Project details",
+            "detail": "First explanatory line\nSecond explanatory line",
+            "fields": [
+                {
+                    "id": "answer",
+                    "label": "Project name",
+                    "description": "Use the existing project name.",
+                    "type": "string",
+                    "required": True,
+                }
+            ],
+        },
+        {},
+        "turn-1",
+    )
+
+    async def ask() -> None:
+        connection.requests[8] = prompt
+        await connection.sink(
+            HarnessEvent(
+                connection.generation,
+                connection.thread_id,
+                "prompt",
+                turn_id="turn-1",
+                prompt=prompt,
+            )
+        )
+
+    code_control.run(ask())
+    form = page.locator(".code-prompt")
+    detail = form.locator("pre")
+    expect(detail).to_have_text("First explanatory line\nSecond explanatory line")
+    expect(detail).to_have_css("white-space", "pre-wrap")
+    assert "ui-monospace" not in detail.evaluate(
+        "element => getComputedStyle(element).fontFamily"
+    )
+    label = form.locator(".code-field > span")
+    expect(label).to_have_text("Project name")
+    expect(label).to_have_css("font-size", "13px")
+    expect(label).to_have_css("font-weight", "700")
+    code_control.run(connection.finish("turn-1"))
 
 
 def test_question_input_survives_streaming_and_secret_answer_is_not_stored(
