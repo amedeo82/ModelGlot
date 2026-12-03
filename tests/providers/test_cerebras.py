@@ -7,6 +7,7 @@ import pytest
 from modelglot.config.provider_catalog import CEREBRAS_DEFAULT_BASE
 from modelglot.providers.base import ProviderConfig
 from modelglot.providers.openai_chat import OpenAIChatProvider
+from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (
     REASONING_OFF,
@@ -237,7 +238,9 @@ async def test_stream_messages_text(cerebras_provider: OpenAIChatProvider) -> No
 
         events = [
             frame
-            async for event in cerebras_provider.stream_messages(req)
+            async for event in cerebras_provider.stream_messages(
+                req, provider_call(req.model)
+            )
             for frame in event.frames
         ]
 
@@ -274,7 +277,9 @@ async def test_stream_messages_reasoning(cerebras_provider: OpenAIChatProvider) 
 
         events = [
             frame
-            async for event in cerebras_provider.stream_messages(req)
+            async for event in cerebras_provider.stream_messages(
+                req, provider_call(req.model)
+            )
             for frame in event.frames
         ]
 

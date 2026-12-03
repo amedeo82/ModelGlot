@@ -20,6 +20,7 @@ from modelglot.core.failures import ExecutionFailure
 from modelglot.core.json_types import JsonObject, load_json_value
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.providers.github_copilot.types import CopilotEgress
+from tests.provider_calls import provider_call
 from tests.providers.test_github_copilot_provider import Harness, responses_sse
 from tests.providers.test_openai_responses_transport import (
     _completed_event,
@@ -99,9 +100,9 @@ async def _run(
     public: bool = False,
 ) -> list[JsonObject]:
     stream = (
-        harness.provider.stream_messages(request)
+        harness.provider.stream_messages(request, provider_call(request.model))
         if isinstance(request, MessagesRequest)
-        else harness.provider.stream_responses(request)
+        else harness.provider.stream_responses(request, provider_call(request.model))
     )
     protocol = "messages" if isinstance(request, MessagesRequest) else "responses"
     raw = (
@@ -315,9 +316,11 @@ async def test_copilot_argument_delta_without_item_metadata_fails_before_inventi
     try:
         request = _input(responses, harness.runtime.name)
         stream = (
-            harness.provider.stream_messages(request)
+            harness.provider.stream_messages(request, provider_call(request.model))
             if isinstance(request, MessagesRequest)
-            else harness.provider.stream_responses(request)
+            else harness.provider.stream_responses(
+                request, provider_call(request.model)
+            )
         )
         try:
             async for chunk in stream:

@@ -21,6 +21,7 @@ from modelglot.providers.mistral.caching import (
     extract_mistral_affinity_key,
     mistral_affinity_headers,
 )
+from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (
     SDKStreamDouble,
@@ -169,7 +170,7 @@ async def test_stream_messages_sends_affinity_header(
         events = [
             frame
             async for event in mistral_provider.stream_messages(
-                req, request_headers=SESSION_HEADERS
+                req, provider_call(req.model, request_headers=SESSION_HEADERS)
             )
             for frame in event.frames
         ]
@@ -203,7 +204,7 @@ async def test_stream_messages_without_session_header_sends_no_extra_headers(
         events = [
             frame
             async for event in mistral_provider.stream_messages(
-                req, request_headers=request_headers
+                req, provider_call(req.model, request_headers=request_headers)
             )
             for frame in event.frames
         ]
@@ -229,8 +230,11 @@ async def test_stream_messages_affinity_header_survives_reasoning_retry(
             frame
             async for event in mistral_provider.stream_messages(
                 req,
-                reasoning=reasoning_for(req),
-                request_headers=SESSION_HEADERS,
+                provider_call(
+                    req.model,
+                    reasoning=reasoning_for(req),
+                    request_headers=SESSION_HEADERS,
+                ),
             )
             for frame in event.frames
         ]
@@ -255,7 +259,7 @@ async def test_stream_responses_sends_affinity_header(
         chunks = [
             frame
             async for chunk in mistral_provider.stream_responses(
-                request, request_headers=SESSION_HEADERS
+                request, provider_call(request.model, request_headers=SESSION_HEADERS)
             )
             for frame in chunk.frames
         ]
@@ -280,7 +284,9 @@ async def test_stream_responses_without_session_header_sends_no_extra_headers(
 
         chunks = [
             frame
-            async for chunk in mistral_provider.stream_responses(request)
+            async for chunk in mistral_provider.stream_responses(
+                request, provider_call(request.model)
+            )
             for frame in chunk.frames
         ]
 
@@ -306,7 +312,7 @@ async def test_other_openai_chat_providers_do_not_send_affinity_headers() -> Non
         events = [
             frame
             async for event in provider.stream_messages(
-                req, request_headers=SESSION_HEADERS
+                req, provider_call(req.model, request_headers=SESSION_HEADERS)
             )
             for frame in event.frames
         ]
@@ -368,7 +374,7 @@ async def test_stream_messages_maps_cached_usage_to_anthropic_fields(
         chunks = [
             frame
             async for chunk in mistral_provider.stream_messages(
-                req, request_headers=SESSION_HEADERS
+                req, provider_call(req.model, request_headers=SESSION_HEADERS)
             )
             for frame in chunk.frames
         ]

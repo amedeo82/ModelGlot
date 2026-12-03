@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from modelglot.application.errors import InvalidRequestError
 from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.config.constants import DEFAULT_MODEL
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic import ReasoningReplayMode
@@ -84,17 +85,17 @@ class FakeProvider:
         self.chunks = chunks
         self.startup_error: InvalidRequestError | None = None
         self.requests: list[OpenAIResponsesRequest] = []
-        self.stream_kwargs: list[dict[str, object]] = []
+        self.stream_calls: list[ProviderCall] = []
 
     async def stream_responses(
         self,
         request_data: OpenAIResponsesRequest,
-        **kwargs: object,
+        call: ProviderCall,
     ) -> AsyncIterator[StreamOutput]:
         if self.startup_error is not None:
             raise self.startup_error
         self.requests.append(request_data)
-        self.stream_kwargs.append(kwargs)
+        self.stream_calls.append(call)
         for chunk in self.chunks:
             yield StreamOutput((chunk,))
 
@@ -107,10 +108,10 @@ class PreStartFailingProvider(FakeProvider):
     async def stream_responses(
         self,
         request_data: OpenAIResponsesRequest,
-        **kwargs: object,
+        call: ProviderCall,
     ) -> AsyncIterator[StreamOutput]:
         self.requests.append(request_data)
-        self.stream_kwargs.append(kwargs)
+        self.stream_calls.append(call)
         raise ExecutionFailure(
             kind=FailureKind.RATE_LIMIT,
             status_code=429,
@@ -165,9 +166,9 @@ def test_retired_response_id_uses_replacement(
     assert response.status_code == 200
     assert "response.completed" in response.text
     assert provider.requests[0].model == upstream
-    assert provider.stream_kwargs[0]["response_model"] == original
+    assert provider.stream_calls[0].response_model == original
     if prefix == "claude-3-modelglot-no-thinking/":
-        assert provider.stream_kwargs[0]["reasoning"] == ReasoningPolicy.off()
+        assert provider.stream_calls[0].reasoning == ReasoningPolicy.off()
 
 
 def test_create_response_stream_routes_native_request_through_provider(
@@ -203,7 +204,7 @@ def test_create_response_stream_routes_native_request_through_provider(
     assert routed.model == _UPSTREAM_MODEL
     assert routed.input == "Hello"
     assert routed.max_output_tokens == 32
-    assert provider.stream_kwargs[0]["request_id"] == response.headers["request-id"]
+    assert provider.stream_calls[0].request_id == response.headers["request-id"]
 
 
 def test_create_response_stream_preserves_output_limit_as_incomplete() -> None:
@@ -342,7 +343,7 @@ def test_create_response_pre_start_provider_error_returns_openai_error() -> None
     assert object_payload(payload["error"])["type"] == "rate_limit_error"
     assert object_payload(payload["error"])["message"] == "upstream is busy"
     request_id = response.headers["request-id"]
-    assert provider.stream_kwargs[0]["request_id"] == request_id
+    assert provider.stream_calls[0].request_id == request_id
     terminal_trace = next(
         call.kwargs
         for call in trace.call_args_list
@@ -631,8 +632,8 @@ def test_create_response_preserves_muse_code_request_shape() -> None:
         control=ReasoningControl.DEFAULT,
         effort=ReasoningEffort.HIGH,
     )
-    assert provider.stream_kwargs[0]["reasoning"] == expected_policy
-    assert provider.stream_kwargs[0]["reasoning"] == expected_policy
+    assert provider.stream_calls[0].reasoning == expected_policy
+    assert provider.stream_calls[0].reasoning == expected_policy
 
 
 def test_create_response_preserves_custom_tool_request() -> None:
@@ -793,8 +794,8 @@ def test_create_response_preserves_and_resolves_reasoning_effort(
 
     assert response.status_code == 200
     assert provider.requests[0].reasoning == reasoning
-    assert provider.stream_kwargs[0]["reasoning"] == expected_policy
-    assert provider.stream_kwargs[0]["reasoning"] == expected_policy
+    assert provider.stream_calls[0].reasoning == expected_policy
+    assert provider.stream_calls[0].reasoning == expected_policy
 
 
 def test_create_response_relays_encrypted_reasoning() -> None:

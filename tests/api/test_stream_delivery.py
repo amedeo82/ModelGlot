@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from decimal import Decimal
 from typing import override
 
@@ -11,14 +11,12 @@ import simplejson
 from starlette.responses import StreamingResponse
 
 from modelglot.api.response_streams import anthropic_sse_streaming_response
-from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.core.anthropic.models import MessagesRequest
 from modelglot.core.anthropic.sse import parse_sse_text
 from modelglot.core.json_types import DecimalJsonObject, JsonObject
-from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.core.stream_delivery import current_stream_delivery
 from modelglot.core.stream_output import StreamOutput, completed_output
-from modelglot.core.stream_recovery import ContinuationSeed
 from tests.api.test_response_streams import _json_error, _serve
 from tests.api.test_tool_call_buffer import _call, _end, _frames, _response, _start
 from tests.api.test_web_server_tools import (
@@ -325,30 +323,10 @@ async def test_private_web_search_masks_public_observer_during_read_and_close() 
 
     class ObservedSelection(ScriptedSelectionProvider):
         @override
-        async def stream_messages(
-            self,
-            request: MessagesRequest,
-            *,
-            input_tokens: int,
-            request_id: str,
-            response_model: str,
-            reasoning: ReasoningPolicy,
-            request_headers: Mapping[str, str] | None = None,
-            model_info: ProviderModelInfo | None = None,
-            continuation: ContinuationSeed | None = None,
-        ):
+        async def stream_messages(self, request: MessagesRequest, call: ProviderCall):
             seen.append(current_stream_delivery())
             try:
-                async for frame in super().stream_messages(
-                    request,
-                    input_tokens=input_tokens,
-                    request_id=request_id,
-                    response_model=response_model,
-                    reasoning=reasoning,
-                    request_headers=request_headers,
-                    model_info=model_info,
-                    continuation=continuation,
-                ):
+                async for frame in super().stream_messages(request, call):
                     yield frame
             finally:
                 closed.append(current_stream_delivery())

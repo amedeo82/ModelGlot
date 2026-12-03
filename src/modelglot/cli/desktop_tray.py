@@ -114,7 +114,7 @@ class PystrayDesktopTray:
             self._restart_server,
             enabled=restart_enabled,
         )
-        self._icon = Icon(
+        self._icon: Icon = Icon(
             "modelglot",
             _create_icon(),
             "ModelGlot",

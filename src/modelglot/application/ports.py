@@ -20,70 +20,46 @@ from modelglot.core.stream_recovery import ContinuationSeed
 from .model_metadata import ProviderModelInfo
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderCall:
+    """Per-request inputs that every provider stream receives."""
+
+    request_id: str
+    response_model: str
+    reasoning: ReasoningPolicy
+    input_tokens: int
+    # The client's own request headers; providers choose what, if anything, goes upstream.
+    # They carry the client's credentials, so they stay out of the repr.
+    request_headers: Mapping[str, str] = field(default_factory=dict, repr=False)
+    model_info: ProviderModelInfo | None = None
+    continuation: ContinuationSeed | None = None
+
+
 class ProviderPort(Protocol):
     """Minimal provider capability required to execute one request."""
 
     def stream_chat(
-        self,
-        request: ChatRequest,
-        *,
-        input_tokens: int,
-        request_id: str,
-        response_model: str,
-        reasoning: ReasoningPolicy,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: ChatRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]: ...
 
     def stream_gemini(
-        self,
-        request: GeminiRequest,
-        *,
-        input_tokens: int,
-        request_id: str,
-        response_model: str,
-        reasoning: ReasoningPolicy,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: GeminiRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]: ...
 
     def stream_native_messages(
         self,
         request: NativeMessagesRequest,
+        call: ProviderCall,
         *,
-        request_id: str,
-        response_model: str,
-        request_headers: Mapping[str, str] | None = None,
-        reasoning_override: ReasoningPolicy | None = None,
-        continuation: ContinuationSeed | None = None,
+        reasoning_override: ReasoningPolicy | None,
     ) -> AsyncIterator[StreamOutput]: ...
 
     def stream_messages(
-        self,
-        request: MessagesRequest,
-        *,
-        input_tokens: int,
-        request_id: str,
-        response_model: str,
-        reasoning: ReasoningPolicy,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: MessagesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]: ...
 
     def stream_responses(
-        self,
-        request: OpenAIResponsesRequest,
-        *,
-        input_tokens: int,
-        request_id: str,
-        response_model: str,
-        reasoning: ReasoningPolicy,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: OpenAIResponsesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]: ...
 
 

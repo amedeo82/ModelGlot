@@ -9,6 +9,7 @@ from modelglot.config.provider_catalog import GROQ_DEFAULT_BASE
 from modelglot.core.json_types import JsonObject
 from modelglot.providers.base import ProviderConfig
 from modelglot.providers.groq import GroqProvider
+from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (
     SDKStreamDouble,
@@ -263,7 +264,9 @@ async def test_stream_messages_text(groq_provider: GroqProvider) -> None:
 
         events = [
             frame
-            async for event in groq_provider.stream_messages(req)
+            async for event in groq_provider.stream_messages(
+                req, provider_call(req.model)
+            )
             for frame in event.frames
         ]
 
@@ -300,7 +303,9 @@ async def test_stream_messages_reasoning_content(groq_provider: GroqProvider) ->
 
         events = [
             frame
-            async for event in groq_provider.stream_messages(req)
+            async for event in groq_provider.stream_messages(
+                req, provider_call(req.model)
+            )
             for frame in event.frames
         ]
 
