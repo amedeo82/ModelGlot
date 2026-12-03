@@ -1,7 +1,8 @@
 # Implementation Plan: Reversible Claude Desktop Gateway Integration
 
-Status: proposed; not implemented on `custom/main`
-Date: 2026-11-12; revalidated on 2026-11-17; connector research added on 2026-11-27
+Status: proposed; reversible lifecycle not implemented on `main`
+Index: [`implementation-plan-index.md`](implementation-plan-index.md)
+Date: 2026-11-12; revalidated on 2026-11-30; connector research added on 2026-11-27
 Input: [`claude-desktop-gateway-login-analysis.md`](claude-desktop-gateway-login-analysis.md)
 Audience: maintainers and contributors
 
@@ -15,7 +16,7 @@ simultaneous. Anthropic documents them as alternative deployment modes.
 
 ## Current Step Status
 
-Status values reflect `custom/main` at commit `12914bd`.
+Status values reflect `main` at commit `35aa22e3`; uncommitted working-tree changes are not counted as completed or verified.
 
 | Step | Status | Evidence / remaining work |
 | --- | --- | --- |
@@ -27,11 +28,11 @@ Status values reflect `custom/main` at commit `12914bd`.
 | S1.3 | Open | Connected state still requires `deploymentMode == "3p"` and absent `hybridPointer`. |
 | S2.1 | Open | Connect still removes `hybridPointer` and forces `deploymentMode: "3p"`. |
 | S2.2 | Open | Disconnect still selects the Default profile and forces `deploymentMode: "1p"`. |
-| S2.3 | Open | A native-profile selection conflict policy is not implemented. |
+| S2.3 | Partially complete | Refresh/disconnect preserve a later external selection and regression tests cover it; the pre-Connect journal and complete conflict policy remain absent. |
 | S2.4 | Open | Legacy `3p`-state migration is not implemented. |
 | S3.1 | Open | The integration status does not expose chooser or restoration state. |
 | S3.2 | Open | The Admin integration card does not describe reversible mode selection. |
-| S3.3 | Open | README does not document the target reversible lifecycle. |
+| S3.3 | Partially complete | README documents the current destructive lifecycle, standard/3P limits, and lack of native-profile restoration; the target reversible lifecycle remains undocumented. |
 | S4.1 | Partially complete | The existing Desktop E2E test covers the current destructive lifecycle, not the reversible contract. |
 | S4.2 | Open | The reversible implementation does not yet have a quality-gate result. |
 | S4.3 | Open | No manual acceptance matrix for the reversible lifecycle is recorded. |
@@ -821,10 +822,17 @@ parallel after S2.1, provided they agree on the shared state and journal helpers
 
 ## 7. Managed Connector Provisioning — Microsoft 365 and Composio
 
-Status: vendor research completed and deployment priority updated on 2026-11-27; ModelGlot
-automation remains deferred.
+Status: C2 implemented; C1 and C4 partially complete; C0 and C3 open on `main@35aa22e3` (2026-11-30).
 Scope: the modelglot-owned Claude Desktop 3P profile, including Composio Connect and the
 remote Microsoft 365 entry shown under **Add server → Remote templates**.
+
+| Step | Status | Evidence / remaining work |
+| --- | --- | --- |
+| C0 | Open | No recorded live `initialize`, `tools/list`, OAuth, or Microsoft 365 workflow validation. |
+| C1 | Partially complete | Template builders, idempotent merge, status, and secret-redaction tests exist. Remote entries without `transport` and built-in entries mixed with `url`/`transport`/`command` are not rejected as required. |
+| C2 | Complete | Connector payloads, `PUT /admin/api/integrations/claude-desktop/connectors`, runtime configuration, and Admin controls are present with API and E2E coverage. |
+| C3 | Open; conditional | No credential-helper packaging exists. It is required only for the Composio consumer-key fallback, not for the OAuth path. |
+| C4 | Partially complete | Unit/API/E2E tests and user documentation exist; negative C1 cases and the live C0/section 7.6 matrix remain open. |
 
 **Recommended deployment strategy: Composio first.** Composio's `MICROSOFT_365` toolkit
 covers Outlook, OneDrive, OneNote, Teams, SharePoint, Excel, Word, PowerPoint, To Do, and
@@ -856,11 +864,13 @@ proxy, collect connector tokens, or copy them between profiles or devices.
 The current `_update_profile()` merge in
 `src/modelglot/harnesses/claude_desktop_integration.py` preserves unknown profile fields.
 Consequently, a `managedMcpServers` array saved in the ModelGlot profile through Desktop's
-in-app configuration window survives Connect and Refresh. ModelGlot does not yet provide
-connector-specific templates, schema validation, credential helpers, or Admin UI controls.
-Disconnect currently deletes the ModelGlot profile, so its connector entries must be exported
-or recreated before a later reconnect; ModelGlot does not revoke the separate connector OAuth
-sessions.
+in-app configuration window survives Connect and Refresh. ModelGlot now also provides
+connector-specific templates, merge/status helpers, Admin API payloads, and UI controls.
+Credential helpers remain unimplemented. Validation does not yet reject every malformed mixed
+shape required by C1, specifically remote entries without `transport` and built-in entries that
+also carry `url`, `transport`, or `command`. Disconnect currently deletes the ModelGlot profile,
+so its connector entries must be exported or recreated before a later reconnect; ModelGlot does
+not revoke the separate connector OAuth sessions.
 
 Use **Developer → Configure Third-Party Inference… → Connectors** to build and validate an
 entry. **Test this connection** performs MCP `initialize` and `tools/list`, then save the entry
@@ -1107,15 +1117,18 @@ Official references:
 
 ### 7.5 ModelGlot implementation sequence
 
-Keep the first release limited to explicit, per-user opt-in templates. Do not enable any
-connector merely because the ModelGlot gateway is connected, and do not provision duplicate
-Microsoft 365 coverage without a documented reason.
+Show connector choices before the first Connect and apply the selected values in that
+operation. Composio is selected by default and can be disabled explicitly. Direct
+Microsoft 365 support is limited to the Anthropic-hosted remote
+server with browser OAuth; ModelGlot does not request or persist Entra tenant/client IDs and
+does not offer the local built-in variant. Subsequent connector changes use the separate
+save action, and duplicate Microsoft 365 coverage remains an explicit user choice.
 
 | Step | Changes | Acceptance |
 | --- | --- | --- |
 | C0 — Live validation | Validate Composio first, including one Microsoft 365 read workflow, on a supported Windows Desktop release. Add the selected direct Microsoft 365 variant only if its specialist capabilities are required. Record app version, redacted JSON, egress, and test results. | MCP `initialize` and `tools/list` pass; user OAuth and the selected Microsoft 365 workflow succeed; Refresh preserves the configured entries without duplication. |
-| C1 — Safe template merge | Add connector-specific template builders and `managedMcpServers` validation/merge helpers in `claude_desktop_integration.py`. Accept only non-secret Microsoft IDs, Composio OAuth, and approved tool policies; defer helper paths to C3. | Existing entries and unrelated fields survive; managed entries are idempotent; invalid mixed built-in/remote shapes and secret-bearing inputs are rejected before writing. |
-| C2 — Admin API and UI | Add explicit enable/disable/configure actions and status to the existing Desktop integration API/card. Present Composio as the broad-coverage default and explain when a direct Microsoft remote/local connector is preferable. | No token or consumer key enters API payloads, browser storage, logs, or diagnostics. Disable removes only the ModelGlot-owned entry and does not claim to revoke vendor access. |
+| C1 — Safe template merge | Add connector-specific template builders and `managedMcpServers` validation/merge helpers in `claude_desktop_integration.py`. Use fixed Composio and remote Microsoft OAuth templates without tenant/client inputs, plus approved tool policies; defer helper paths to C3. | Existing entries and unrelated fields survive; managed entries are idempotent; invalid mixed built-in/remote shapes and secret-bearing inputs are rejected before writing. |
+| C2 — Admin API and UI | Add connector choices before Connect and a separate post-connect save action to the existing Desktop integration API/card. Present Composio as the broad-coverage default and Microsoft 365 as an optional remote-only browser OAuth connector. | Connect applies the displayed choices atomically. No token or consumer key enters API payloads, browser storage, logs, or diagnostics. Disable removes only the ModelGlot-owned entry and does not claim to revoke vendor access. |
 | C3 — Credential-helper packaging | Only if the Composio key fallback is required, provide a per-user helper integration that reads from OS-approved secret storage. | Profile contains only an absolute helper path and non-secret TTL settings; helper output is never logged; rotation and failure behavior are tested. |
 | C4 — Tests and user docs | Add unit/API tests, redacted E2E fixtures, README setup guidance, and links to the official vendor guides. | Refresh/reconnect behavior is deterministic; no real user credential store is touched by automated tests; documentation distinguishes current manual setup from automation. |
 
@@ -1134,9 +1147,9 @@ contract tests, static checks, and `scripts/ci.ps1` before the feature PR.
 
 | Scenario | Expected result |
 | --- | --- |
-| Microsoft 365 remote before Anthropic allowlisting | Setup is recorded as pending; no claim that the connector is operational. |
-| Microsoft 365 remote after allowlisting | User Connect succeeds; a read/search call returns only data available to that user. |
-| Microsoft 365 local | Built-in server starts, lists tools, and calls Graph directly with the separate local-mode client. |
+| Microsoft 365 remote selected before gateway Connect | The gateway Connect writes the remote HTTP entry with `oauth: true` and no tenant/client fields. |
+| Microsoft 365 browser authorization | The user completes Connect in Claude Desktop; organization-side Microsoft/Anthropic authorization remains external to ModelGlot. |
+| Legacy Microsoft 365 local entry | The next connector save removes the ModelGlot-owned local entry and, when selected, replaces it with the remote template. |
 | Write action with restrictive policy | The tool is blocked or asks for approval as configured; Entra scopes remain independently visible for review. |
 | Composio first connection | OAuth opens in the browser and the seven documented meta-tools are discoverable. |
 | Composio Microsoft 365 workflow | The user authorizes the Microsoft 365 toolkit and completes a validated Outlook, OneDrive, Teams, or other required workflow without deploying the direct connector. |
@@ -1158,12 +1171,12 @@ These are intentionally outside the first implementation:
    "3p"` without deleting native state, with a clear confirmation prompt.
 2. **Gateway credential helper.** Replace the static proxy token with the Desktop-supported
    helper-script flow if per-user attribution or token rotation becomes necessary.
-3. **Managed connector and plugin provisioning.** Provide project-level templates for
-   `managedMcpServers`, organization plugin directories, and managed marketplace policies.
-   The official setup and the C0–C4 implementation sequence for Microsoft 365 remote/local
-   and Composio are specified in section 7. The per-user ModelGlot profile already registers
-   the official Anthropic marketplaces; see
-   `docs/claude-desktop-1m-context-and-official-marketplace.md`.
+3. **Residual connector hardening and plugin provisioning.** Connector templates, Admin API/UI,
+   and official marketplaces are already present, so this item is only partially deferred. Complete
+   C0/C1/C4 and, only if required, C3 in section 7. Project-level organization plugin directories
+   and managed marketplace policies remain future work; the per-user ModelGlot profile already
+   registers the official Anthropic marketplaces (see
+   `docs/claude-desktop-1m-context-and-official-marketplace.md`).
 4. **Claude.ai one-time import.** Research completed on 2026-11-17. The supported path is
    the Desktop `claudeAiImport.enabled` setting, which exposes a one-time history import
    and does not synchronize the account's plugin, connector, extension, or OAuth state.

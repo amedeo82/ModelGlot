@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, uuid5
 
 from modelglot.config.server_urls import same_proxy_url
 from modelglot.core.json_types import JsonObject
@@ -38,22 +38,12 @@ _MANAGED_MCP_NAMES = frozenset(
 )
 _COMPOSIO_URL = "https://connect.composio.dev/mcp"
 _MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
-_MICROSOFT_REMOTE_SCOPE = (
-    "api://07c030f6-5743-41b7-ba00-0a6e85f37c17/access_as_user offline_access"
-)
-
-
-@dataclass(frozen=True)
-class Microsoft365Options:
-    mode: str
-    tenant_id: str
-    client_id: str
 
 
 @dataclass(frozen=True)
 class ManagedMcpOptions:
     composio: bool = False
-    microsoft365: Microsoft365Options | None = None
+    microsoft365: bool = False
 
 
 class ManagedDesktopError(ValueError):
@@ -297,6 +287,7 @@ def _values(url: str, token: str) -> JsonObject:
         "inferenceGatewayAuthScheme": "bearer",
         "modelDiscoveryEnabled": True,
         "modelPrefer1mContext": True,
+        "isDesktopExtensionEnabled": True,
     }
 
 
@@ -332,41 +323,12 @@ def _sealed_current(profile: JsonObject, token: str, token_path: Path) -> bool:
     )
 
 
-def _normalized_microsoft_id(value: object) -> str | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return str(UUID(value.strip()))
-    except ValueError, AttributeError:
-        return None
-
-
-def _microsoft365_template(options: Microsoft365Options) -> JsonObject:
-    tenant_id = _normalized_microsoft_id(options.tenant_id)
-    client_id = _normalized_microsoft_id(options.client_id)
-    if (
-        not isinstance(options.mode, str)
-        or options.mode not in {"remote", "local"}
-        or tenant_id is None
-        or client_id is None
-    ):
-        raise ValueError("Invalid Microsoft 365 connector options")
-    if options.mode == "remote":
-        return {
-            "name": _MICROSOFT_REMOTE_NAME,
-            "url": _MICROSOFT_REMOTE_URL,
-            "transport": "http",
-            "oauth": {
-                "clientId": client_id,
-                "tenantId": tenant_id,
-                "scope": _MICROSOFT_REMOTE_SCOPE,
-            },
-        }
+def _microsoft365_template() -> JsonObject:
     return {
-        "name": _MICROSOFT_LOCAL_NAME,
-        "server": "microsoft365",
-        "tenantId": tenant_id,
-        "clientId": client_id,
+        "name": _MICROSOFT_REMOTE_NAME,
+        "url": _MICROSOFT_REMOTE_URL,
+        "transport": "http",
+        "oauth": True,
     }
 
 
@@ -394,8 +356,8 @@ def _managed_mcp_templates(
                 },
             }
         )
-    if options.microsoft365 is not None:
-        templates.append(_microsoft365_template(options.microsoft365))
+    if options.microsoft365:
+        templates.append(_microsoft365_template())
     return templates
 
 
@@ -437,6 +399,16 @@ def _validated_managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
     return entries
 
 
+def _managed_mcp_for_profile(
+    profile: JsonObject, templates: list[JsonObject] | None
+) -> list[JsonObject] | None:
+    # Migrate profiles that predate connector provisioning. An existing array,
+    # including an explicit empty one, preserves the user's connector choices.
+    if templates is None and "managedMcpServers" not in profile:
+        return _managed_mcp_templates(ManagedMcpOptions(composio=True))
+    return templates
+
+
 def _managed_mcp_current(
     profile: JsonObject, templates: list[JsonObject] | None
 ) -> bool:
@@ -459,8 +431,6 @@ def _ensure_managed_mcp_servers(
     if templates is None:
         return
     entries = _validated_managed_mcp_entries(profile)
-    if "managedMcpServers" not in profile and not templates:
-        return
     desired = {entry["name"]: entry for entry in templates}
     merged: list[JsonObject] = []
     present: set[str] = set()
@@ -477,16 +447,13 @@ def _ensure_managed_mcp_servers(
         name = template["name"]
         if name not in present:
             merged.append(template)
-    if merged:
-        profile["managedMcpServers"] = merged
-    else:
-        profile.pop("managedMcpServers", None)
+    profile["managedMcpServers"] = merged
 
 
 def _connectors_status(profile: JsonObject | None) -> JsonObject:
     status: JsonObject = {
         "composio": {"enabled": False},
-        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "microsoft_365": {"mode": "disabled"},
         "configuration_error": False,
     }
     if profile is None:
@@ -502,27 +469,12 @@ def _connectors_status(profile: JsonObject | None) -> JsonObject:
         if name == _COMPOSIO_NAME:
             cast(dict[str, object], status["composio"])["enabled"] = True
             continue
-        if name not in {_MICROSOFT_REMOTE_NAME, _MICROSOFT_LOCAL_NAME}:
+        if name != _MICROSOFT_REMOTE_NAME:
             continue
         if microsoft["mode"] != "disabled":
             status["configuration_error"] = True
             continue
-        if name == _MICROSOFT_REMOTE_NAME:
-            oauth = entry.get("oauth")
-            if not isinstance(oauth, dict):
-                status["configuration_error"] = True
-                continue
-            tenant_id = _normalized_microsoft_id(oauth.get("tenantId"))
-            client_id = _normalized_microsoft_id(oauth.get("clientId"))
-            mode = "remote"
-        else:
-            tenant_id = _normalized_microsoft_id(entry.get("tenantId"))
-            client_id = _normalized_microsoft_id(entry.get("clientId"))
-            mode = "local"
-        if tenant_id is None or client_id is None:
-            status["configuration_error"] = True
-            continue
-        microsoft.update({"mode": mode, "tenant_id": tenant_id, "client_id": client_id})
+        microsoft["mode"] = "remote"
     return status
 
 
@@ -538,7 +490,9 @@ def _current(
         and profile is not None
         and _owned(profile)
         and _official_marketplaces_enabled(profile)
-        and _managed_mcp_current(profile, managed_mcp)
+        and _managed_mcp_current(
+            profile, _managed_mcp_for_profile(profile, managed_mcp)
+        )
         and all(
             profile.get(key) == value
             for key, value in values.items()
@@ -610,7 +564,7 @@ def _update_profile(
         k: v for k, v in _headers(profile).items() if k.lower() != _VIEW_HEADER.lower()
     }
     headers[_VIEW_HEADER] = "claude-desktop"
-    _ensure_managed_mcp_servers(profile, managed_mcp)
+    _ensure_managed_mcp_servers(profile, _managed_mcp_for_profile(profile, managed_mcp))
     sealed = _sealed_current(profile, token, token_path)
     if not sealed and profile.get(_KEY) != token:
         # Forget the old token first: if remembering the new one then fails,

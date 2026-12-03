@@ -64,8 +64,6 @@ class AdminIntegrationsPort(Protocol):
         *,
         composio: bool,
         microsoft_365_mode: str,
-        tenant_id: str,
-        client_id: str,
     ) -> JsonObject: ...
 
     async def jetbrains_acp_status(self) -> JsonObject: ...
@@ -76,7 +74,12 @@ class AdminIntegrationsPort(Protocol):
 
     async def refresh_jetbrains_acp(self) -> JsonObject: ...
 
-    async def connect_claude_desktop(self) -> JsonObject: ...
+    async def connect_claude_desktop(
+        self,
+        *,
+        composio: bool | None = None,
+        microsoft_365_mode: str = "disabled",
+    ) -> JsonObject: ...
 
     async def disconnect_claude_desktop(self) -> JsonObject: ...
 

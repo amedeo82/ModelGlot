@@ -6,7 +6,6 @@ from functools import partial
 from pathlib import Path
 from time import perf_counter, time
 from typing import Literal
-from uuid import UUID
 
 import httpx
 from fastapi import (
@@ -23,9 +22,6 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
-    StrictStr,
-    field_validator,
-    model_validator,
 )
 
 from modelglot.application.connected_accounts import (
@@ -117,31 +113,7 @@ class ComposioConnectorPayload(BaseModel):
 class Microsoft365ConnectorPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["disabled", "remote", "local"]
-    tenant_id: StrictStr = ""
-    client_id: StrictStr = ""
-
-    @field_validator("tenant_id", "client_id", mode="before")
-    @classmethod
-    def trim_ids(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
-
-    @model_validator(mode="after")
-    def validate_ids(self) -> Microsoft365ConnectorPayload:
-        if self.mode == "disabled":
-            self.tenant_id = ""
-            self.client_id = ""
-            return self
-        for field_name, value in (
-            ("tenant_id", self.tenant_id),
-            ("client_id", self.client_id),
-        ):
-            try:
-                normalized = str(UUID(value))
-            except ValueError, AttributeError:
-                raise ValueError(f"{field_name} must be a GUID") from None
-            setattr(self, field_name, normalized)
-        return self
+    mode: Literal["disabled", "remote"]
 
 
 class ClaudeDesktopConnectorsPayload(BaseModel):
@@ -581,18 +553,27 @@ async def configure_claude_desktop_connectors(
             services.integrations.configure_claude_desktop_connectors,
             composio=payload.composio.enabled,
             microsoft_365_mode=microsoft.mode,
-            tenant_id=microsoft.tenant_id,
-            client_id=microsoft.client_id,
         )
     )
 
 
 @router.post("/admin/api/integrations/claude-desktop/connect")
 async def connect_claude_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    payload: ClaudeDesktopConnectorsPayload | None = None,
+    services: ApiServices = Depends(get_services),
 ):
     require_loopback_admin(request)
-    return await _integration_response(services.integrations.connect_claude_desktop)
+    if payload is None:
+        return await _integration_response(services.integrations.connect_claude_desktop)
+    microsoft = payload.microsoft_365
+    return await _integration_response(
+        partial(
+            services.integrations.connect_claude_desktop,
+            composio=payload.composio.enabled,
+            microsoft_365_mode=microsoft.mode,
+        )
+    )
 
 
 @router.post("/admin/api/integrations/claude-desktop/disconnect")

@@ -205,6 +205,7 @@ def test_fresh_connection_and_disconnect_preserve_native_library(
     assert read(profile(root))["inferenceGatewayApiKey"] == TOKEN
     assert read(profile(root))["modelDiscoveryEnabled"] is True
     assert read(profile(root))["modelPrefer1mContext"] is True
+    assert read(profile(root))["isDesktopExtensionEnabled"] is True
     assert read(profile(root))["allowedPluginMarketplaces"] == [
         {
             "source": "github",
@@ -248,7 +249,7 @@ def test_fresh_connection_and_disconnect_preserve_native_library(
         },
     ]
     assert "inferenceModels" not in read(profile(root))
-    assert "managedMcpServers" not in read(profile(root))
+    assert read(profile(root))["managedMcpServers"] == [composio_entry()]
     assert "allowedPluginMcpServers" not in read(profile(root))
     assert "deniedPluginMcpServers" not in read(profile(root))
     assert "isLocalDevMcpEnabled" not in read(profile(root))
@@ -301,24 +302,38 @@ def composio_entry() -> JsonObject:
     }
 
 
-def microsoft_entry(mode: str, tenant_id: str, client_id: str) -> JsonObject:
-    if mode == "remote":
-        return {
-            "name": "ModelGlot Microsoft 365 Remote",
-            "url": "https://microsoft365.mcp.claude.com/mcp",
-            "transport": "http",
-            "oauth": {
-                "clientId": client_id,
-                "tenantId": tenant_id,
-                "scope": "api://07c030f6-5743-41b7-ba00-0a6e85f37c17/access_as_user offline_access",
-            },
-        }
+def microsoft_entry() -> JsonObject:
     return {
-        "name": "ModelGlot Microsoft 365 Local",
-        "server": "microsoft365",
-        "tenantId": tenant_id,
-        "clientId": client_id,
+        "name": "ModelGlot Microsoft 365 Remote",
+        "url": "https://microsoft365.mcp.claude.com/mcp",
+        "transport": "http",
+        "oauth": True,
     }
+
+
+def test_refresh_migrates_missing_defaults_without_reenabling_disabled_composio(
+    tmp_path: Path,
+) -> None:
+    record = claude_desktop_disconnect_path()
+    desktop.configure(tmp_path, URL, TOKEN, True, disconnect_path=record)
+    config = read(profile(tmp_path))
+    config.pop("managedMcpServers", None)
+    config["isDesktopExtensionEnabled"] = False
+    write(profile(tmp_path), config)
+
+    assert desktop.refresh_connected(tmp_path, URL, TOKEN, disconnect_path=record)
+    refreshed = read(profile(tmp_path))
+    assert refreshed["managedMcpServers"] == [composio_entry()]
+    assert refreshed["isDesktopExtensionEnabled"] is True
+
+    desktop.configure_managed_mcp(
+        tmp_path, URL, TOKEN, desktop.ManagedMcpOptions(), disconnect_path=record
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == []
+    before = profile(tmp_path).read_bytes()
+    assert not desktop.refresh_connected(tmp_path, URL, TOKEN, disconnect_path=record)
+    assert profile(tmp_path).read_bytes() == before
+    assert read(profile(tmp_path))["managedMcpServers"] == []
 
 
 def test_composio_connector_merge_is_idempotent_and_hides_user_secrets(
@@ -331,7 +346,7 @@ def test_composio_connector_merge_is_idempotent_and_hides_user_secrets(
     )
     assert result["connectors"] == {
         "composio": {"enabled": True},
-        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "microsoft_365": {"mode": "disabled"},
         "configuration_error": False,
     }
     custom = {
@@ -361,50 +376,27 @@ def test_composio_connector_merge_is_idempotent_and_hides_user_secrets(
     assert "managedMcpServers" not in json.dumps(status)
 
 
-@pytest.mark.parametrize("mode", ["remote", "local"])
-def test_microsoft365_connector_and_mode_switch(tmp_path: Path, mode: str) -> None:
+def test_microsoft365_remote_connector_and_disable(tmp_path: Path) -> None:
     record = claude_desktop_disconnect_path()
-    tenant_id = "11111111-1111-4111-8111-111111111111"
-    client_id = "22222222-2222-4222-8222-222222222222"
-    options = desktop.ManagedMcpOptions(
-        microsoft365=desktop.Microsoft365Options(mode, tenant_id, client_id)
-    )
+    options = desktop.ManagedMcpOptions(microsoft365=True)
     result = desktop.configure(
         tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
     )
-    assert read(profile(tmp_path))["managedMcpServers"] == [
-        microsoft_entry(mode, tenant_id, client_id)
-    ]
-    assert object_payload(result["connectors"])["microsoft_365"] == {
-        "mode": mode,
-        "tenant_id": tenant_id,
-        "client_id": client_id,
-    }
+    assert read(profile(tmp_path))["managedMcpServers"] == [microsoft_entry()]
+    assert object_payload(result["connectors"])["microsoft_365"] == {"mode": "remote"}
     assert not desktop.refresh_connected(
         tmp_path, URL, TOKEN, disconnect_path=record, managed_mcp=options
     )
 
-    new_mode = "local" if mode == "remote" else "remote"
-    new_client = "33333333-3333-4333-8333-333333333333"
     result = desktop.configure_managed_mcp(
         tmp_path,
         URL,
         TOKEN,
-        desktop.ManagedMcpOptions(
-            microsoft365=desktop.Microsoft365Options(
-                new_mode, f"  {tenant_id}  ", f"  {new_client}  "
-            )
-        ),
+        desktop.ManagedMcpOptions(),
         disconnect_path=record,
     )
-    assert read(profile(tmp_path))["managedMcpServers"] == [
-        microsoft_entry(new_mode, tenant_id, new_client)
-    ]
-    assert object_payload(result["connectors"])["microsoft_365"] == {
-        "mode": new_mode,
-        "tenant_id": tenant_id,
-        "client_id": new_client,
-    }
+    assert read(profile(tmp_path))["managedMcpServers"] == []
+    assert object_payload(result["connectors"])["microsoft_365"] == {"mode": "disabled"}
 
 
 def test_disabling_connectors_removes_only_modelglot_entries(tmp_path: Path) -> None:
@@ -420,17 +412,10 @@ def test_disabling_connectors_removes_only_modelglot_entries(tmp_path: Path) -> 
     result = desktop.configure_managed_mcp(
         tmp_path, URL, TOKEN, desktop.ManagedMcpOptions(), disconnect_path=record
     )
-    assert "managedMcpServers" not in read(profile(tmp_path))
+    assert read(profile(tmp_path))["managedMcpServers"] == []
     assert object_payload(result["connectors"])["composio"] == {"enabled": False}
 
-    options = desktop.ManagedMcpOptions(
-        composio=True,
-        microsoft365=desktop.Microsoft365Options(
-            "remote",
-            "11111111-1111-4111-8111-111111111111",
-            "22222222-2222-4222-8222-222222222222",
-        ),
-    )
+    options = desktop.ManagedMcpOptions(composio=True, microsoft365=True)
     desktop.configure(
         tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
     )
@@ -445,68 +430,39 @@ def test_disabling_connectors_removes_only_modelglot_entries(tmp_path: Path) -> 
     assert "user-secret" not in json.dumps(result)
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        desktop.Microsoft365Options("remote", "", "client"),
-        desktop.Microsoft365Options("local", "tenant", "  "),
-        desktop.Microsoft365Options("invalid", "tenant", "client"),
-    ],
-)
-def test_invalid_microsoft365_options_never_write(
-    tmp_path: Path, options: desktop.Microsoft365Options
+def test_legacy_microsoft_local_entry_is_replaced_without_exposing_ids(
+    tmp_path: Path,
 ) -> None:
     record = claude_desktop_disconnect_path()
     desktop.configure(tmp_path, URL, TOKEN, True, disconnect_path=record)
-    before = {path: path.read_bytes() for path in tmp_path.rglob("*.json")}
-    fingerprint = token_record().read_bytes()
-    with pytest.raises(ValueError, match="Invalid Microsoft 365"):
-        desktop.configure_managed_mcp(
-            tmp_path,
-            URL,
-            TOKEN,
-            desktop.ManagedMcpOptions(microsoft365=options),
-            disconnect_path=record,
-        )
-    assert {path: path.read_bytes() for path in tmp_path.rglob("*.json")} == before
-    assert token_record().read_bytes() == fingerprint
-
-
-@pytest.mark.parametrize("mode", ["remote", "local"])
-def test_invalid_microsoft_ids_in_profile_are_not_returned(
-    tmp_path: Path, mode: str
-) -> None:
-    record = claude_desktop_disconnect_path()
-    tenant_id = "11111111-1111-4111-8111-111111111111"
-    client_id = "22222222-2222-4222-8222-222222222222"
-    options = desktop.ManagedMcpOptions(
-        microsoft365=desktop.Microsoft365Options(mode, tenant_id, client_id)
-    )
-    desktop.configure(
-        tmp_path, URL, TOKEN, True, disconnect_path=record, managed_mcp=options
-    )
     config = read(profile(tmp_path))
-    entry = config["managedMcpServers"][0]
-    if mode == "remote":
-        entry["oauth"]["tenantId"] = "tenant-secret"
-        entry["oauth"]["clientId"] = "client-secret"
-    else:
-        entry["tenantId"] = "tenant-secret"
-        entry["clientId"] = "client-secret"
+    config["managedMcpServers"] = [
+        {
+            "name": "ModelGlot Microsoft 365 Local",
+            "server": "microsoft365",
+            "tenantId": "tenant-secret",
+            "clientId": "client-secret",
+        }
+    ]
     write(profile(tmp_path), config)
-    before = profile(tmp_path).read_bytes()
 
     status = desktop.configure(tmp_path, URL, TOKEN, disconnect_path=record)
     assert status["connected"]
-    assert object_payload(status["connectors"]) == {
-        "composio": {"enabled": False},
-        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
-        "configuration_error": True,
-    }
+    assert object_payload(status["connectors"])["microsoft_365"] == {"mode": "disabled"}
     assert "tenant-secret" not in json.dumps(status)
     assert "client-secret" not in json.dumps(status)
-    assert not desktop.refresh_connected(tmp_path, URL, TOKEN, disconnect_path=record)
-    assert profile(tmp_path).read_bytes() == before
+
+    result = desktop.configure_managed_mcp(
+        tmp_path,
+        URL,
+        TOKEN,
+        desktop.ManagedMcpOptions(microsoft365=True),
+        disconnect_path=record,
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == [microsoft_entry()]
+    assert object_payload(result["connectors"])["microsoft_365"] == {"mode": "remote"}
+    assert "tenant-secret" not in json.dumps(result)
+    assert "client-secret" not in json.dumps(result)
 
 
 @pytest.mark.parametrize(

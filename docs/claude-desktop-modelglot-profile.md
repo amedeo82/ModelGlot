@@ -1,7 +1,7 @@
 # Profilo ModelGlot per Claude Desktop
 
 Status: implementato
-Data: 2026-11-17; marketplace aggiornati il 2026-11-27; connettori MCP gestiti aggiunti il 2026-11-28
+Data: 2026-11-17; marketplace aggiornati il 2026-11-27; connettori MCP gestiti aggiunti il 2026-11-28; Composio, estensioni desktop e Microsoft 365 remoto aggiornati il 2026-11-30
 Ambito: profilo gateway ModelGlot per Claude Desktop in modalità third-party (3P)
 
 ## Sintesi
@@ -14,8 +14,10 @@ Le migliorie principali rispetto alla prima integrazione sono:
 
 - preferenza per il contesto da 1M token e metadati `supports_1m` nella vista Desktop;
 - registrazione dei marketplace ufficiali Anthropic per plugin e skill;
-- provisioning opzionale di Composio e Microsoft 365 tramite `managedMcpServers`,
-  senza gestire token OAuth o chiavi Composio;
+- provisioning predefinito di Composio e opzionale di Microsoft 365 tramite
+  `managedMcpServers`, senza gestire token OAuth o chiavi Composio;
+- attivazione di **Estensioni → Consenti estensioni desktop** tramite
+  `isDesktopExtensionEnabled: true`;
 - continuità della connessione quando Claude Desktop sigilla la chiave del gateway;
 - conservazione degli override dei modelli e delle altre impostazioni del profilo;
 - accesso di rete per gli strumenti Desktop configurato senza sovrascrivere le policy
@@ -40,6 +42,7 @@ Oltre ai campi gateway e alla scoperta dei modelli, ModelGlot gestisce questi va
   "inferenceGatewayAuthScheme": "bearer",
   "modelDiscoveryEnabled": true,
   "modelPrefer1mContext": true,
+  "isDesktopExtensionEnabled": true,
   "inferenceCustomHeaders": {
     "X-ModelGlot-Model-View": "claude-desktop"
   },
@@ -92,12 +95,21 @@ connector o degli accessi OAuth dall'account Claude.ai.
 
 ### Connettori MCP gestiti
 
-Dalla finestra **Admin UI → Integrations → Claude Code in App**, dopo aver collegato
-il profilo, la sezione **Optional MCP connectors** consente di salvare:
+Dalla finestra **Admin UI → Integrations → Claude Code in App**, la sezione
+**Optional MCP connectors** è visibile sia prima sia dopo il collegamento e consente
+di configurare:
 
-- **Composio** (raccomandato), disattivato per impostazione predefinita;
-- **Microsoft 365 remoto**, ospitato da Anthropic;
-- **Microsoft 365 locale**, server built-in eseguito sul dispositivo.
+- **Composio** (raccomandato), attivo per impostazione predefinita;
+- **Microsoft 365 remoto**, opzionale e ospitato da Anthropic.
+
+Il pulsante **Connect** applica le scelte selezionate nella stessa operazione che crea
+il profilo. Dopo il collegamento, **Save connectors** salva le modifiche successive.
+Connect aggiunge Composio ai nuovi profili. Il refresh lo aggiunge anche ai profili
+collegati creati prima del provisioning MCP, quando `managedMcpServers` è assente.
+Un array già presente conserva invece le scelte esistenti: in particolare,
+`managedMcpServers: []` registra la disattivazione esplicita e impedisce al refresh
+di riattivare Composio. Le entry utente non vengono modificate dal provisioning
+predefinito.
 
 Composio usa sempre `https://connect.composio.dev/mcp`, transport HTTP e OAuth con
 registrazione dinamica del client. Il toolkit `MICROSOFT_365` copre tramite Microsoft
@@ -108,27 +120,41 @@ connessioni, richiede approvazione per esecuzione e gestione connessioni e blocc
 Workbench e Bash remoti.
 
 Il connettore Microsoft 365 diretto è un'alternativa specialistica, non un secondo
-requisito. Remote e local usano registrazioni Entra diverse e non vengono conservati
-gli ID quando si cambia modalità. La modalità remota richiede consenso Entra e
-allowlist Anthropic; quella locale usa gli scope di lettura predefiniti di Desktop e
-non invia i dati Microsoft 365 attraverso l'infrastruttura Anthropic.
+requisito. ModelGlot supporta soltanto il server remoto e non richiede né conserva
+Tenant ID o Client ID. L'accesso si completa nel browser tramite **Customize →
+Connectors → Connect**; eventuali autorizzazioni dell'organizzazione restano gestite
+da Microsoft e Anthropic. La entry generata è:
 
-Le entry riservate sono `ModelGlot Composio`, `ModelGlot Microsoft 365 Remote` e
-`ModelGlot Microsoft 365 Local`. Il salvataggio sostituisce o rimuove soltanto queste
-entry, mantenendo ordine e contenuto delle altre. Nomi duplicati, array malformati e
+```json
+{
+  "name": "ModelGlot Microsoft 365 Remote",
+  "url": "https://microsoft365.mcp.claude.com/mcp",
+  "transport": "http",
+  "oauth": true
+}
+```
+
+Le entry riservate sono `ModelGlot Composio`, `ModelGlot Microsoft 365 Remote` e la
+precedente `ModelGlot Microsoft 365 Local`.
+Il salvataggio sostituisce o rimuove soltanto queste entry, mantenendo ordine e
+contenuto delle altre; una precedente entry Microsoft locale viene eliminata. Nomi duplicati, array malformati e
 collisioni con le identità dei server riservati bloccano la scrittura senza modificare
 il profilo. Status e refresh ordinario non sovrascrivono mai le entry MCP.
 
-L'endpoint `PUT /admin/api/integrations/claude-desktop/connectors` è disponibile solo
-a profilo attivo. L'API restituisce esclusivamente configurazione normalizzata e
-allowlistata, mai l'array MCP grezzo. I tenant/client ID devono essere GUID; campi
-extra, header, `clientSecret`, token e chiavi `ck_*` vengono rifiutati e non inseriti
-in risposte o log. La configurazione non dimostra che il server sia raggiungibile o
-che OAuth sia completo: dopo il salvataggio occorre aprire **Claude Desktop →
-Customize → Connectors → Connect**.
+`POST /admin/api/integrations/claude-desktop/connect` accetta facoltativamente le
+scelte dei connettori; `PUT /admin/api/integrations/claude-desktop/connectors` le
+modifica solo a profilo attivo. L'API restituisce esclusivamente configurazione
+normalizzata e allowlistata, mai l'array MCP grezzo. Microsoft 365 accetta solo
+`mode: "disabled"` o `mode: "remote"`; la modalità locale, Tenant ID, Client ID,
+campi extra, header, `clientSecret`, token e chiavi `ck_*` vengono rifiutati e non
+inseriti in risposte o log. La configurazione non dimostra che il server sia
+raggiungibile o che OAuth sia completo: dopo il salvataggio occorre aprire
+**Claude Desktop → Customize → Connectors → Connect**.
 
 Disabilitare un connettore rimuove la sua entry, ma non revoca la concessione OAuth.
-Per eliminare i token del dispositivo usare il Disconnect del connettore in Claude
+Se non restano entry, ModelGlot conserva `managedMcpServers: []` per mantenere la
+scelta esplicita anche dopo un riavvio. Per eliminare i token del dispositivo usare
+il Disconnect del connettore in Claude
 Desktop; consenso Entra e autorizzazioni Composio restano gestiti dai rispettivi account.
 
 #### Percorso separato per Claude Code da terminale
@@ -153,6 +179,18 @@ composio setup --target claude
 
 Fonti ufficiali e matrice di accettazione:
 [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md#7-managed-connector-provisioning--microsoft-365-and-composio).
+
+### Estensioni desktop
+
+Il profilo imposta `isDesktopExtensionEnabled: true`, corrispondente a **Estensioni →
+Consenti estensioni desktop**. In modalità 3P questa capability è normalmente
+disattivata; Connect e refresh ripristinano il valore gestito se viene modificato.
+
+L'impostazione consente a Claude Desktop di caricare le estensioni `.dxt` e `.mcpb`
+già installate sul dispositivo. Non installa nuove estensioni e non modifica
+`isDesktopExtensionSignatureRequired`. I marketplace di plugin descritti sopra sono
+un meccanismo distinto. Fonte ufficiale:
+<https://claude.com/docs/third-party/claude-desktop/configuration#isdesktopextensionenabled>.
 
 ### MCP e connettori nei plugin
 
