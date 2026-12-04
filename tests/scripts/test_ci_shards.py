@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNNERS = {
     "Linux": "ubuntu-latest",
     "Windows": "windows-latest",
-    "macOS": "macos-latest",
+    "macOS": "macos-15-intel",
 }
 
 

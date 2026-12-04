@@ -10,10 +10,10 @@ name: CI
 env:
   CI_PYTEST_LINUX_SHARDS: "3"
   CI_PYTEST_WINDOWS_SHARDS: "3"
-  CI_PYTEST_MACOS_SHARDS: "2"
+  CI_PYTEST_MACOS_SHARDS: "1"
   CI_PLAYWRIGHT_LINUX_SHARDS: "3"
   CI_PLAYWRIGHT_WINDOWS_SHARDS: "3"
-  CI_PLAYWRIGHT_MACOS_SHARDS: "3"
+  CI_PLAYWRIGHT_MACOS_SHARDS: "1"
   UV_MALWARE_CHECK: "1"
   UV_PREVIEW_FEATURES: "malware-check"
 
@@ -125,9 +125,10 @@ jobs:
     name: pytest (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: prepare-shards
     runs-on: ${{ matrix.runner }}
-    # The timer includes the wait for a hosted runner. macOS runners saturate
-    # for hours, so the cap must cover the queue wait, not just the run.
-    timeout-minutes: 60
+    # The macOS shards run on the Intel pool because GitHub cancels queued
+    # macOS arm64 jobs after about fifteen minutes without a runner. That
+    # cancellation ignores timeout-minutes, which only bounds the run itself.
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -184,8 +185,9 @@ jobs:
     name: playwright (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: prepare-shards
     runs-on: ${{ matrix.runner }}
-    # Same as pytest-shards: cover the macOS runner queue wait.
-    timeout-minutes: 60
+    # Same as pytest-shards: the runner pool, not the timeout, decides whether
+    # a macOS shard starts.
+    timeout-minutes: 45
     permissions:
       contents: read
     env:

@@ -22,7 +22,7 @@ UV_WORKFLOWS = (
 REQUIRED_TEST_RUNNERS = {
     "Linux": "ubuntu-latest",
     "Windows": "windows-latest",
-    "macOS": "macos-latest",
+    "macOS": "macos-15-intel",
 }
 
 

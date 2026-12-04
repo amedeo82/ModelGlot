@@ -1,0 +1,38 @@
+name: CI retry
+
+# GitHub cancels a queued hosted job after several runner acquisition attempts.
+# This workflow re-runs the CI run when that happened instead of leaving the
+# pull request with a failed check that no code change caused.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-unassigned-jobs:
+    name: Retry jobs without a runner
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
+        with:
+          version: "0.13.7"
+
+      - name: Re-run jobs cancelled for lack of a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --no-project --python 3.14.10 python -m scripts.ci_retry
+          --run-id ${{ github.event.workflow_run.id }}
