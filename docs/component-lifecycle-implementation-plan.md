@@ -96,8 +96,9 @@ Identity rules:
 - [x] 3.4 Tray shows a startup notification from `last-update.json`
       (consumed after display) using the existing branded notification stack.
 - [x] 3.5 `modelglot-update --dry-run` performs no mutating optimizer action.
-- [x] 3.6 (Deferred) Update-wrapper smoke tests for the core-only environment
-      variable on both platforms.
+- [x] 3.6 Update-wrapper smoke coverage for the core-only environment
+      variable (the `real-installer` outcome drives the real installer with
+      `MODELGLOT_INSTALLER_CORE_ONLY=1` on both platforms).
 
 ## Documentation
 
@@ -123,7 +124,23 @@ Release intent: `minor: ownership-aware component lifecycle for RTK, Headroom an
 
 ## Known deferred work
 
-- Full installer smoke suite run (opt-in, long) for the Cua and core-only
-  paths on PowerShell 5.1, PowerShell 7 and POSIX.
-- Release contract suite rerun before the pull request.
-- Update-wrapper smoke coverage for `MODELGLOT_INSTALLER_CORE_ONLY` (3.6).
+- A full `./scripts/ci.ps1` run (including e2e and Playwright shards) before
+  opening the pull request.
+- POSIX-only smoke suites (the `/bin/sh` installer, uninstaller, and update
+  wrapper scenarios) skip on Windows hosts and need one POSIX CI run; their
+  answer sequences were updated in lockstep with the PowerShell suites.
+
+## Verification record
+
+- `ruff format --check`, `ruff check`: clean across the repository.
+- `pyrefly check`: 0 diagnostics.
+- `pytest tests/cli`: 813 passed, 7 skipped.
+- `pytest tests/scripts` release contract suite: 95 passed.
+- `pytest smoke/installers/test_installers.py
+  smoke/installers/test_installer_release.py
+  smoke/installers/test_antigravity_installers.py` with
+  `MODELGLOT_LIVE_SMOKE=1`: 359 passed, 0 failed.
+- `pytest smoke/installers/test_uninstallers.py` with
+  `MODELGLOT_LIVE_SMOKE=1`: 37 passed, 0 failed.
+- `pytest smoke/installers/test_update_wrapper.py` with
+  `MODELGLOT_LIVE_SMOKE=1`: 7 passed, 0 failed.
