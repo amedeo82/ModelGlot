@@ -47,7 +47,7 @@
 
 .token-optimization-last-refresh time {
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -166,7 +166,7 @@
 
 .token-optimization-metadata code {
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -227,11 +227,17 @@
 
 .usage-dashboard h3,
 .context-dashboard h3,
-.usage-trends h3,
+.usage-trends h3 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 18px;
+}
+
 .context-dashboard h4,
 .usage-trends h4 {
-  margin-top: 0;
+  margin: 0;
   color: var(--text-strong);
+  font-size: 16px;
 }
 
 .usage-dashboard p,
@@ -240,6 +246,17 @@
 .usage-coverage {
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.5;
+}
+
+.context-dashboard > p,
+.usage-trends > p {
+  margin: 6px 0 18px;
+}
+
+.context-grid p,
+.usage-coverage {
+  margin: 0 0 12px;
 }
 
 .usage-filters {

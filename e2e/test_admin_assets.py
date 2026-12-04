@@ -119,6 +119,41 @@ def test_admin_page_spacing_matches_visible_action_bar(
     assert_spacing()
 
 
+def test_provider_and_integration_typography_uses_shared_admin_styles(
+    page: Page, admin_base_url: str
+) -> None:
+    page.goto(f"{admin_base_url}/admin")
+    expect(page.locator("#messageArea")).to_have_text("")
+
+    headings = page.locator("[data-provider-group] h3")
+    expect(headings).to_have_count(4)
+    styles: list[list[str]] = headings.evaluate_all(
+        """elements => elements.map(element => {
+          const style = getComputedStyle(element);
+          return [style.fontSize, style.fontWeight, style.color];
+        })"""
+    )
+    assert styles == [["18px", "700", "rgb(255, 255, 255)"]] * 4
+    empty = page.locator('[data-provider-group="custom"] > p')
+    expect(empty).to_have_text("No custom providers yet.")
+    expect(empty).to_have_css("color", "rgb(156, 163, 175)")
+    expect(empty).to_have_css("font-size", "13px")
+    expect(empty).to_have_css("margin-bottom", "16px")
+
+    page.get_by_role("button", name="Integrations", exact=True).click()
+    opener = page.locator("#openVSCodeChatIntegration")
+    expect(opener).to_be_enabled()
+    opener.click()
+    dialog = page.locator("#vscodeChatIntegrationDialog")
+    expect(dialog).to_be_visible()
+    files_heading = dialog.locator(".integration-files > h4")
+    expect(files_heading).to_have_css("margin", "0px")
+    expect(files_heading).to_have_css("font-size", "12px")
+    assert "ui-monospace" in dialog.locator(".integration-files code").first.evaluate(
+        "element => getComputedStyle(element).fontFamily"
+    )
+
+
 def test_messaging_settings_follow_selected_platform(
     page: Page, admin_base_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
