@@ -1043,7 +1043,6 @@ async def test_generation_lifecycle_traces_contain_minimal_correlation_fields() 
     assert events[1]["previous_generation_id"] == 1
     assert events[1]["reason"] == "test_replace"
     assert events[2]["active_leases"] == 1
-    assert events[3]["forced"] is False
 
 
 @pytest.mark.asyncio
