@@ -129,6 +129,26 @@ When prompted, choose at least one coding agent and optionally enable
 [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom)
 token optimization for supported agents.
 
+The installer prints the ModelGlot banner and a colored step plan. Colors are
+skipped automatically when the output is redirected, `NO_COLOR` is set, or the
+terminal does not support them.
+
+<details>
+<summary><strong>Preview the installer without changing the computer</strong></summary>
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.sh" | sh -s -- --dry-run
+```
+
+```powershell
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.ps1"))) -DryRun
+```
+
+The dry run shows the banner, the installation plan, and every command that
+would run, without downloading or installing anything.
+
+</details>
+
 <details>
 <summary><strong>Installer options</strong></summary>
 
@@ -136,6 +156,7 @@ token optimization for supported agents.
 | --- | --- | --- |
 | `--ref REF` | `-Ref REF` | Install from a branch or tag. The commands above use `main`. |
 | `--rtk-headroom` | `-RtkHeadroom` | Install and configure RTK + Headroom without the interactive prompt. |
+| `--cua-driver` | `-CuaDriver` | Install the recommended Cua Driver computer use component without the interactive prompt. |
 | `--voice-local` | `-VoiceLocal` | Install local Whisper transcription support. |
 | `--torch-backend VALUE` | `-TorchBackend VALUE` | Select a uv PyTorch backend, such as `cu130`. Requires local voice. |
 | `--update` | `-Update` | Skip when the installed ModelGlot version is already current. |
@@ -866,11 +887,20 @@ Stop every running ModelGlot command and quit connected desktop/editor apps befo
 
 - ModelGlot, including its desktop launcher and commands
 - `~/.modelglot/`
+- RTK, Headroom, and Cua Driver — but only the copies ModelGlot installed;
+  external installations are preserved
 
 **Keeps**
 
 - uv and Python
-- Your coding agents, RTK, and Headroom
+- Your coding agents and every external RTK, Headroom, or Cua Driver install
+
+Use `--keep-optimizers` (`-KeepOptimizers`) to keep the ModelGlot-managed
+copies installed.
+
+The uninstaller prints the same banner as the installer and shows this
+removal/keep summary before it changes anything. Add `--dry-run` (`-DryRun`)
+to preview it without removing anything.
 
 macOS/Linux:
 
