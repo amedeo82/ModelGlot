@@ -113,7 +113,7 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
 ) -> None:
     assert response_object(client.get(ROOT))["connectors"] == {
         "composio": {"enabled": False},
-        "microsoft_365": {"mode": "disabled", "tenant_id": "", "client_id": ""},
+        "microsoft_365": {"mode": "disabled"},
         "configuration_error": False,
     }
     disconnected = client.put(
@@ -124,36 +124,33 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert not desktop.config_root().exists()
 
     assert client.post(ROOT + "/connect").status_code == 200
-    tenant_id = "11111111-1111-4111-8111-111111111111"
-    remote_client = "22222222-2222-4222-8222-222222222222"
     response = client.put(
         ROOT + "/connectors",
         json={
             "composio": {"enabled": True},
-            "microsoft_365": {
-                "mode": "remote",
-                "tenant_id": f"  {tenant_id.upper()}  ",
-                "client_id": remote_client.upper(),
-            },
+            "microsoft_365": {"mode": "remote"},
         },
     )
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response_object(response)["connectors"] == {
         "composio": {"enabled": True},
-        "microsoft_365": {
-            "mode": "remote",
-            "tenant_id": tenant_id,
-            "client_id": remote_client,
-        },
+        "microsoft_365": {"mode": "remote"},
         "configuration_error": False,
     }
     profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
     entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
     assert len(entries) == 2
-    remote = object_payload(entries[1])
-    assert remote["name"] == "ModelGlot Microsoft 365 Remote"
-    assert object_payload(remote["oauth"])["tenantId"] == tenant_id
+    by_name = {
+        string_payload(object_payload(entry)["name"]): object_payload(entry)
+        for entry in entries
+    }
+    assert by_name["ModelGlot Microsoft 365 Remote"] == {
+        "name": "ModelGlot Microsoft 365 Remote",
+        "url": "https://microsoft365.mcp.claude.com/mcp",
+        "transport": "http",
+        "oauth": True,
+    }
 
     custom = {"name": "User MCP", "clientSecret": "user-client-secret"}
     config = decode_object(profile.read_text())
@@ -163,26 +160,6 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert status.status_code == 200
     assert "user-client-secret" not in status.text
     assert "managedMcpServers" not in status.text
-
-    local_client = "33333333-3333-4333-8333-333333333333"
-    response = client.put(
-        ROOT + "/connectors",
-        json={
-            "composio": {"enabled": False},
-            "microsoft_365": {
-                "mode": "local",
-                "tenant_id": tenant_id,
-                "client_id": local_client,
-            },
-        },
-    )
-    assert response.status_code == 200
-    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
-    assert object_payload(entries[0]) == custom
-    local = object_payload(entries[1])
-    assert local["name"] == "ModelGlot Microsoft 365 Local"
-    assert local["clientId"] == local_client
-    assert not {"url", "transport", "command", "oauth"}.intersection(local)
 
     response = client.put(
         ROOT + "/connectors",
@@ -194,6 +171,48 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     ]
 
 
+def test_desktop_connect_validates_and_applies_connector_choices(
+    client: TestClient,
+) -> None:
+    invalid = client.post(
+        ROOT + "/connect",
+        json={
+            "composio": {"enabled": True},
+            "microsoft_365": {
+                "mode": "remote",
+                "tenant_id": "secret-guid",
+                "client_id": "bad",
+            },
+        },
+    )
+    assert invalid.status_code == 422
+    assert "secret-guid" not in invalid.text
+    assert not desktop.config_root().exists()
+
+    response = client.post(
+        ROOT + "/connect",
+        json={
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "remote"},
+        },
+    )
+    assert response.status_code == 200
+    connectors = object_payload(response_object(response)["connectors"])
+    assert connectors["composio"] == {"enabled": False}
+    assert connectors["microsoft_365"] == {"mode": "remote"}
+    assert connectors["configuration_error"] is False
+    profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert entries == [
+        {
+            "name": "ModelGlot Microsoft 365 Remote",
+            "url": "https://microsoft365.mcp.claude.com/mcp",
+            "transport": "http",
+            "oauth": True,
+        }
+    ]
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -202,9 +221,8 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
         {
             "composio": {"enabled": False},
             "microsoft_365": {
-                "mode": "remote",
+                "mode": "local",
                 "tenant_id": "secret-guid",
-                "client_id": "bad",
             },
         },
         {

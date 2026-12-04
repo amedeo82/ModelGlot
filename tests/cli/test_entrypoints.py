@@ -41,6 +41,7 @@ def test_cli_scripts_are_registered() -> None:
     assert pyproject["project"]["scripts"] == {
         "modelglot-server": "modelglot.cli.entrypoints:serve",
         "modelglot-doctor": "modelglot.cli.entrypoints:doctor",
+        "modelglot-optimizers": "modelglot.cli.entrypoints:optimizers",
         "modelglot-claude": "modelglot.cli.launchers.claude:launch",
         "modelglot-codex": "modelglot.cli.launchers.codex:launch",
         "modelglot-pi": "modelglot.cli.launchers.pi:launch",

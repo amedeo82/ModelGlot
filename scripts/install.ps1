@@ -3,6 +3,7 @@ param(
     [switch] $VoiceLocal,
     [string] $TorchBackend = "",
     [switch] $RtkHeadroom,
+    [switch] $CuaDriver,
     [switch] $DryRun,
     [switch] $Update,
     [switch] $Help,
@@ -37,6 +38,46 @@ $CodexInstallUrl = "https://chatgpt.com/codex/install.ps1"
 $PiInstallUrl = "https://pi.dev/install.ps1"
 $OpenCodeReleaseBaseUrl = "https://opencode.ai/files/bin"
 $script:OriginalOpenCodeSearchPath = ""
+$script:UiBlock = [string][char]0x2588
+$script:UiWordmark = @(
+    "#   #  ###  ####  ##### #      #### #      ###  #####",
+    "## ## #   # #   # #     #     #     #     #   #   #",
+    "# # # #   # #   # ####  #     # ### #     #   #   #",
+    "#   # #   # #   # #     #     #   # #     #   #   #",
+    "#   #  ###  ####  ##### #####  ###  #####  ###    #"
+) | ForEach-Object { $_ -replace '#', $script:UiBlock }
+$script:UiSubtitle = "Open-source local control plane for coding agents and AI clients."
+$script:UiMiddleDot = [string][char]0x00B7
+$script:UiRuleShort = ([string][char]0x2500) * 2
+$script:UiTagline = "Four API protocols $($script:UiMiddleDot) 61 providers $($script:UiMiddleDot) resilient routing $($script:UiMiddleDot) browser sessions $($script:UiMiddleDot) messaging"
+$script:UiMetadata = @("AGPL-3.0", "Python 3.14", "12 harnesses")
+$script:UiUrl = "https://github.com/amedeo82/ModelGlot"
+$script:UiGradient = @(
+    @(34, 211, 238),
+    @(56, 182, 242),
+    @(106, 157, 245),
+    @(139, 92, 246),
+    @(124, 77, 237)
+)
+$script:UiToneRgb = @{
+    accent = @(34, 211, 238)
+    violet = @(139, 92, 246)
+    dim    = @(140, 160, 192)
+    white  = @(248, 250, 252)
+    ok     = @(61, 220, 151)
+    warn   = @(245, 180, 85)
+    fail   = @(242, 112, 138)
+}
+$script:UiToneConsole = @{
+    accent = "Cyan"
+    violet = "Magenta"
+    dim    = "DarkGray"
+    white  = "White"
+    ok     = "Green"
+    warn   = "Yellow"
+    fail   = "Red"
+}
+$script:UiVirtualTerminal = $null
 $HermesInstallUrl = "https://hermes-agent.nousresearch.com/install.ps1"
 $DshMinimumVersion = "0.2.0-rc.2"
 $DshPackage = "@deepseek-ai/dsh@latest"
@@ -50,6 +91,7 @@ $RtkReleaseBaseUrl = "https://github.com/rtk-ai/rtk/releases/download/v$RtkVersi
 $RtkWindowsAssetName = "rtk-x86_64-pc-windows-msvc.zip"
 $RtkWindowsAssetSha256 = "3a1e114edce9080f8a10663e9c87488363a82f14a5ca8aab2ad416817f89d47c"
 $UvInstallUrl = "https://astral.sh/uv/install.ps1"
+$CuaInstallUrl = "https://cua.ai/driver/install.ps1"
 $ModelGlotRepository = "https://github.com/amedeo82/ModelGlot"
 $ModelGlotRawBase = "https://raw.githubusercontent.com/amedeo82/ModelGlot"
 $ModelGlotGitBase = "$ModelGlotRepository.git"
@@ -67,6 +109,12 @@ $script:InstallAgy = $true
 $script:PiAvailable = $false
 $script:MuseAvailable = $false
 $script:EnableRtkHeadroom = $RtkHeadroom.IsPresent
+$script:EnableCuaDriver = $CuaDriver.IsPresent
+$script:RtkOwnership = "external"
+$script:HeadroomOwnership = "external"
+$script:CuaOwnership = "external"
+$script:CuaPath = ""
+$script:UvToolBin = ""
 $ModelGlotInstallVersion = [Environment]::GetEnvironmentVariable("MODELGLOT_INSTALL_VERSION")
 $environmentRef = [Environment]::GetEnvironmentVariable("MODELGLOT_INSTALL_REF")
 if ($PSBoundParameters.ContainsKey("Ref")) {
@@ -124,6 +172,7 @@ Options:
   -VoiceLocal            Install local Whisper voice transcription support.
   -TorchBackend VALUE    Use a uv PyTorch backend, such as cu130. Requires local voice.
   -RtkHeadroom           Install and configure RTK + Headroom token optimization.
+  -CuaDriver             Install the recommended Cua Driver computer use component.
   -Update                Skip when ModelGlot is already this release or newer.
   -DryRun                Print commands without running them.
   -Help                  Show this help text.
@@ -134,7 +183,128 @@ function Write-Step {
     param([string] $Message)
 
     Write-Host ""
-    Write-Host "==> $Message"
+    Write-UiText -Text "==> $Message" -Tone "accent"
+}
+
+function Test-UiColorEnabled {
+    if ($env:NO_COLOR) { return $false }
+    if ($env:TERM -eq "dumb") { return $false }
+    if ([Console]::IsOutputRedirected) { return $false }
+    return $true
+}
+
+function Initialize-UiVirtualTerminal {
+    if ($null -ne $script:UiVirtualTerminal) { return $script:UiVirtualTerminal }
+    $script:UiVirtualTerminal = $false
+    try {
+        if (-not ("ModelGlot.Ui.Vt" -as [type])) {
+            Add-Type -Namespace "ModelGlot.Ui" -Name "Vt" -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+public static extern System.IntPtr GetStdHandle(int nStdHandle);
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+public static extern bool GetConsoleMode(System.IntPtr hConsoleHandle, out uint lpMode);
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+public static extern bool SetConsoleMode(System.IntPtr hConsoleHandle, uint dwMode);
+'@
+        }
+        $handle = [ModelGlot.Ui.Vt]::GetStdHandle(-11)
+        $mode = [uint32]0
+        if ([ModelGlot.Ui.Vt]::GetConsoleMode($handle, [ref]$mode)) {
+            if (($mode -band 4) -ne 0) {
+                $script:UiVirtualTerminal = $true
+            }
+            else {
+                $script:UiVirtualTerminal = [ModelGlot.Ui.Vt]::SetConsoleMode($handle, ($mode -bor 4))
+            }
+        }
+    }
+    catch {
+        $script:UiVirtualTerminal = $false
+    }
+    return $script:UiVirtualTerminal
+}
+
+function Write-UiText {
+    param(
+        [Parameter(Mandatory = $true)][string] $Text,
+        [string] $Tone = "accent",
+        [switch] $ErrorStream
+    )
+
+    if (-not (Test-UiColorEnabled)) {
+        Write-Host $Text
+        return
+    }
+    if (Initialize-UiVirtualTerminal) {
+        $rgb = $script:UiToneRgb[$Tone]
+        $escape = [char]27
+        $line = "$escape[38;2;$($rgb[0]);$($rgb[1]);$($rgb[2])m$Text$escape[0m"
+        if ($ErrorStream) {
+            [Console]::Error.WriteLine($line)
+        }
+        else {
+            [Console]::Out.WriteLine($line)
+        }
+        return
+    }
+    $consoleColor = $script:UiToneConsole[$Tone]
+    if ($ErrorStream) {
+        Write-Host $Text -ForegroundColor $consoleColor
+    }
+    else {
+        Write-Host $Text -ForegroundColor $consoleColor
+    }
+}
+
+function Write-UiCommand {
+    param([Parameter(Mandatory = $true)][string] $Text)
+
+    Write-UiText -Text $Text -Tone "dim"
+}
+
+function Write-UiBanner {
+    $versionLabel = if ($ModelGlotInstallVersion) { "v$ModelGlotInstallVersion" } else { "local preview" }
+    $index = 0
+    foreach ($line in $script:UiWordmark) {
+        $rgb = $script:UiGradient[$index]
+        if (Test-UiColorEnabled) {
+            $escape = [char]27
+            [Console]::Out.WriteLine("$escape[38;2;$($rgb[0]);$($rgb[1]);$($rgb[2])m$line$escape[0m")
+        }
+        else {
+            Write-Host $line
+        }
+        $index++
+    }
+    Write-Host ""
+    Write-UiText -Text $script:UiSubtitle -Tone "white"
+    Write-UiText -Text $script:UiTagline -Tone "dim"
+    Write-Host ""
+    if (Test-UiColorEnabled) {
+        $escape = [char]27
+        $dim = "$escape[38;2;140;160;192m"
+        $accent = "$escape[38;2;34;211;238m"
+        $reset = "$escape[0m"
+        $dot = $script:UiMiddleDot
+        [Console]::Out.WriteLine(
+            "$dim$($script:UiRuleShort)$reset $accent$($script:UiMetadata[0])$reset $dim$dot$reset " +
+            "$accent$($script:UiMetadata[1])$reset $dim$dot$reset " +
+            "$accent$($script:UiMetadata[2])$reset $dim$dot$reset $accent$versionLabel$reset")
+    }
+    else {
+        $dot = $script:UiMiddleDot
+        Write-Host ("{0} {1} {2} {3} {4} {5} {6} {7}" -f $script:UiRuleShort, $script:UiMetadata[0], $dot, $script:UiMetadata[1], $dot, $script:UiMetadata[2], $dot, $versionLabel)
+    }
+    Write-UiText -Text $script:UiUrl -Tone "dim"
+    Write-Host ""
+    if ($DryRun) {
+        Write-UiText -Text "Dry run: no installation, download or system change will happen." -Tone "warn"
+        Write-Host ""
+    }
 }
 
 function Write-InstallLog {
@@ -207,6 +377,7 @@ function Get-InstallerRetryCommand {
     if ($VoiceLocal) { $options += "-VoiceLocal" }
     if ($TorchBackend) { $options += @("-TorchBackend", $TorchBackend) }
     if ($script:EnableRtkHeadroom) { $options += "-RtkHeadroom" }
+    if ($script:EnableCuaDriver) { $options += "-CuaDriver" }
     if ($script:InstallerPath -and (Test-Path -LiteralPath $script:InstallerPath -PathType Leaf)) {
         return $prefix + "& " + (Format-Command $script:InstallerPath $options)
     }
@@ -345,7 +516,7 @@ function Read-CodingAgentSelection {
     )
 
     if (Find-InstalledCodingAgent $CommandName) {
-        Write-Host "$DisplayName already installed; will verify."
+        Write-UiText -Text "$DisplayName already installed; will verify." -Tone "dim"
         return $true
     }
     return Read-YesNo -Prompt "Install $DisplayName for ${ModelGlotCommand}?"
@@ -377,6 +548,12 @@ function Select-CodingAgents {
             -Prompt "Enable RTK + Headroom token optimization?" `
             -DefaultYes $false
     }
+
+    if (-not $script:EnableCuaDriver) {
+        $script:EnableCuaDriver = Read-YesNo `
+            -Prompt "Install recommended Cua Driver computer use?" `
+            -DefaultYes $true
+    }
 }
 
 function Format-Argument {
@@ -406,7 +583,7 @@ function Invoke-NativeCommand {
     )
 
     $commandText = Format-Command -FilePath $FilePath -Arguments $Arguments
-    Write-Host "+ $commandText"
+    Write-UiCommand "+ $commandText"
     if ($DryRun) {
         return
     }
@@ -435,7 +612,7 @@ function Invoke-Utf8NativeCapture {
     )
 
     $commandText = Format-Command -FilePath $FilePath -Arguments $Arguments
-    Write-Host "+ $commandText"
+    Write-UiCommand "+ $commandText"
     if ($DryRun) { return "" }
     Write-InstallLog "+ $commandText"
     $originalOutputEncoding = [Console]::OutputEncoding
@@ -536,6 +713,12 @@ function Add-KnownBinDirectories {
         Add-PathEntry (Join-Path $env:USERPROFILE ".local\bin")
         Add-PathEntry (Join-Path $env:USERPROFILE ".opencode\bin")
     }
+    if ($env:CUA_DRIVER_RS_INSTALL_DIR) {
+        Add-PathEntry $env:CUA_DRIVER_RS_INSTALL_DIR
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        Add-PathEntry (Join-Path $env:LOCALAPPDATA "Programs\Cua\cua-driver\bin")
+    }
     if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
         Add-PathEntry (Join-Path $env:LOCALAPPDATA "hermes\hermes-agent\bin")
     }
@@ -616,7 +799,7 @@ function Invoke-DownloadedPowerShellInstaller {
 
     if ($DryRun) {
         $prefix = if ($NonInteractive) { "CODEX_NON_INTERACTIVE=1 " } else { "" }
-        Write-Host "+ ${prefix}powershell -NoProfile -Command $(Format-Argument $command)"
+        Write-UiCommand "+ ${prefix}powershell -NoProfile -Command $(Format-Argument $command)"
         return
     }
 
@@ -647,7 +830,7 @@ function Confirm-Application {
     )
 
     if ($DryRun) {
-        Write-Host "+ $CommandName --version"
+        Write-UiCommand "+ $CommandName --version"
         return
     }
 
@@ -676,8 +859,8 @@ function Test-PiApplication {
 
 function Confirm-PiApplication {
     if ($DryRun) {
-        Write-Host "+ pi --help (verify --extension and --models support)"
-        Write-Host "+ pi --version"
+        Write-UiCommand "+ pi --help (verify --extension and --models support)"
+        Write-UiCommand "+ pi --version"
         return
     }
 
@@ -694,9 +877,9 @@ function Confirm-PiApplication {
 function Install-Rtk {
     $archiveUrl = "$RtkReleaseBaseUrl/$RtkWindowsAssetName"
     if ($DryRun) {
-        Write-Host "+ irm $archiveUrl -OutFile <temporary-archive>"
-        Write-Host "+ verify pinned SHA-256 for $RtkWindowsAssetName"
-        Write-Host "+ extract and install rtk.exe to ~/.local/bin"
+        Write-UiCommand "+ irm $archiveUrl -OutFile <temporary-archive>"
+        Write-UiCommand "+ verify pinned SHA-256 for $RtkWindowsAssetName"
+        Write-UiCommand "+ extract and install rtk.exe to ~/.local/bin"
         return
     }
 
@@ -706,7 +889,7 @@ function Install-Rtk {
     try {
         New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
 
-        Write-Host "+ irm $archiveUrl -OutFile $(Format-Argument $archivePath)"
+        Write-UiCommand "+ irm $archiveUrl -OutFile $(Format-Argument $archivePath)"
         Invoke-RestMethod -Uri $archiveUrl -OutFile $archivePath -ErrorAction Stop
         if ((-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) -or ((Get-Item -LiteralPath $archivePath).Length -eq 0)) {
             throw "The RTK release archive was empty."
@@ -746,7 +929,7 @@ function Invoke-RtkCommand {
     param([string[]] $Arguments)
 
     if ($DryRun) {
-        Write-Host "+ RTK_TELEMETRY_DISABLED=1 $(Format-Command -FilePath 'rtk' -Arguments $Arguments)"
+        Write-UiCommand "+ RTK_TELEMETRY_DISABLED=1 $(Format-Command -FilePath 'rtk' -Arguments $Arguments)"
         return
     }
 
@@ -783,7 +966,7 @@ function Ensure-RtkClaudeConfigDirectory {
     }
 
     if ($DryRun) {
-        Write-Host "+ mkdir $(Format-Argument $claudeConfigDirectory)"
+        Write-UiCommand "+ mkdir $(Format-Argument $claudeConfigDirectory)"
         return
     }
 
@@ -813,9 +996,11 @@ function Confirm-RtkApplication {
 
 function Ensure-Rtk {
     if (Get-ApplicationCommand "rtk") {
+        $script:RtkOwnership = "external"
         Write-Host "RTK already found on PATH; verifying it without updating it."
     }
     else {
+        $script:RtkOwnership = "modelglot-managed"
         Install-Rtk
         Add-KnownBinDirectories
     }
@@ -849,10 +1034,12 @@ function Configure-RtkForSelectedAgents {
 function Ensure-Headroom {
     $command = Get-ApplicationCommand "headroom"
     if ($command) {
+        $script:HeadroomOwnership = "external"
         $script:HeadroomPath = $command.Source
         Write-Host "Headroom already found on PATH; verifying it without updating it."
     }
     else {
+        $script:HeadroomOwnership = "modelglot-managed"
         Invoke-NativeCommand -FilePath "uv" -Arguments @("tool", "install", "--python", $PythonRequest, $HeadroomPackage)
         if ($DryRun) {
             $script:HeadroomPath = "<uv-tool-bin>\headroom.exe"
@@ -893,6 +1080,110 @@ function Configure-HeadroomForSelectedAgents {
     finally {
         $env:PATH = $previousPath
     }
+}
+
+function Install-CuaDriver {
+    if ($DryRun) {
+        Write-UiCommand "+ irm $CuaInstallUrl | iex -NoConnect -NoTest -NoAutoStart"
+        return
+    }
+    Invoke-DownloadedPowerShellInstaller -Url $CuaInstallUrl -Name "Cua Driver" `
+        -ScriptArguments @("-NoConnect", "-NoTest", "-NoAutoStart")
+}
+
+function Ensure-CuaDriver {
+    if (Get-ApplicationCommand "cua-driver") {
+        $script:CuaOwnership = "external"
+        $script:InstallStepOutcome = "Reused"
+        Write-Host "Cua Driver already found on PATH; verifying it without updating it."
+    }
+    else {
+        $script:CuaOwnership = "modelglot-managed"
+        Install-CuaDriver
+        Add-KnownBinDirectories
+    }
+
+    Confirm-Application -CommandName "cua-driver" -DisplayName "Cua Driver"
+    $command = Get-ApplicationCommand "cua-driver"
+    $script:CuaPath = if ($command) { $command.Source } else { "" }
+}
+
+function Register-ComponentRecord {
+    param(
+        [string] $Tool,
+        [string] $Method,
+        [string] $Path,
+        [string] $Ownership,
+        [string[]] $ExtraArguments = @()
+    )
+
+    if ($DryRun) {
+        Write-UiCommand "+ <uv-tool-bin>\modelglot-optimizers register --tool $Tool --ownership $Ownership --path $Path --method $Method $($ExtraArguments -join ' ')"
+        return
+    }
+    if ([string]::IsNullOrWhiteSpace($script:UvToolBin)) {
+        $uvCommand = Get-ApplicationCommand "uv"
+        if (-not $uvCommand) {
+            Write-Host "warning: uv is unavailable; $Tool ownership was not recorded."
+            return
+        }
+        $script:UvToolBin = Add-UvToolBinDirectory -UvPath $uvCommand.Source
+    }
+    $manager = Get-ApplicationCommand "modelglot-optimizers"
+    if (-not $manager) {
+        Write-Host "warning: The ModelGlot component manager is unavailable; $Tool ownership was not recorded."
+        return
+    }
+    Invoke-NativeCommand -FilePath $manager.Source -Arguments (
+        @("register", "--tool", $Tool, "--ownership", $Ownership, "--path", $Path, "--method", $Method) + $ExtraArguments
+    )
+}
+
+function Get-RtkConfiguredAgents {
+    $agents = @()
+    if ($script:InstallClaudeCode) { $agents += "claude" }
+    if ($script:InstallCodex) { $agents += "codex" }
+    if ($script:InstallPi -and $script:PiAvailable) { $agents += "pi" }
+    return $agents
+}
+
+function Get-HeadroomConfiguredAgents {
+    $agents = @()
+    if ($script:InstallClaudeCode) { $agents += "claude" }
+    if ($script:InstallCodex) { $agents += "codex" }
+    if ($script:InstallGrok) { $agents += "grok" }
+    return $agents
+}
+
+function Register-RtkRecord {
+    if (-not $script:EnableRtkHeadroom) { return }
+    $rtkCommand = Get-ApplicationCommand "rtk"
+    $rtkPath = if ($rtkCommand) { $rtkCommand.Source } else { "<path-to-rtk>" }
+    if ($DryRun) {
+        Register-ComponentRecord -Tool "rtk" -Method "github-release" -Path $rtkPath `
+            -Ownership $script:RtkOwnership `
+            -ExtraArguments (@("--sha256", "<sha256-of-rtk>", "--config") + (Get-RtkConfiguredAgents))
+        return
+    }
+    $rtkSha256 = (Get-FileHash -LiteralPath $rtkPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Register-ComponentRecord -Tool "rtk" -Method "github-release" -Path $rtkPath `
+        -Ownership $script:RtkOwnership -ExtraArguments (@("--sha256", $rtkSha256, "--config") + (Get-RtkConfiguredAgents))
+}
+
+function Register-HeadroomRecord {
+    if (-not $script:EnableRtkHeadroom) { return }
+    $headroomPath = if ($script:HeadroomPath) { $script:HeadroomPath } else { "<path-to-headroom>" }
+    Register-ComponentRecord -Tool "headroom" -Method "uv-tool" -Path $headroomPath `
+        -Ownership $script:HeadroomOwnership -ExtraArguments (@("--python", $PythonRequest, "--config") + (Get-HeadroomConfiguredAgents))
+}
+
+function Register-CuaRecord {
+    if (-not $script:EnableCuaDriver) { return }
+    $cuaPath = if ($script:CuaPath) { $script:CuaPath } else { "<path-to-cua-driver>" }
+    $cuaHome = $env:CUA_DRIVER_RS_HOME
+    if ([string]::IsNullOrWhiteSpace($cuaHome)) { $cuaHome = Join-Path $env:USERPROFILE ".cua-driver" }
+    Register-ComponentRecord -Tool "cua_driver" -Method "cua-installer" -Path $cuaPath `
+        -Ownership $script:CuaOwnership -ExtraArguments @("--home", $cuaHome)
 }
 
 function Ensure-ClaudeCode {
@@ -1085,8 +1376,8 @@ function Install-OpenCode {
     $assetName = Get-OpenCodeWindowsAssetName
     $installDirectory = Join-Path $env:USERPROFILE ".opencode\bin"
     if ($DryRun) {
-        Write-Host "+ resolve latest stable OpenCode 2 and download $assetName"
-        Write-Host "+ extract and install opencode.exe to $(Format-Argument $installDirectory)"
+        Write-UiCommand "+ resolve latest stable OpenCode 2 and download $assetName"
+        Write-UiCommand "+ extract and install opencode.exe to $(Format-Argument $installDirectory)"
         return
     }
 
@@ -1102,7 +1393,7 @@ function Install-OpenCode {
     $temporaryInstallPath = Join-Path $installDirectory (".opencode-" + [guid]::NewGuid().ToString("N") + ".exe")
     try {
         New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
-        Write-Host "+ irm $archiveUrl -OutFile $(Format-Argument $archivePath)"
+        Write-UiCommand "+ irm $archiveUrl -OutFile $(Format-Argument $archivePath)"
         Invoke-RestMethod -Uri $archiveUrl -OutFile $archivePath -ErrorAction Stop
         if ((-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) -or ((Get-Item -LiteralPath $archivePath).Length -eq 0)) {
             throw "The OpenCode release archive was empty."
@@ -1220,7 +1511,7 @@ function Ensure-OpenCode {
     $command = if ($script:OriginalOpenCode) { $script:OriginalOpenCode } else { Get-ApplicationCommand "opencode" }
     $nativePath = Join-Path $env:USERPROFILE ".opencode\bin\opencode.exe"
     if ($DryRun) {
-        Write-Host "+ opencode --version"
+        Write-UiCommand "+ opencode --version"
         Write-Host "Install stable OpenCode 2 if absent; retain stable v2."
         Write-Host "For v1 below 1.19.0: discover latest stable v1 and run opencode upgrade <latest-v1>, then verify."
         Write-Host "For remaining stable v1 at or above 1.19.0: run opencode upgrade --major, then verify stable v2."
@@ -1364,12 +1655,12 @@ function Ensure-Agy {
     $command = Get-ApplicationCommand "agy"
     if ($DryRun) {
         if ($command) {
-            Write-Host "+ agy --version"
+            Write-UiCommand "+ agy --version"
             Write-Host "Antigravity CLI >=$AgyMinimumVersion will be preserved; an older version will be upgraded with agy update."
         }
         else {
             Invoke-DownloadedPowerShellInstaller -Url $AgyInstallUrl -Name "Antigravity CLI"
-            Write-Host "+ agy --version"
+            Write-UiCommand "+ agy --version"
         }
         return
     }
@@ -1577,7 +1868,7 @@ function Confirm-DshToolchain {
 
 function Confirm-DshApplication {
     if ($DryRun) {
-        Write-Host "+ dsh --version"
+        Write-UiCommand "+ dsh --version"
         return
     }
 
@@ -1603,7 +1894,7 @@ function Ensure-Dsh {
 
     if ($DryRun) {
         if (Get-ApplicationCommand "dsh") {
-            Write-Host "+ dsh --version"
+            Write-UiCommand "+ dsh --version"
             Write-Host "DeepSeek Harness >=$DshMinimumVersion will be preserved; an older version will be upgraded to latest."
         }
         else {
@@ -1613,7 +1904,7 @@ function Ensure-Dsh {
                 throw "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
             }
             $npmPath = $npm.Source
-            Write-Host "+ $(Format-Command -FilePath $npmPath -Arguments @('install', '-g', $DshPackage))"
+            Write-UiCommand "+ $(Format-Command -FilePath $npmPath -Arguments @('install', '-g', $DshPackage))"
         }
         Confirm-DshApplication
         return
@@ -1727,7 +2018,7 @@ function Get-UvVersion {
 
 function Confirm-Uv {
     if ($DryRun) {
-        Write-Host "+ uv --version"
+        Write-UiCommand "+ uv --version"
         return
     }
 
@@ -1785,11 +2076,11 @@ function Get-UvInstallBinDirectory {
 function Ensure-Uv {
     if ($DryRun) {
         if (Get-ApplicationCommand "uv") {
-            Write-Host "+ uv --version"
-            Write-Host "A compatible existing uv will be left unchanged; an obsolete one will be replaced by the standalone installer."
+            Write-UiCommand "+ uv --version"
+            Write-UiText -Text "A compatible existing uv will be left unchanged; an obsolete one will be replaced by the standalone installer." -Tone "dim"
         }
         else {
-            Write-Host "uv is not installed; the current standalone uv would be installed."
+            Write-UiText -Text "uv is not installed; the current standalone uv would be installed." -Tone "dim"
             Invoke-DownloadedPowerShellInstaller -Url $UvInstallUrl -Name "uv"
             Confirm-Uv
         }
@@ -1860,7 +2151,7 @@ function Export-ModelGlotDesktopIcon {
 
     $arguments = @("--export-icon", $IconPath)
     $commandText = Format-Command -FilePath $DesktopCommand -Arguments $arguments
-    Write-Host "+ $commandText"
+    Write-UiCommand "+ $commandText"
     if ($DryRun) {
         return
     }
@@ -1890,10 +2181,10 @@ function Configure-AndConfirmModelGlot {
     Start-InstallStep "PATH configuration"
     $iconPath = Join-Path $env:USERPROFILE ".modelglot\app-icon.ico"
     if ($DryRun) {
-        Write-Host "+ uv tool update-shell"
-        Write-Host "+ uv tool dir --bin"
-        Write-Host "+ verify modelglot-desktop, modelglot-server, modelglot-claude, modelglot-codex, modelglot-pi, modelglot-opencode, modelglot-cline, modelglot-hermes, modelglot-dsh, modelglot-grok, modelglot-muse, modelglot-aider, and modelglot-agy in the uv tool bin directory"
-        Write-Host "+ modelglot-server --version"
+        Write-UiCommand "+ uv tool update-shell"
+        Write-UiCommand "+ uv tool dir --bin"
+        Write-UiCommand "+ verify modelglot-desktop, modelglot-server, modelglot-claude, modelglot-codex, modelglot-pi, modelglot-opencode, modelglot-cline, modelglot-hermes, modelglot-dsh, modelglot-grok, modelglot-muse, modelglot-aider, and modelglot-agy in the uv tool bin directory"
+        Write-UiCommand "+ modelglot-server --version"
         Export-ModelGlotDesktopIcon `
             -DesktopCommand "<uv-tool-bin>\modelglot-desktop.exe" `
             -IconPath $iconPath
@@ -2167,8 +2458,8 @@ function Install-ModelGlotDesktopShortcuts {
     $startMenuShortcutPath = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\ModelGlot.lnk"
     $shortcutPaths = @($desktopShortcutPath, $startMenuShortcutPath)
     foreach ($shortcutPath in $shortcutPaths) {
-        Write-Host "+ create shortcut $(Format-Argument $shortcutPath) -> $(Format-Argument $DesktopCommand)"
-        Write-Host "+ set System.AppUserModel.ID $(Format-Argument $ModelGlotAppUserModelId) on $(Format-Argument $shortcutPath)"
+        Write-UiCommand "+ create shortcut $(Format-Argument $shortcutPath) -> $(Format-Argument $DesktopCommand)"
+        Write-UiCommand "+ set System.AppUserModel.ID $(Format-Argument $ModelGlotAppUserModelId) on $(Format-Argument $shortcutPath)"
     }
     if ($DryRun) {
         return
@@ -2428,6 +2719,11 @@ if ((-not [string]::IsNullOrWhiteSpace($TorchBackend)) -and (-not $VoiceLocal)) 
     throw "-TorchBackend requires -VoiceLocal."
 }
 
+$script:CoreOnly = ([Environment]::GetEnvironmentVariable("MODELGLOT_INSTALLER_CORE_ONLY") -eq "1")
+if ($script:CoreOnly -and ($script:EnableRtkHeadroom -or $script:EnableCuaDriver -or $VoiceLocal -or $TorchBackend)) {
+    throw "Core-only updates cannot install optional components. Run the installer without -Update to change components."
+}
+
 if (-not $DryRun) {
     # A public pin requests a release; only the consumed marker skips dispatch.
     $installerRelease = [Environment]::GetEnvironmentVariable("_MODELGLOT_INSTALLER_RELEASE")
@@ -2455,6 +2751,7 @@ if (-not $DryRun) {
     $MinUvVersion = $requirements.Uv
 }
 Initialize-InstallLog
+Write-UiBanner
 $script:InstallSteps["Preflight"] = "Not attempted"
 $installSucceeded = $false
 $installError = $null
@@ -2478,61 +2775,92 @@ try {
         $script:InstallDsh = $hasDsh -or $hasDryRunToolchain -or (Test-DshToolchain)
     }
 
-    if (Test-InteractiveInstaller) {
+    if (Test-InteractiveInstaller -and -not $script:CoreOnly) {
         Write-Step "Choosing coding agents"
         Select-CodingAgents
     }
 
     $script:InstallSteps["uv"] = "Not attempted"
     $selectedAgents = @()
-    foreach ($choice in @(
-        @("Claude Code", $script:InstallClaudeCode), @("Codex", $script:InstallCodex),
-        @("Pi", $script:InstallPi), @("OpenCode", $script:InstallOpenCode),
-        @("Cline", $script:InstallCline), @("Hermes", $script:InstallHermes),
-        @("DeepSeek Harness", $script:InstallDsh), @("Grok", $script:InstallGrok),
-        @("Muse", $script:InstallMuse), @("Aider", $script:InstallAider),
-        @("Antigravity CLI", $script:InstallAgy)
-    )) {
-        if ($choice[1]) {
-            $script:InstallSteps[$choice[0]] = "Not attempted"
-            $selectedAgents += $choice[0]
+    if (-not $script:CoreOnly) {
+        foreach ($choice in @(
+            @("Claude Code", $script:InstallClaudeCode), @("Codex", $script:InstallCodex),
+            @("Pi", $script:InstallPi), @("OpenCode", $script:InstallOpenCode),
+            @("Cline", $script:InstallCline), @("Hermes", $script:InstallHermes),
+            @("DeepSeek Harness", $script:InstallDsh), @("Grok", $script:InstallGrok),
+            @("Muse", $script:InstallMuse), @("Aider", $script:InstallAider),
+            @("Antigravity CLI", $script:InstallAgy)
+        )) {
+            if ($choice[1]) {
+                $script:InstallSteps[$choice[0]] = "Not attempted"
+                $selectedAgents += $choice[0]
+            }
+        }
+        foreach ($name in @("ModelGlot package", "PATH configuration", "ModelGlot verification", "Desktop integration")) {
+            $script:InstallSteps[$name] = "Not attempted"
+        }
+        if ($script:EnableCuaDriver) {
+            $script:InstallSteps["Cua Driver"] = "Not attempted"
+        }
+        if ($script:EnableRtkHeadroom) {
+            $script:InstallSteps["Headroom verification"] = "Not attempted"
+            $script:InstallSteps["RTK configuration"] = "Not attempted"
+            $script:InstallSteps["Headroom configuration"] = "Not attempted"
         }
     }
-    foreach ($name in @("ModelGlot package", "PATH configuration", "ModelGlot verification", "Desktop integration")) {
-        $script:InstallSteps[$name] = "Not attempted"
-    }
-    if ($script:EnableRtkHeadroom) {
-        $script:InstallSteps["Headroom verification"] = "Not attempted"
-        $script:InstallSteps["RTK configuration"] = "Not attempted"
-        $script:InstallSteps["Headroom configuration"] = "Not attempted"
+    else {
+        foreach ($name in @("ModelGlot package", "PATH configuration", "ModelGlot verification")) {
+            $script:InstallSteps[$name] = "Not attempted"
+        }
+        if ($script:DesktopReady) {
+            $script:InstallSteps["Desktop integration"] = "Not attempted"
+        }
     }
 
-    Write-Host "`nInstallation plan:"
-    Write-Host "  Install or update ModelGlot."
-    Write-Host "  Verify or install: $($selectedAgents -join ', ')."
-    if ($VoiceLocal) { Write-Host "  Include local voice support." }
-    if ($TorchBackend) { Write-Host "  PyTorch backend: $TorchBackend" }
-    if ($script:EnableRtkHeadroom) { Write-Host "  Run RTK + Headroom setup for supported selected agents." }
-    Write-Host "Press Ctrl+C to cancel. You can rerun the installer afterward."
+    Write-Host ""
+    Write-UiText -Text "Installation plan:" -Tone "accent"
+    if ($script:CoreOnly) {
+        Write-UiText -Text "  Install or update ModelGlot (core only)." -Tone "dim"
+    }
+    else {
+        Write-UiText -Text "  Install or update ModelGlot." -Tone "dim"
+        Write-UiText -Text "  Verify or install: $($selectedAgents -join ', ')." -Tone "dim"
+    }
+    if ($VoiceLocal) { Write-UiText -Text "  Include local voice support." -Tone "dim" }
+    if ($TorchBackend) { Write-UiText -Text "  PyTorch backend: $TorchBackend" -Tone "dim" }
+    if ($script:EnableRtkHeadroom) { Write-UiText -Text "  Run RTK + Headroom setup for supported selected agents." -Tone "dim" }
+    if ($script:EnableCuaDriver) { Write-UiText -Text "  Install the recommended Cua Driver computer use component." -Tone "dim" }
+    Write-UiText -Text "Press Ctrl+C to cancel. You can rerun the installer afterward." -Tone "dim"
     $script:InstallStageCount = $script:InstallSteps.Count - 1
 
-    Confirm-SelectedPrerequisites
+    if (-not $script:CoreOnly) {
+        Confirm-SelectedPrerequisites
+    }
 
     Start-InstallStep "uv" "Ensuring uv $MinUvVersion or newer is installed"
     Ensure-Uv
 
-    Ensure-SelectedCodingAgents
+    if (-not $script:CoreOnly) {
+        Ensure-SelectedCodingAgents
+    }
 
     Start-InstallStep "ModelGlot package" "Installing or updating ModelGlot"
     Install-ModelGlot
 
     Configure-AndConfirmModelGlot
 
+    if ($script:EnableCuaDriver) {
+        Start-InstallStep "Cua Driver" "Installing or verifying Cua Driver"
+        Ensure-CuaDriver
+        Register-CuaRecord
+    }
     if ($script:EnableRtkHeadroom) {
         Start-InstallStep "Headroom verification"
         Ensure-Headroom
+        Register-HeadroomRecord
         Start-InstallStep "RTK configuration"
         Configure-RtkForSelectedAgents
+        Register-RtkRecord
         Start-InstallStep "Headroom configuration"
         Configure-HeadroomForSelectedAgents
     }
@@ -2552,4 +2880,11 @@ finally {
     if ($script:ModelGlotVerified) { Show-InstallerNextSteps }
 }
 
-if ($DryRun) { Write-Host "Dry run complete. No changes were made." }
+if ($DryRun) {
+    if (Test-UiColorEnabled) {
+        Write-Host "Dry run complete. No changes were made." -ForegroundColor Yellow
+    }
+    else {
+        Write-Host "Dry run complete. No changes were made."
+    }
+}

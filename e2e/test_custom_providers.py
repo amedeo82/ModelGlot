@@ -83,6 +83,9 @@ def test_custom_provider_sorting_selection_and_blocked_removal(
     page.get_by_role("button", name="Remove provider", exact=True).click()
     expect(page.locator("#providerMessage")).to_contain_text("MODEL")
     expect(page.locator("#providerDialog")).to_be_visible()
+    model_config = page.get_by_role("link", name="Model Config", exact=True)
+    expect(model_config).to_have_css("color", "rgb(59, 130, 246)")
+    expect(model_config).to_have_css("font-size", "13px")
 
 
 def test_custom_dialog_cancel_and_format_changes(page: Page, admin_base_url: str):

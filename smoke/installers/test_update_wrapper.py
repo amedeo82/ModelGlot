@@ -102,7 +102,20 @@ def fixture_wheel(
             archive.writestr(
                 f"{dist}.data/scripts/{name}", source.replace(RAW_URL, url)
             )
-        archive.writestr("modelglot/__init__.py", "")
+        if package == "modelglot":
+            archive.writestr(
+                "modelglot/__init__.py",
+                "import os\n\n"
+                "def optimizers():\n"
+                "    with open(os.environ['MODELGLOT_TEST_OPTIMIZER_LOG'], 'a') as output:\n"
+                "        output.write('update\\n')\n",
+            )
+            archive.writestr(
+                f"{dist}.dist-info/entry_points.txt",
+                "[console_scripts]\nmodelglot-optimizers = modelglot:optimizers\n",
+            )
+        else:
+            archive.writestr("modelglot/__init__.py", "")
         archive.writestr(
             f"{dist}.dist-info/RECORD",
             "".join(f"{name},,\n" for name in archive.namelist())
@@ -147,13 +160,20 @@ def test_installed_update_delegates_and_survives_replacement(
             / "bin"
             / ("modelglot-update.cmd" if os.name == "nt" else "modelglot-update")
         ),
+        MODELGLOT_TEST_OPTIMIZER_LOG=str(area / "optimizer.log"),
     )
+    if os.name == "nt":
+        env["USERPROFILE"] = str(area / "home")
+    else:
+        env["HOME"] = str(area / "home")
+    summary_path = area / "home" / ".modelglot" / "logs" / "last-update.json"
     real_installer = outcome in {
         "real-installer",
         "current",
         "newer-installed",
     }
     installed_package = "modelglot"
+    arguments: str | list[str]
     if os.name == "nt":
         powershell = shutil.which("powershell")
         if powershell is None:
@@ -164,8 +184,8 @@ $answer = Read-Host 'Continue'
 Write-Output "installer:$Update|$VoiceLocal|$TorchBackend|$answer|$env:MODELGLOT_INSTALL_VERSION"
 [IO.File]::WriteAllText($env:MODELGLOT_TEST_LAUNCHER, 'exit /b 99')
 """
-        arguments = "-VoiceLocal -TorchBackend cu130"
-        expected = "installer:True|True|cu130|yes|"
+        arguments = ""
+        expected = "installer:True|False||yes|"
         body += {"exit": "exit 23", "error": "throw 'installer failed'"}.get(
             outcome, ""
         )
@@ -174,8 +194,8 @@ Write-Output "installer:$Update|$VoiceLocal|$TorchBackend|$answer|$env:MODELGLOT
 printf 'installer:%s|%s|%s|%s|%s|%s\\n' "$1" "$2" "$3" "$4" "$answer" "${MODELGLOT_INSTALL_VERSION-}"
 printf 'exit 99\\n' > "$MODELGLOT_TEST_LAUNCHER"
 """
-        arguments = ["--voice-local", "--torch-backend", "cu130"]
-        expected = "installer:--update|--voice-local|--torch-backend|cu130|yes|"
+        arguments = []
+        expected = "installer:--update|||yes|"
         body += {"exit": "exit 23", "error": "exit 1"}.get(outcome, "")
     if real_installer:
         suffix = "ps1" if os.name == "nt" else "sh"
@@ -187,13 +207,13 @@ printf 'exit 99\\n' > "$MODELGLOT_TEST_LAUNCHER"
                 'Write-Output "marker:[$env:_MODELGLOT_INSTALLER_RELEASE]"\nreturn\n'
             )
             boundary = "\nInitialize-InstallLog\n"
-            expected = "installer:True|True|cu130|yes|"
+            expected = "installer:True|False||yes|"
         else:
             body += (
                 'printf "marker:[%s]\\n" "${_MODELGLOT_INSTALLER_RELEASE-}"\nexit 0\n'
             )
             boundary = "\ninitialize_install_log\n"
-            expected = "installer:--update|--voice-local|--torch-backend|cu130|yes|"
+            expected = "installer:--update|||yes|"
         assert source.count(boundary) == 1
         body = source.replace(boundary, "\n" + body + boundary)
     latest = LATEST.get(outcome, "2.0.0")
@@ -282,6 +302,16 @@ printf 'exit 99\\n' > "$MODELGLOT_TEST_LAUNCHER"
                 assert "marker:" not in result.stdout, output
             assert "Refreshing ModelGlot from main." not in output
             assert "Installer log:" not in result.stdout
+        optimizer_log = area / "optimizer.log"
+        if outcome in {"success", "real-installer", "current", "newer-installed"}:
+            assert optimizer_log.read_text(encoding="utf-8") == "update\n", output
+            assert (
+                summary_path.read_text(encoding="utf-8").strip()
+                == '{"components": "ok", "core": "ok"}'
+            ), output
+        else:
+            assert not optimizer_log.exists(), output
+            assert not summary_path.exists(), output
         result = subprocess.run(
             [uv, "tool", "uninstall", installed_package],
             env=env,

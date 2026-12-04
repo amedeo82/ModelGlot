@@ -30,13 +30,34 @@
 }
 .code-item-detail,
 .code-prompt pre {
+  margin: 10px 0;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  margin: 10px 0;
 }
 .code-item[data-kind="tool"] .code-prose {
   white-space: pre-wrap;
-  font-family: monospace;
+  font-family: var(--font-mono);
+}
+.code-item:is(
+  [data-kind="auto_review"],
+  [data-kind="subagent_auto_review"],
+  [data-kind="notice"]
+) .code-prose {
+  white-space: pre-wrap;
+}
+.code-prompt:has(.code-field, .code-choice, > a, > p:not(.code-prompt-state)) > pre {
+  font-family: var(--font-sans);
+}
+.code-prompt > p {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.code-prompt > pre:empty,
+.code-prompt-state:empty {
+  display: none;
 }
 .code-prompt {
   margin: 12px 0;
@@ -55,6 +76,12 @@
   display: grid;
   gap: 6px;
   margin: 12px 0;
+}
+.code-field > span,
+.code-field > label {
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 700;
 }
 .code-field small {
   color: var(--muted);
@@ -100,8 +127,17 @@
 .code-dialog::backdrop {
   background: #0008;
 }
-.code-dialog h3 {
-  margin-top: 0;
+.code-dialog h3,
+.code-prompt > h3 {
+  margin: 0 0 12px;
+  color: var(--text-strong);
+  font-size: 18px;
+}
+.code-dialog p {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .code-dialog .code-actions {
   justify-content: flex-end;

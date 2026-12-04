@@ -460,6 +460,43 @@ def test_command_prints_and_copies_identical_json(
     assert json.loads(captured.out)["errors"] == []
 
 
+def test_branded_summary_goes_to_stderr_and_stdout_stays_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = {
+        "version": "1.2.3",
+        "configuration": {"status": "available"},
+        "providers": {
+            "openai_api": {"configured": True},
+            "anthropic": {"configured": False},
+        },
+        "model_titles": {"state": "fresh"},
+        "harnesses": {
+            "claude": {"status": "available"},
+            "codex": {"status": "unavailable"},
+        },
+        "errors": [{"section": "providers.openai", "code": "unavailable"}],
+    }
+    monkeypatch.setattr(doctor, "collect_report", lambda: report)
+
+    def ignore_copy(text: str) -> None:
+        return None
+
+    monkeypatch.setattr(doctor, "copy_text", ignore_copy)
+    doctor.main([])
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == report
+    assert "⦿ MODELGLOT DOCTOR" in captured.err
+    assert "1.2.3 ·" in captured.err
+    assert "✓ Configuration" in captured.err
+    assert "✓ Providers" in captured.err
+    assert "1 configured" in captured.err
+    assert "✓ Model catalog" in captured.err
+    assert "✓ Claude Code" in captured.err
+    assert "✗ Codex" in captured.err
+    assert "4 passed  0 warning  1 failed" in captured.err
+
+
 def test_clipboard_failure_leaves_valid_stdout(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -607,10 +644,11 @@ def test_disconnect_mode_does_not_collect_or_copy_diagnostics(
     monkeypatch.setattr(doctor, "copy_text", forbidden)
     doctor.main(["--disconnect-integrations"])
     assert calls == ["disconnect"]
-    assert capsys.readouterr() == (
-        "Disconnected recognized ModelGlot editor/app integrations.\n",
-        "",
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "Disconnected recognized ModelGlot editor/app integrations.\n"
     )
+    assert "⦿ MODELGLOT DOCTOR" in captured.err
 
 
 def test_disconnect_mode_reports_failure_and_nonzero_exit(
@@ -625,4 +663,6 @@ def test_disconnect_mode_reports_failure_and_nonzero_exit(
     with pytest.raises(SystemExit) as error:
         doctor.main(["--disconnect-integrations"])
     assert error.value.code == 1
-    assert capsys.readouterr() == ("", "Could not disconnect Codex.\n")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.endswith("Could not disconnect Codex.\n")

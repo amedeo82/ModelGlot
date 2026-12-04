@@ -129,6 +129,26 @@ When prompted, choose at least one coding agent and optionally enable
 [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom)
 token optimization for supported agents.
 
+The installer prints the ModelGlot banner and a colored step plan. Colors are
+skipped automatically when the output is redirected, `NO_COLOR` is set, or the
+terminal does not support them.
+
+<details>
+<summary><strong>Preview the installer without changing the computer</strong></summary>
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.sh" | sh -s -- --dry-run
+```
+
+```powershell
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.ps1"))) -DryRun
+```
+
+The dry run shows the banner, the installation plan, and every command that
+would run, without downloading or installing anything.
+
+</details>
+
 <details>
 <summary><strong>Installer options</strong></summary>
 
@@ -136,6 +156,7 @@ token optimization for supported agents.
 | --- | --- | --- |
 | `--ref REF` | `-Ref REF` | Install from a branch or tag. The commands above use `main`. |
 | `--rtk-headroom` | `-RtkHeadroom` | Install and configure RTK + Headroom without the interactive prompt. |
+| `--cua-driver` | `-CuaDriver` | Install the recommended Cua Driver computer use component without the interactive prompt. |
 | `--voice-local` | `-VoiceLocal` | Install local Whisper transcription support. |
 | `--torch-backend VALUE` | `-TorchBackend VALUE` | Select a uv PyTorch backend, such as `cu130`. Requires local voice. |
 | `--update` | `-Update` | Skip when the installed ModelGlot version is already current. |
@@ -622,17 +643,31 @@ adds 1M-context metadata for compatible models, all five **Curated by Anthropic*
 plugin marketplaces (Claude Code, Cowork, Financial Services, Legal and Life Sciences),
 sealed-key continuity, and preserves your custom model overrides. Plugins remain
 available for manual installation; ModelGlot does not auto-install them.
-The integration dialog can also provision optional MCP connectors. **Composio** is
-the recommended broad-coverage option, including its Microsoft 365 toolkit; the
-direct Microsoft 365 remote or built-in local connector is available for
-specialist Graph, tenant-policy and data-path requirements. All connectors start
-disabled and are enabled only when you save them explicitly.
+The integration dialog shows MCP connector choices before **Connect** and applies
+them in the same operation. **Composio**, including its Microsoft 365 toolkit, is
+enabled by default on new profiles and migrated into connected profiles that have
+no `managedMcpServers` field. You can disable it explicitly; an empty array records
+that choice and prevents startup refresh from re-enabling it. The optional direct
+Microsoft 365 connector is remote-only, using `https://microsoft365.mcp.claude.com/mcp`
+and browser OAuth without requesting tenant or client IDs in ModelGlot. The profile
+also sets `isDesktopExtensionEnabled: true`, allowing Claude Desktop to load desktop
+extensions already installed on the device.
 
-After saving, authorize each connector in **Claude Desktop → Customize →
-Connectors → Connect**. ModelGlot stores only non-secret connector configuration,
-never OAuth tokens or Composio API keys. Disabling a connector removes its
-ModelGlot-owned entry but does not revoke the vendor authorization; disconnect it
-in Claude Desktop or the vendor account as well. When the ModelGlot profile is
+| Connector | What it provides | Authorization and data path |
+| --- | --- | --- |
+| **Composio** | One MCP connection for Microsoft 365 and many other SaaS toolkits. Tool discovery is allowed, execution asks for approval, and remote Workbench/Bash remain blocked. | Uses the Composio cloud. Each account-backed app is authorized in the browser; ModelGlot stores no Composio API key or OAuth token. |
+| **Microsoft 365 remote** | Direct Microsoft 365 access, as an alternative to the Composio Microsoft 365 toolkit. Enable both only when duplicate tool coverage is intentional. | Uses the Anthropic-hosted remote MCP server and browser OAuth. ModelGlot requests no tenant or client IDs; Microsoft 365 data passes through the Anthropic-hosted service. |
+
+The integration dialog includes a short **What these connectors provide** guide before
+**Connect**. Claude Desktop's managed-profile schema can declare these servers and
+their OAuth behavior, but cannot embed a custom ModelGlot documentation page inside
+the app; this README and the linked profile guide contain the detailed explanation.
+
+Authorize each account-backed connector in **Claude Desktop → Customize → Connectors → Connect**.
+ModelGlot stores only non-secret connector configuration, never OAuth tokens or
+Composio API keys. Disabling a connector removes its ModelGlot-owned entry but does
+not revoke the vendor authorization; disconnect it in Claude Desktop or the vendor
+account as well. When the ModelGlot profile is
 active, **Disconnect** removes the whole profile and returns Desktop to the normal
 Claude sign-in path; it does not restore a previously active native profile.
 
@@ -866,11 +901,20 @@ Stop every running ModelGlot command and quit connected desktop/editor apps befo
 
 - ModelGlot, including its desktop launcher and commands
 - `~/.modelglot/`
+- RTK, Headroom, and Cua Driver — but only the copies ModelGlot installed;
+  external installations are preserved
 
 **Keeps**
 
 - uv and Python
-- Your coding agents, RTK, and Headroom
+- Your coding agents and every external RTK, Headroom, or Cua Driver install
+
+Use `--keep-optimizers` (`-KeepOptimizers`) to keep the ModelGlot-managed
+copies installed.
+
+The uninstaller prints the same banner as the installer and shows this
+removal/keep summary before it changes anything. Add `--dry-run` (`-DryRun`)
+to preview it without removing anything.
 
 macOS/Linux:
 

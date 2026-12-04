@@ -133,6 +133,7 @@ def test_packaging_exposes_only_modelglot_update_scripts() -> None:
     assert set(scripts) == {
         "modelglot-server",
         "modelglot-doctor",
+        "modelglot-optimizers",
         "modelglot-claude",
         "modelglot-codex",
         "modelglot-pi",

@@ -5,10 +5,13 @@ PACKAGE_NAME="modelglot"
 MODELGLOT_HOME_DIRNAME=".modelglot"
 MODELGLOT_MACOS_BUNDLE_ID="io.github.amedeo82.modelglot"
 MODELGLOT_MACOS_OWNER_FILE=".modelglot-owner"
-MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-update modelglot-init"
+MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-update modelglot-init"
+UI_HEADER="⦿ MODELGLOT — UNINSTALL"
+UI_RULE="──────────────────────────────────────────────────────"
 
 dry_run=0
 keep_integrations=0
+keep_optimizers=0
 uv_tool_bin=""
 
 show_usage() {
@@ -16,11 +19,13 @@ show_usage() {
 Usage: uninstall.sh [options]
 
 Removes the ModelGlot uv tools, then deletes ~/.modelglot/ after removal is verified.
+Removes RTK, Headroom and Cua Driver only when ModelGlot installed them; external installations are preserved.
 Does not remove uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, Antigravity CLI, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
   --dry-run                Print commands without running them.
   --keep-integrations      Leave editor/app integrations unchanged.
+  --keep-optimizers        Keep ModelGlot-managed RTK, Headroom and Cua Driver installed.
   --help                   Show this help text.
 USAGE
 }
@@ -31,7 +36,94 @@ fail() {
 }
 
 step() {
-    printf '\n==> %s\n' "$1"
+    if ui_supports_color; then
+        printf '\n\033[36m==> %s\033[0m\n' "$1"
+    else
+        printf '\n==> %s\n' "$1"
+    fi
+}
+
+ui_supports_color() {
+    [ -t 1 ] || return 1
+    [ -z "${NO_COLOR:-}" ] || return 1
+    case "${TERM:-}" in
+        dumb) return 1 ;;
+    esac
+    return 0
+}
+
+ui_supports_truecolor() {
+    case "${COLORTERM:-}" in
+        truecolor|24bit) return 0 ;;
+    esac
+    case "${TERM:-}" in
+        *256color*|*truecolor*|*direct*) return 0 ;;
+    esac
+    return 1
+}
+
+ui_tone_color() {
+    case "$1" in
+        accent)
+            if ui_supports_truecolor; then printf '\033[38;2;34;211;238m'; else printf '\033[36m'; fi
+            ;;
+        violet)
+            if ui_supports_truecolor; then printf '\033[38;2;139;92;246m'; else printf '\033[35m'; fi
+            ;;
+        dim)
+            if ui_supports_truecolor; then printf '\033[38;2;140;160;192m'; else printf '\033[90m'; fi
+            ;;
+        white)
+            if ui_supports_truecolor; then printf '\033[38;2;248;250;252m'; else printf '\033[97m'; fi
+            ;;
+        ok)
+            if ui_supports_truecolor; then printf '\033[38;2;61;220;151m'; else printf '\033[32m'; fi
+            ;;
+        warn)
+            if ui_supports_truecolor; then printf '\033[38;2;245;180;85m'; else printf '\033[33m'; fi
+            ;;
+        fail)
+            if ui_supports_truecolor; then printf '\033[38;2;242;112;138m'; else printf '\033[31m'; fi
+            ;;
+        *)
+            printf '\033[0m'
+            ;;
+    esac
+}
+
+ui_paint() {
+    # $1: tone, $2: text
+    if ui_supports_color; then
+        printf '%s%s\033[0m\n' "$(ui_tone_color "$1")" "$2"
+    else
+        printf '%s\n' "$2"
+    fi
+}
+
+ui_rule() {
+    ui_paint dim "$UI_RULE"
+}
+
+ui_header() {
+    ui_paint fail "$UI_HEADER"
+    ui_rule
+    printf '\n'
+    if [ "$dry_run" -eq 1 ]; then
+        ui_paint warn "Dry run: nothing will be removed from this computer."
+        printf '\n'
+    fi
+}
+
+ui_impact_panel() {
+    ui_paint fail "  will be removed"
+    ui_paint dim "  · uv tools: modelglot-desktop, modelglot-server, modelglot-claude ... modelglot-agy (17 commands)"
+    ui_paint dim "  · ModelGlot-managed RTK, Headroom and Cua Driver components"
+    ui_paint dim "  · ${HOME:-~}/$MODELGLOT_HOME_DIRNAME/  (logs, cache, local SQLite state)"
+    printf '\n'
+    ui_paint ok "  will be kept"
+    ui_paint dim "  · uv · managed Python · Claude Code · Codex · Pi · OpenCode · Cline"
+    ui_paint dim "  · Hermes · DSH · Grok · Muse · Aider · Antigravity · shared PATH entries"
+    printf '\n'
 }
 
 quote_arg() {
@@ -47,12 +139,11 @@ quote_arg() {
 }
 
 print_command() {
-    printf '+'
+    command_line="+"
     for arg in "$@"; do
-        printf ' '
-        quote_arg "$arg"
+        command_line="$command_line $(quote_arg "$arg")"
     done
-    printf '\n'
+    ui_paint dim "$command_line"
 }
 
 run() {
@@ -294,6 +385,9 @@ parse_args() {
             --keep-integrations)
                 keep_integrations=1
                 ;;
+            --keep-optimizers)
+                keep_optimizers=1
+                ;;
             --help|-h)
                 show_usage
                 exit 0
@@ -307,8 +401,33 @@ parse_args() {
     done
 }
 
+remove_managed_components() {
+    if [ "$keep_optimizers" -eq 1 ]; then
+        printf 'Keeping ModelGlot-managed RTK, Headroom and Cua Driver components.\n'
+        return 0
+    fi
+    optimizers_manager="$uv_tool_bin/modelglot-optimizers"
+    if [ ! -x "$optimizers_manager" ]; then
+        printf 'No ModelGlot component manager found; skipping managed component removal.\n'
+        return 0
+    fi
+    if [ "$dry_run" -eq 1 ]; then
+        print_command "$optimizers_manager" remove
+        return 0
+    fi
+    print_command "$optimizers_manager" remove
+    if "$optimizers_manager" remove; then
+        return 0
+    fi
+    status=$?
+    fail "Managed component removal failed (exit code $status). ~/.modelglot was not deleted. Correct the reported problem and retry, or rerun with --keep-optimizers to keep the components."
+}
+
 parse_args "$@"
 [ -n "${HOME:-}" ] || fail "HOME is not set; cannot locate ModelGlot data."
+
+ui_header
+ui_impact_panel
 
 step "Checking for running ModelGlot processes"
 assert_no_modelglot_processes_running
@@ -318,6 +437,9 @@ initialize_uv_context
 
 step "Disconnecting ModelGlot editor/app integrations"
 disconnect_integrations
+
+step "Removing ModelGlot-managed components"
+remove_managed_components
 
 step "Removing ModelGlot uv tools"
 uninstall_modelglot
@@ -332,8 +454,9 @@ step "Purging ModelGlot config and data from ~/.modelglot"
 purge_modelglot_home
 
 if [ "$dry_run" -eq 1 ]; then
-    printf '\nDry run complete. No changes were made.\n'
+    ui_paint warn "Dry run complete. No changes were made."
 else
-    printf '\nModelGlot has been removed and verified.\n'
-    printf 'uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, the uv-managed Python runtime, and shared PATH entries were left installed.\n'
+    ui_paint ok "✔ MODELGLOT has been uninstalled.  Your agents stay installed."
+    ui_paint dim "ModelGlot-managed RTK, Headroom and Cua Driver components were removed; external installations were left in place."
+    ui_paint dim "uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, the uv-managed Python runtime, and shared PATH entries were left installed."
 fi

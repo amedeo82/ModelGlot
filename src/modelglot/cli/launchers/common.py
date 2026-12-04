@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request
 
+from modelglot.cli.branding import print_launch_header, print_note
 from modelglot.cli.local_http import open_local_request
 from modelglot.cli.process_registry import (
     kill_pid_tree_best_effort,
@@ -429,6 +430,8 @@ def run_client_process(
 ) -> None:
     """Run a client CLI command and mirror its exit code."""
 
+    print_launch_header(display_name, stream=sys.stderr)
+    print_note(f"starting {display_name}…", stream=sys.stderr)
     process: subprocess.Popen[bytes] | None = None
     try:
         process = subprocess.Popen(command, env=dict(env))

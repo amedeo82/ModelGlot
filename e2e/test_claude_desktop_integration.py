@@ -165,51 +165,68 @@ def test_desktop_connector_configuration_lifecycle(
     opener = page.locator("#openClaudeDesktopIntegration")
     opener.click()
     dialog = page.locator("#claudeDesktopIntegrationDialog")
-    dialog.get_by_role("button", name="Connect", exact=True).click()
-    expect(opener).to_have_text("Disconnect")
-    opener.click()
-
     connectors = dialog.locator("#claudeDesktopConnectors")
-    expect(connectors).to_be_visible()
     composio = dialog.locator("#claudeDesktopComposioEnabled")
     mode = dialog.locator("#claudeDesktopMicrosoftMode")
-    tenant = dialog.locator("#claudeDesktopMicrosoftTenantId")
-    client = dialog.locator("#claudeDesktopMicrosoftClientId")
     save = dialog.get_by_role("button", name="Save connectors", exact=True)
-    expect(composio).not_to_be_checked()
-    expect(mode).to_have_value("disabled")
-    expect(dialog.locator("#claudeDesktopMicrosoftIds")).to_be_hidden()
-
-    composio.check()
-    mode.select_option("remote")
-    tenant_id = "11111111-1111-4111-8111-111111111111"
-    remote_client = "22222222-2222-4222-8222-222222222222"
-    tenant.fill(tenant_id)
-    client.fill(remote_client)
-    save.click()
-    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
-        "Connector settings saved"
+    expect(connectors).to_be_visible()
+    title_spacing: list[int] = page.evaluate(
+        """() => {
+          const dialog = document.getElementById("claudeDesktopIntegrationDialog");
+          const connectors = document.getElementById("claudeDesktopConnectors");
+          const distance = (heading, text) => Math.round(
+            text.getBoundingClientRect().top - heading.getBoundingClientRect().bottom
+          );
+          return [
+            distance(
+              dialog.querySelector(":scope > .section-heading"),
+              document.getElementById("claudeDesktopIntegrationDescription")
+            ),
+            distance(
+              connectors.querySelector(":scope > .section-heading"),
+              connectors.querySelector(":scope > p")
+            ),
+          ];
+        }"""
     )
+    assert title_spacing == [24, 24]
+    guide = dialog.locator("#claudeDesktopConnectorGuide")
+    expect(guide).to_be_visible()
+    guide.locator("summary").click()
+    expect(guide).to_have_js_property("open", True)
+    expect(guide).to_contain_text("Composio cloud")
+    expect(guide).to_contain_text("Anthropic-hosted Microsoft 365")
+    expect(composio).to_be_checked()
+    expect(mode).to_have_value("disabled")
+    expect(dialog.locator("#claudeDesktopMicrosoftIds")).to_have_count(0)
+    expect(dialog.locator("#claudeDesktopMicrosoftTenantId")).to_have_count(0)
+    expect(dialog.locator("#claudeDesktopMicrosoftClientId")).to_have_count(0)
+    expect(save).to_be_hidden()
+
+    mode.select_option("remote")
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    expect(opener).to_have_text("Disconnect")
+
     profile = tmp_path / "Claude-3p/configLibrary" / f"{desktop.MODELGLOT_ID}.json"
     entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
     assert [object_payload(entry)["name"] for entry in entries] == [
         "ModelGlot Composio",
         "ModelGlot Microsoft 365 Remote",
     ]
+    assert object_payload(entries[1]) == {
+        "name": "ModelGlot Microsoft 365 Remote",
+        "url": "https://microsoft365.mcp.claude.com/mcp",
+        "transport": "http",
+        "oauth": True,
+    }
 
     page.reload()
     opener.click()
     expect(composio).to_be_checked()
     expect(mode).to_have_value("remote")
-    expect(tenant).to_have_value(tenant_id)
-    expect(client).to_have_value(remote_client)
+    expect(save).to_be_visible()
 
-    mode.select_option("local")
-    expect(tenant).to_have_value("")
-    expect(client).to_have_value("")
-    local_client = "33333333-3333-4333-8333-333333333333"
-    tenant.fill(tenant_id)
-    client.fill(local_client)
+    mode.select_option("disabled")
     guard: dict[str, object] = page.evaluate(
         """() => {
           document.getElementById("saveClaudeDesktopConnectors").click();
@@ -225,11 +242,8 @@ def test_desktop_connector_configuration_lifecycle(
     )
     entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
     assert [object_payload(entry)["name"] for entry in entries] == [
-        "ModelGlot Composio",
-        "ModelGlot Microsoft 365 Local",
+        "ModelGlot Composio"
     ]
-    assert "url" not in object_payload(entries[1])
-    assert "oauth" not in object_payload(entries[1])
 
     endpoint = "**/admin/api/integrations/claude-desktop/connectors"
     page.route(
@@ -250,7 +264,7 @@ def test_desktop_connector_configuration_lifecycle(
     expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
         "Connector settings saved"
     )
-    assert "managedMcpServers" not in json.loads(profile.read_text())
+    assert json.loads(profile.read_text())["managedMcpServers"] == []
     page.set_viewport_size({"width": 390, "height": 844})
     expect(dialog).to_be_visible()
     save.scroll_into_view_if_needed()

@@ -2473,8 +2473,8 @@ jetBrainsIntegrationDialog.addEventListener("click", (event) => {
 
 const claudeDesktopIntegrationDialog = byId("claudeDesktopIntegrationDialog");
 const emptyClaudeDesktopConnectors = () => ({
-  composio: { enabled: false },
-  microsoft_365: { mode: "disabled", tenant_id: "", client_id: "" },
+  composio: { enabled: true },
+  microsoft_365: { mode: "disabled" },
   configuration_error: false,
 });
 const claudeDesktopIntegration = {
@@ -2494,8 +2494,14 @@ function syncClaudeDesktopConnectorDraft() {
   const microsoft = connectors.microsoft_365 ?? emptyClaudeDesktopConnectors().microsoft_365;
   byId("claudeDesktopComposioEnabled").checked = connectors.composio?.enabled === true;
   byId("claudeDesktopMicrosoftMode").value = microsoft.mode;
-  byId("claudeDesktopMicrosoftTenantId").value = microsoft.tenant_id;
-  byId("claudeDesktopMicrosoftClientId").value = microsoft.client_id;
+}
+
+function claudeDesktopConnectorsPayload() {
+  const mode = byId("claudeDesktopMicrosoftMode").value;
+  return {
+    composio: { enabled: byId("claudeDesktopComposioEnabled").checked },
+    microsoft_365: { mode },
+  };
 }
 
 function applyClaudeDesktopStatus(result, { syncConnectors = true } = {}) {
@@ -2526,15 +2532,14 @@ function renderClaudeDesktopIntegration() {
     : "Set ModelGlot as Claude Desktop's gateway. Fully quit Claude Desktop before connecting, then reopen it.";
   const connectors = claudeDesktopIntegration.connectors ?? emptyClaudeDesktopConnectors();
   const connectorError = connectors.configuration_error === true;
-  const connectorsAvailable = connected === true && !disconnectPending;
+  const connectorsAvailable = !disconnectPending;
+  const saveConnectorsAvailable = connected === true && !disconnectPending;
   byId("claudeDesktopConnectors").hidden = !connectorsAvailable;
   byId("claudeDesktopComposioEnabled").disabled = busy || connectorError;
   byId("claudeDesktopMicrosoftMode").disabled = busy || connectorError;
-  byId("claudeDesktopMicrosoftTenantId").disabled = busy || connectorError;
-  byId("claudeDesktopMicrosoftClientId").disabled = busy || connectorError;
-  byId("claudeDesktopMicrosoftIds").hidden = byId("claudeDesktopMicrosoftMode").value === "disabled";
+  byId("saveClaudeDesktopConnectors").hidden = !saveConnectorsAvailable;
   byId("saveClaudeDesktopConnectors").textContent = claudeDesktopIntegration.connectorBusy ? "Saving…" : "Save connectors";
-  byId("saveClaudeDesktopConnectors").disabled = busy || connectorError || !connectorsAvailable;
+  byId("saveClaudeDesktopConnectors").disabled = busy || connectorError || !saveConnectorsAvailable;
   byId("saveClaudeDesktopConnectors").setAttribute("aria-busy", String(claudeDesktopIntegration.connectorBusy));
   if (connectorError) integrationMessage("claudeDesktopConnectorMessage", "The managed MCP array is invalid or uses a ModelGlot-reserved name. Review it in Claude Desktop's profile JSON; ModelGlot left it unchanged.", true);
   else if (byId("claudeDesktopConnectorMessage").classList.contains("error")) integrationMessage("claudeDesktopConnectorMessage", "");
@@ -2582,6 +2587,9 @@ byId("openClaudeDesktopIntegration").addEventListener("click", () => {
   }
   integrationMessage("claudeDesktopIntegrationDialogMessage", "");
   integrationMessage("claudeDesktopConnectorMessage", "");
+  if (!claudeDesktopIntegration.connected && !claudeDesktopIntegration.disconnectPending) {
+    claudeDesktopIntegration.connectors = emptyClaudeDesktopConnectors();
+  }
   claudeDesktopIntegration.connectorDirty = false;
   syncClaudeDesktopConnectorDraft();
   renderClaudeDesktopIntegration();
@@ -2595,7 +2603,10 @@ byId("confirmClaudeDesktopIntegration").addEventListener("click", async () => {
   integrationMessage("claudeDesktopIntegrationDialogMessage", "");
   integrationMessage("claudeDesktopIntegrationMessage", "");
   try {
-    const result = await api(`${claudeDesktopIntegrationPath}/${disconnect ? "disconnect" : "connect"}`, { method: "POST" });
+    const result = await api(`${claudeDesktopIntegrationPath}/${disconnect ? "disconnect" : "connect"}`, {
+      method: "POST",
+      body: disconnect ? undefined : JSON.stringify(claudeDesktopConnectorsPayload()),
+    });
     claudeDesktopIntegration.connectorDirty = false;
     applyClaudeDesktopStatus(result);
     claudeDesktopIntegrationDialog.close();
@@ -2623,15 +2634,7 @@ byId("claudeDesktopComposioEnabled").addEventListener("change", () => {
 });
 byId("claudeDesktopMicrosoftMode").addEventListener("change", () => {
   claudeDesktopIntegration.connectorDirty = true;
-  byId("claudeDesktopMicrosoftTenantId").value = "";
-  byId("claudeDesktopMicrosoftClientId").value = "";
-  renderClaudeDesktopIntegration();
 });
-for (const id of ["claudeDesktopMicrosoftTenantId", "claudeDesktopMicrosoftClientId"]) {
-  byId(id).addEventListener("input", () => {
-    claudeDesktopIntegration.connectorDirty = true;
-  });
-}
 byId("saveClaudeDesktopConnectors").addEventListener("click", async () => {
   if (byId("saveClaudeDesktopConnectors").disabled) return;
   claudeDesktopIntegration.checkRequest = null;
@@ -2640,18 +2643,10 @@ byId("saveClaudeDesktopConnectors").addEventListener("click", async () => {
   integrationMessage("claudeDesktopIntegrationDialogMessage", "");
   integrationMessage("claudeDesktopConnectorMessage", "");
   renderClaudeDesktopIntegration();
-  const mode = byId("claudeDesktopMicrosoftMode").value;
   try {
     const result = await api(`${claudeDesktopIntegrationPath}/connectors`, {
       method: "PUT",
-      body: JSON.stringify({
-        composio: { enabled: byId("claudeDesktopComposioEnabled").checked },
-        microsoft_365: {
-          mode,
-          tenant_id: mode === "disabled" ? "" : byId("claudeDesktopMicrosoftTenantId").value.trim(),
-          client_id: mode === "disabled" ? "" : byId("claudeDesktopMicrosoftClientId").value.trim(),
-        },
-      }),
+      body: JSON.stringify(claudeDesktopConnectorsPayload()),
     });
     claudeDesktopIntegration.connectorDirty = false;
     applyClaudeDesktopStatus(result);

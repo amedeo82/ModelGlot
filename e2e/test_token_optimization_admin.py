@@ -534,6 +534,15 @@ def test_token_optimization_layout_is_responsive(
     expect(page.locator("#tokenOptimizationRefresh")).to_be_visible()
     expect(page.locator(".token-optimization-methodology")).to_be_visible()
     expect(page.locator(".action-bar")).to_be_hidden()
+    for selector in (
+        "#usageDashboardTitle",
+        "#contextDashboardTitle",
+        "#usageTrendsTitle",
+    ):
+        expect(page.locator(selector)).to_have_css("font-size", "18px")
+        expect(page.locator(selector)).to_have_css("margin-bottom", "0px")
+    for selector in ("#requestContextSummary", "#codeContextSummary"):
+        expect(page.locator(selector)).to_have_css("line-height", "19.5px")
 
 
 def _usage_payload() -> _UsagePayload:

@@ -316,6 +316,35 @@ Example installation check:
 uvx --from "modelglot==X.Y.Z" modelglot-server --version
 ```
 
+## Component lifecycle (RTK, Headroom, Cua Driver)
+
+Optional components follow an ownership-aware lifecycle recorded in
+`~/.modelglot/optimizers.json` and managed by `modelglot-optimizers`:
+
+- **Pins** live in `src/modelglot/config/optimizer_pins.py`
+  (`RTK_VERSION`, `HEADROOM_VERSION`). The pinned versions are release-owned:
+  bump them in the same change that requires the newer component, and update
+  the pinned asset digests (`RTK_ASSETS`) together.
+- **Ownership** distinguishes `modelglot-managed` (ModelGlot installed the
+  artifact and recorded its identity: RTK records a SHA-256, Headroom the uv
+  package) from `external` (found on PATH). Updates and removals only touch
+  managed artifacts whose live identity still matches the manifest; external
+  and drifted installations are preserved.
+- **Cua Driver** is installed as a managed component through the official
+  installer with `-NoConnect -NoTest -NoAutoStart` (Windows) and
+  `--no-connect --no-test` (POSIX). Updates re-run the official installer and
+  removal runs the official scoped uninstaller; the component stays on the
+  vendor's stable channel instead of a release pin, so no version constant is
+  release-owned for it.
+- **Uninstall** removes managed components before `uv tool uninstall
+  modelglot`; a component-removal failure blocks the purge of `~/.modelglot`
+  so the manifest survives for retry. `--keep-optimizers` (`-KeepOptimizers`)
+  preserves managed components.
+- **Updates** (`modelglot-update`, the tray menu, and the system
+  notifications) update the core first in core-only mode
+  (`MODELGLOT_INSTALLER_CORE_ONLY=1`), then apply release-owned pins to
+  managed components. Component flags are rejected in core-only mode.
+
 ## Release changes to the pipeline
 
 Changes to the release system require focused contract tests and the complete

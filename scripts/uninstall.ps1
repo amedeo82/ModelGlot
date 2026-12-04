@@ -1,6 +1,7 @@
 param(
     [switch] $DryRun,
     [switch] $KeepIntegrations,
+    [switch] $KeepOptimizers,
     [switch] $Help,
     [Parameter(ValueFromRemainingArguments = $true)]
     [object[]] $RemainingArgs = @()
@@ -11,6 +12,32 @@ $ErrorActionPreference = "Stop"
 
 $PackageName = "modelglot"
 $ModelGlotHomeDirname = ".modelglot"
+$script:UiBlock = [string][char]0x2588
+$script:UiGlyph = [string][char]0x29BF
+$script:UiEmDash = [string][char]0x2014
+$script:UiMiddleDot = [string][char]0x00B7
+$script:UiCheck = [string][char]0x2713
+$script:UiHeavyCheck = [string][char]0x2714
+$script:UiRule = ([string][char]0x2500) * 54
+$script:UiToneRgb = @{
+    accent = @(34, 211, 238)
+    violet = @(139, 92, 246)
+    dim    = @(140, 160, 192)
+    white  = @(248, 250, 252)
+    ok     = @(61, 220, 151)
+    warn   = @(245, 180, 85)
+    fail   = @(242, 112, 138)
+}
+$script:UiToneConsole = @{
+    accent = "Cyan"
+    violet = "Magenta"
+    dim    = "DarkGray"
+    white  = "White"
+    ok     = "Green"
+    warn   = "Yellow"
+    fail   = "Red"
+}
+$script:UiVirtualTerminal = $null
 $ModelGlotAppUserModelId = "io.github.amedeo82.modelglot"
 $ModelGlotCommands = @(
     "modelglot-desktop",
@@ -27,6 +54,7 @@ $ModelGlotCommands = @(
     "modelglot-aider",
     "modelglot-agy",
     "modelglot-doctor",
+    "modelglot-optimizers",
     "modelglot-update",
     "modelglot-init"
 )
@@ -38,11 +66,13 @@ function Show-Usage {
 Usage: uninstall.ps1 [options]
 
 Removes the ModelGlot uv tools, then deletes ~/.modelglot/ after removal is verified.
+Removes RTK, Headroom and Cua Driver only when ModelGlot installed them; external installations are preserved.
 Does not remove uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, Antigravity CLI, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
   -DryRun                Print commands without running them.
   -KeepIntegrations      Leave editor/app integrations unchanged.
+  -KeepOptimizers        Keep ModelGlot-managed RTK, Headroom and Cua Driver installed.
   -Help                  Show this help text.
 "@
 }
@@ -51,7 +81,103 @@ function Write-Step {
     param([string] $Message)
 
     Write-Host ""
-    Write-Host "==> $Message"
+    Write-UiText -Text "==> $Message" -Tone "accent"
+}
+
+function Test-UiColorEnabled {
+    if ($env:NO_COLOR) { return $false }
+    if ($env:TERM -eq "dumb") { return $false }
+    if ([Console]::IsOutputRedirected) { return $false }
+    return $true
+}
+
+function Initialize-UiVirtualTerminal {
+    if ($null -ne $script:UiVirtualTerminal) { return $script:UiVirtualTerminal }
+    $script:UiVirtualTerminal = $false
+    try {
+        if (-not ("ModelGlot.Ui.Vt" -as [type])) {
+            Add-Type -Namespace "ModelGlot.Ui" -Name "Vt" -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+public static extern System.IntPtr GetStdHandle(int nStdHandle);
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+public static extern bool GetConsoleMode(System.IntPtr hConsoleHandle, out uint lpMode);
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+public static extern bool SetConsoleMode(System.IntPtr hConsoleHandle, uint dwMode);
+'@
+        }
+        $handle = [ModelGlot.Ui.Vt]::GetStdHandle(-11)
+        $mode = [uint32]0
+        if ([ModelGlot.Ui.Vt]::GetConsoleMode($handle, [ref]$mode)) {
+            if (($mode -band 4) -ne 0) {
+                $script:UiVirtualTerminal = $true
+            }
+            else {
+                $script:UiVirtualTerminal = [ModelGlot.Ui.Vt]::SetConsoleMode($handle, ($mode -bor 4))
+            }
+        }
+    }
+    catch {
+        $script:UiVirtualTerminal = $false
+    }
+    return $script:UiVirtualTerminal
+}
+
+function Write-UiText {
+    param(
+        [Parameter(Mandatory = $true)][string] $Text,
+        [string] $Tone = "accent",
+        [switch] $ErrorStream
+    )
+
+    if (-not (Test-UiColorEnabled)) {
+        Write-Host $Text
+        return
+    }
+    if (Initialize-UiVirtualTerminal) {
+        $rgb = $script:UiToneRgb[$Tone]
+        $escape = [char]27
+        $line = "$escape[38;2;$($rgb[0]);$($rgb[1]);$($rgb[2])m$Text$escape[0m"
+        if ($ErrorStream) {
+            [Console]::Error.WriteLine($line)
+        }
+        else {
+            [Console]::Out.WriteLine($line)
+        }
+        return
+    }
+    Write-Host $Text -ForegroundColor $script:UiToneConsole[$Tone]
+}
+
+function Write-UiCommand {
+    param([Parameter(Mandatory = $true)][string] $Text)
+
+    Write-UiText -Text $Text -Tone "dim"
+}
+
+function Write-UiHeader {
+    Write-UiText -Text "$($script:UiGlyph) MODELGLOT $($script:UiEmDash) UNINSTALL" -Tone "fail"
+    Write-UiText -Text $script:UiRule -Tone "dim"
+    Write-Host ""
+    if ($DryRun) {
+        Write-UiText -Text "Dry run: nothing will be removed from this computer." -Tone "warn"
+        Write-Host ""
+    }
+}
+
+function Write-UiImpactPanel {
+    Write-UiText -Text "  will be removed" -Tone "fail"
+    Write-UiText -Text "  $($script:UiMiddleDot) uv tools: modelglot-desktop, modelglot-server, modelglot-claude ... modelglot-agy (17 commands)" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) ModelGlot-managed RTK, Headroom and Cua Driver components" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) $env:USERPROFILE\$ModelGlotHomeDirname\  (logs, cache, local SQLite state)" -Tone "dim"
+    Write-Host ""
+    Write-UiText -Text "  will be kept" -Tone "ok"
+    Write-UiText -Text "  $($script:UiMiddleDot) uv | managed Python | Claude Code | Codex | Pi | OpenCode | Cline" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) Hermes | DSH | Grok | Muse | Aider | Antigravity | shared PATH entries" -Tone "dim"
+    Write-Host ""
 }
 
 function Format-Argument {
@@ -152,7 +278,7 @@ function Initialize-UvContext {
     Add-KnownUvPaths
 
     if ($DryRun) {
-        Write-Host "+ uv tool dir --bin"
+        Write-UiCommand "+ uv tool dir --bin"
         return
     }
 
@@ -163,7 +289,7 @@ function Initialize-UvContext {
     $script:UvPath = $uvCommand.Source
 
     $commandText = Format-Command -FilePath $script:UvPath -Arguments @("tool", "dir", "--bin")
-    Write-Host "+ $commandText"
+    Write-UiCommand "+ $commandText"
     $result = Invoke-NativeResult -FilePath $script:UvPath -Arguments @("tool", "dir", "--bin")
     if ($result.ExitCode -ne 0) {
         if (-not [string]::IsNullOrWhiteSpace($result.Output)) {
@@ -180,7 +306,7 @@ function Initialize-UvContext {
 function Uninstall-UvTool {
     param([string] $PackageName)
 
-    Write-Host "+ uv tool uninstall $PackageName"
+    Write-UiCommand "+ uv tool uninstall $PackageName"
     if ($DryRun) {
         return
     }
@@ -215,7 +341,7 @@ function Disconnect-ModelGlotIntegrations {
         return
     }
     if ($DryRun) {
-        Write-Host "+ modelglot-doctor --disconnect-integrations"
+        Write-UiCommand "+ modelglot-doctor --disconnect-integrations"
         return
     }
     $doctorPath = $null
@@ -229,7 +355,7 @@ function Disconnect-ModelGlotIntegrations {
     if (-not $doctorPath) {
         throw "ModelGlot's integration cleanup command is unavailable. Update ModelGlot first, or disconnect editor/app integrations manually and rerun with -KeepIntegrations. ModelGlot data was not deleted."
     }
-    Write-Host "+ $(Format-Command -FilePath $doctorPath -Arguments @('--disconnect-integrations'))"
+    Write-UiCommand "+ $(Format-Command -FilePath $doctorPath -Arguments @('--disconnect-integrations'))"
     $result = Invoke-NativeResult -FilePath $doctorPath -Arguments @("--disconnect-integrations")
     if (-not [string]::IsNullOrWhiteSpace($result.Output)) {
         Write-Host $result.Output
@@ -241,7 +367,7 @@ function Disconnect-ModelGlotIntegrations {
 
 function Confirm-ModelGlotCommandsRemoved {
     if ($DryRun) {
-        Write-Host "+ verify all ModelGlot entry points are absent from the uv tool bin directory"
+        Write-UiCommand "+ verify all ModelGlot entry points are absent from the uv tool bin directory"
         return
     }
 
@@ -314,7 +440,7 @@ function Remove-ModelGlotDesktopShortcuts {
             Write-Host "A shortcut not managed by ModelGlot exists at $shortcutPath; leaving it unchanged."
             continue
         }
-        Write-Host "+ Remove-Item -LiteralPath $(Format-Argument $shortcutPath) -Force"
+        Write-UiCommand "+ Remove-Item -LiteralPath $(Format-Argument $shortcutPath) -Force"
         if (-not $DryRun) {
             Remove-Item -LiteralPath $shortcutPath -Force
         }
@@ -326,9 +452,43 @@ function Remove-ModelGlotAppUserModelId {
     if (-not (Test-Path -LiteralPath $registryPath)) {
         return
     }
-    Write-Host "+ Remove-Item -LiteralPath $(Format-Argument $registryPath) -Force"
+    Write-UiCommand "+ Remove-Item -LiteralPath $(Format-Argument $registryPath) -Force"
     if (-not $DryRun) {
         Remove-Item -LiteralPath $registryPath -Force
+    }
+}
+
+function Remove-ManagedComponents {
+    if ($KeepOptimizers) {
+        Write-Host "Keeping ModelGlot-managed RTK, Headroom and Cua Driver components."
+        return
+    }
+    $manager = $null
+    if (-not [string]::IsNullOrWhiteSpace($script:UvToolBin)) {
+        $managerPath = Join-Path $script:UvToolBin "modelglot-optimizers"
+        $manager = Get-Command $managerPath -CommandType Application -ErrorAction SilentlyContinue
+    }
+    if (-not $manager -and -not $DryRun) {
+        Write-Host "No ModelGlot component manager found; skipping managed component removal."
+        return
+    }
+    $managerSource = if ($manager) { $manager.Source } else { "<uv-tool-bin>\modelglot-optimizers" }
+    Write-UiCommand "+ $(Format-Command -FilePath $managerSource -Arguments @("remove"))"
+    if ($DryRun) {
+        return
+    }
+    $componentError = $null
+    try {
+        & $managerSource remove
+        if ($LASTEXITCODE -ne 0) {
+            $componentError = "exit code $LASTEXITCODE"
+        }
+    }
+    catch {
+        $componentError = $_.Exception.Message
+    }
+    if ($componentError) {
+        throw "Managed component removal failed ($componentError). ~/.modelglot was not deleted. Correct the reported problem and retry, or rerun with -KeepOptimizers to keep the components."
     }
 }
 
@@ -346,7 +506,7 @@ function Purge-ModelGlotHome {
         "-Recurse",
         "-Force"
     ) -join " "
-    Write-Host "+ $commandText"
+    Write-UiCommand "+ $commandText"
     if ($DryRun) {
         return
     }
@@ -369,6 +529,9 @@ if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
     throw "USERPROFILE is not set; cannot locate ModelGlot data."
 }
 
+Write-UiHeader
+Write-UiImpactPanel
+
 Write-Step "Checking for running ModelGlot processes"
 Assert-NoModelGlotProcessesRunning
 
@@ -377,6 +540,9 @@ Initialize-UvContext
 
 Write-Step "Disconnecting ModelGlot editor/app integrations"
 Disconnect-ModelGlotIntegrations
+
+Write-Step "Removing ModelGlot-managed components"
+Remove-ManagedComponents
 
 Write-Step "Removing ModelGlot uv tools"
 Uninstall-ModelGlot
@@ -395,9 +561,10 @@ Purge-ModelGlotHome
 
 Write-Host ""
 if ($DryRun) {
-    Write-Host "Dry run complete. No changes were made."
+    Write-UiText -Text "Dry run complete. No changes were made." -Tone "warn"
 }
 else {
-    Write-Host "ModelGlot has been removed and verified."
-    Write-Host "uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, the uv-managed Python runtime, and shared PATH entries were left installed."
+    Write-UiText -Text "$($script:UiHeavyCheck) MODELGLOT has been uninstalled.  Your agents stay installed." -Tone "ok"
+    Write-UiText -Text "ModelGlot-managed RTK, Headroom and Cua Driver components were removed; external installations were left in place." -Tone "dim"
+    Write-UiText -Text "uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, the uv-managed Python runtime, and shared PATH entries were left installed." -Tone "dim"
 }

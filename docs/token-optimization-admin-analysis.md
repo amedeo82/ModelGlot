@@ -1,9 +1,10 @@
 # Analysis: Token Optimization and Usage in the Admin Dashboard
 
-Status: implemented (S0–S4.2); approximate cost estimation (S4.3) deliberately disabled
+Status: functional S0–S4.2 and S4.4 implemented; S4.5 verification and Wave 5 follow-ups open; approximate cost estimation (S4.3) deliberately disabled
+Index: [`implementation-plan-index.md`](implementation-plan-index.md) (TOKEN)
 Scope: analyzed at commit `085059d0` on 2026-11-16; integration points and schemas
-revalidated at commit `4946962c` on 2026-11-17; current state revalidated on `main`
-at commit `11364459` on 2026-11-29
+revalidated at commit `4946962c` on 2026-11-17; current state revalidated statically on `main`
+at commit `35aa22e3` on 2026-11-30
 Audience: maintainers and contributors
 
 This document assesses whether ModelGlot can expose RTK and Headroom
