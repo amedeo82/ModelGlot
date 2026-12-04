@@ -125,7 +125,9 @@ jobs:
     name: pytest (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: prepare-shards
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    # The timer includes the wait for a hosted runner. macOS runners saturate
+    # for hours, so the cap must cover the queue wait, not just the run.
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -182,7 +184,8 @@ jobs:
     name: playwright (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: prepare-shards
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    # Same as pytest-shards: cover the macOS runner queue wait.
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
