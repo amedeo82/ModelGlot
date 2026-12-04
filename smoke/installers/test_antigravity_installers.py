@@ -170,7 +170,7 @@ def test_agy_selection_preserves_native_settings_and_verifies_modelglot(
         "y" if selected and command == "agy" else "n"
         for command in CODING_AGENTS
         if selected or command != "opencode"
-    ] + ["n"]
+    ] + ["n", "n"]
     result = (
         agy_harness.run_interactive(answers)
         if isinstance(agy_harness, PowerShellHarness)

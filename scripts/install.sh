@@ -19,10 +19,22 @@ RTK_VERSION="0.44.2"
 HEADROOM_PACKAGE="headroom-ai[mcp]==0.40.0"
 RTK_RELEASE_BASE_URL="https://github.com/rtk-ai/rtk/releases/download/v$RTK_VERSION"
 UV_INSTALL_URL="https://astral.sh/uv/install.sh"
+CUA_INSTALL_URL="https://cua.ai/driver/install.sh"
 MODELGLOT_REPOSITORY="https://github.com/amedeo82/ModelGlot"
 MODELGLOT_RAW_BASE="https://raw.githubusercontent.com/amedeo82/ModelGlot"
 MODELGLOT_GIT_BASE="$MODELGLOT_REPOSITORY.git"
 MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-update modelglot-init"
+UI_WORDMARK_1="█   █  ███  ████  █████ █      ████ █      ███  █████"
+UI_WORDMARK_2="██ ██ █   █ █   █ █     █     █     █     █   █   █  "
+UI_WORDMARK_3="█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  "
+UI_WORDMARK_4="█   █ █   █ █   █ █     █     █   █ █     █   █   █  "
+UI_WORDMARK_5="█   █  ███  ████  █████ █████  ███  █████  ███    █  "
+UI_SUBTITLE="Open-source local control plane for coding agents and AI clients."
+UI_TAGLINE="Four API protocols · 61 providers · resilient routing · browser sessions · messaging"
+UI_METADATA_1="AGPL-3.0"
+UI_METADATA_2="Python 3.14"
+UI_METADATA_3="12 harnesses"
+UI_URL="https://github.com/amedeo82/ModelGlot"
 
 dry_run=0
 update_only=0
@@ -45,6 +57,7 @@ install_muse=1
 install_aider=1
 install_agy=1
 enable_rtk_headroom=0
+enable_cua_driver=0
 torch_backend=""
 temporary_file=""
 temporary_binary=""
@@ -52,6 +65,10 @@ tool_bin=""
 pi_available=0
 rtk_path=""
 headroom_path=""
+cua_path=""
+rtk_ownership=external
+headroom_ownership=external
+cua_ownership=external
 install_log=""
 install_log_warning=0
 install_report_started=0
@@ -81,6 +98,7 @@ Options:
   --voice-local            Install local Whisper voice transcription support.
   --torch-backend VALUE    Use a uv PyTorch backend, such as cu130. Requires local voice.
   --rtk-headroom           Install and configure RTK + Headroom token optimization.
+  --cua-driver             Install the recommended Cua Driver computer use component.
   --update                 Skip when ModelGlot is already this release or newer.
   --dry-run                Print commands without running them.
   --help                   Show this help text.
@@ -91,6 +109,123 @@ fail() {
     write_install_log "error: $*"
     printf 'error: %s\n' "$*" >&2
     exit 1
+}
+
+ui_supports_color() {
+    [ -t 1 ] || return 1
+    [ -z "${NO_COLOR:-}" ] || return 1
+    case "${TERM:-}" in
+        dumb) return 1 ;;
+    esac
+    return 0
+}
+
+ui_supports_truecolor() {
+    case "${COLORTERM:-}" in
+        truecolor|24bit) return 0 ;;
+    esac
+    case "${TERM:-}" in
+        *256color*|*truecolor*|*direct*) return 0 ;;
+    esac
+    return 1
+}
+
+ui_tone_color() {
+    case "$1" in
+        accent)
+            if ui_supports_truecolor; then printf '\033[38;2;34;211;238m'; else printf '\033[36m'; fi
+            ;;
+        violet)
+            if ui_supports_truecolor; then printf '\033[38;2;139;92;246m'; else printf '\033[35m'; fi
+            ;;
+        dim)
+            if ui_supports_truecolor; then printf '\033[38;2;140;160;192m'; else printf '\033[90m'; fi
+            ;;
+        white)
+            if ui_supports_truecolor; then printf '\033[38;2;248;250;252m'; else printf '\033[97m'; fi
+            ;;
+        ok)
+            if ui_supports_truecolor; then printf '\033[38;2;61;220;151m'; else printf '\033[32m'; fi
+            ;;
+        warn)
+            if ui_supports_truecolor; then printf '\033[38;2;245;180;85m'; else printf '\033[33m'; fi
+            ;;
+        fail)
+            if ui_supports_truecolor; then printf '\033[38;2;242;112;138m'; else printf '\033[31m'; fi
+            ;;
+        *)
+            printf '\033[0m'
+            ;;
+    esac
+}
+
+ui_paint() {
+    # $1: tone, $2: text
+    if ui_supports_color; then
+        printf '%s%s\033[0m\n' "$(ui_tone_color "$1")" "$2"
+    else
+        printf '%s\n' "$2"
+    fi
+}
+
+ui_rule() {
+    ui_paint dim "──────────────────────────────────────────────────────"
+}
+
+ui_metadata_line() {
+    version_label=$1
+    if ui_supports_color; then
+        dim=$(ui_tone_color dim)
+        accent=$(ui_tone_color accent)
+        printf '%s──\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m\n' \
+            "$dim" \
+            "$accent" "$UI_METADATA_1" \
+            "$dim" \
+            "$accent" "$UI_METADATA_2" \
+            "$dim" \
+            "$accent" "$UI_METADATA_3" \
+            "$accent" "$version_label"
+    else
+        printf '── %s · %s · %s · %s\n' \
+            "$UI_METADATA_1" "$UI_METADATA_2" "$UI_METADATA_3" "$version_label"
+    fi
+}
+
+ui_version_label() {
+    if [ -n "$modelglot_install_version" ]; then
+        printf 'v%s' "$modelglot_install_version"
+    else
+        printf 'local preview'
+    fi
+}
+
+ui_banner() {
+    if ui_supports_color && ui_supports_truecolor; then
+        printf '\033[38;2;34;211;238m%s\033[0m\n' "$UI_WORDMARK_1"
+        printf '\033[38;2;56;182;242m%s\033[0m\n' "$UI_WORDMARK_2"
+        printf '\033[38;2;106;157;245m%s\033[0m\n' "$UI_WORDMARK_3"
+        printf '\033[38;2;139;92;246m%s\033[0m\n' "$UI_WORDMARK_4"
+        printf '\033[38;2;124;77;237m%s\033[0m\n' "$UI_WORDMARK_5"
+    elif ui_supports_color; then
+        printf '\033[36m%s\033[0m\n' "$UI_WORDMARK_1"
+        printf '\033[36m%s\033[0m\n' "$UI_WORDMARK_2"
+        printf '\033[36m%s\033[0m\n' "$UI_WORDMARK_3"
+        printf '\033[35m%s\033[0m\n' "$UI_WORDMARK_4"
+        printf '\033[35m%s\033[0m\n' "$UI_WORDMARK_5"
+    else
+        printf '%s\n%s\n%s\n%s\n%s\n' "$UI_WORDMARK_1" "$UI_WORDMARK_2" "$UI_WORDMARK_3" "$UI_WORDMARK_4" "$UI_WORDMARK_5"
+    fi
+    printf '\n'
+    ui_paint white "$UI_SUBTITLE"
+    ui_paint dim "$UI_TAGLINE"
+    printf '\n'
+    ui_metadata_line "$(ui_version_label)"
+    ui_paint dim "$UI_URL"
+    printf '\n'
+    if [ "$dry_run" -eq 1 ]; then
+        ui_paint warn "Dry run: no installation, download or system change will happen."
+        printf '\n'
+    fi
 }
 
 write_install_log() {
@@ -143,7 +278,11 @@ start_install_step() {
     write_install_log "Starting: $1"
     if [ "$install_stage_count" -gt 0 ]; then
         install_stage_number=$((install_stage_number + 1))
-        printf '\n[%s/%s] %s\n' "$install_stage_number" "$install_stage_count" "${2:-$1}"
+        if ui_supports_color; then
+            printf '\n[%s/%s] \033[36m%s\033[0m\n' "$install_stage_number" "$install_stage_count" "${2:-$1}"
+        else
+            printf '\n[%s/%s] %s\n' "$install_stage_number" "$install_stage_count" "${2:-$1}"
+        fi
     fi
 }
 
@@ -182,6 +321,7 @@ print_installer_retry() {
         shell_quote "$torch_backend"
     fi
     [ "$enable_rtk_headroom" -eq 0 ] || printf ' --rtk-headroom'
+    [ "$enable_cua_driver" -eq 0 ] || printf ' --cua-driver'
     printf '\n'
 }
 
@@ -236,7 +376,13 @@ prompt_yes_no() {
     esac
 
     while :; do
-        printf '%s %s ' "$question" "$prompt" >&4
+        if ui_supports_color; then
+            printf '%s%s%s %s%s%s ' \
+                "$(ui_tone_color accent)" "$question" "$(ui_tone_color dim)" \
+                "$(ui_tone_color accent)" "$prompt" "$(ui_tone_color dim)" >&4
+        else
+            printf '%s %s ' "$question" "$prompt" >&4
+        fi
         if ! IFS= read -r answer <&3; then
             fail "Could not read the installer selection."
         fi
@@ -288,7 +434,7 @@ find_installed_coding_agent() (
 
 select_coding_agent() {
     if find_installed_coding_agent "$1" >/dev/null; then
-        printf '%s already installed; will verify.\n' "$2" >&4
+        ui_paint dim "$2 already installed; will verify." >&4
         return 0
     fi
     prompt_yes_no "Install $2 for $3?"
@@ -376,12 +522,22 @@ choose_coding_agents() {
         fi
     fi
 
+    if [ "$enable_cua_driver" -eq 0 ]; then
+        if prompt_yes_no "Install recommended Cua Driver computer use?" yes; then
+            enable_cua_driver=1
+        fi
+    fi
+
     exec 3<&-
     exec 4>&-
 }
 
 step() {
-    printf '\n==> %s\n' "$1"
+    if ui_supports_color; then
+        printf '\n\033[36m==> %s\033[0m\n' "$1"
+    else
+        printf '\n==> %s\n' "$1"
+    fi
 }
 
 quote_arg() {
@@ -397,12 +553,11 @@ quote_arg() {
 }
 
 print_command() {
-    printf '+'
+    command_line="+"
     for arg in "$@"; do
-        printf ' '
-        quote_arg "$arg"
+        command_line="$command_line $(quote_arg "$arg")"
     done
-    printf '\n'
+    ui_paint dim "$command_line"
 }
 
 run() {
@@ -770,8 +925,10 @@ install_rtk() {
 
 ensure_rtk() {
     if command -v rtk >/dev/null 2>&1; then
+        rtk_ownership=external
         printf 'RTK already found on PATH; verifying it without updating it.\n'
     else
+        rtk_ownership=modelglot-managed
         install_rtk
         add_known_bin_directories
     fi
@@ -830,9 +987,11 @@ configure_rtk_for_selected_agents() {
 
 ensure_headroom() {
     if command -v headroom >/dev/null 2>&1; then
+        headroom_ownership=external
         headroom_path=$(command -v headroom)
         printf 'Headroom already found on PATH; verifying it without updating it.\n'
     else
+        headroom_ownership=modelglot-managed
         run uv tool install --python "$PYTHON_VERSION" "$HEADROOM_PACKAGE"
         if [ "$dry_run" -eq 1 ]; then
             headroom_path="<uv-tool-bin>/headroom"
@@ -844,6 +1003,109 @@ ensure_headroom() {
     fi
     run "$headroom_path" --version
     run "$headroom_path" mcp install --help
+}
+
+install_cua_driver() {
+    if [ "$dry_run" -eq 1 ]; then
+        print_command /bin/bash -c "$(curl -fsSL "$CUA_INSTALL_URL")" \
+            cua-driver-install --no-connect --no-test
+        return 0
+    fi
+    download_and_run "$CUA_INSTALL_URL" bash "Cua Driver" 0 --no-connect --no-test
+}
+
+ensure_cua_driver() {
+    if command -v cua-driver >/dev/null 2>&1; then
+        cua_ownership=external
+        install_step_outcome=Reused
+        printf 'Cua Driver already found on PATH; verifying it without updating it.\n'
+    else
+        cua_ownership=modelglot-managed
+        install_cua_driver
+        add_known_bin_directories
+    fi
+
+    verify_command cua-driver "Cua Driver"
+    cua_path=$(command -v cua-driver 2>/dev/null) || cua_path=""
+}
+
+register_component_record() {
+    register_tool=$1
+    register_method=$2
+    register_path=$3
+    register_ownership=$4
+    shift 4
+    if [ "$dry_run" -eq 1 ]; then
+        print_command "<uv-tool-bin>/modelglot-optimizers" register \
+            --tool "$register_tool" \
+            --ownership "$register_ownership" \
+            --path "$register_path" \
+            --method "$register_method" "$@"
+        return 0
+    fi
+    if [ -z "$tool_bin" ]; then
+        add_uv_tool_bin_directory
+    fi
+    register_manager="$tool_bin/modelglot-optimizers"
+    if [ ! -x "$register_manager" ]; then
+        printf 'warning: The ModelGlot component manager is unavailable; %s ownership was not recorded.\n' "$register_tool"
+        return 0
+    fi
+    run "$register_manager" register \
+        --tool "$register_tool" \
+        --ownership "$register_ownership" \
+        --path "$register_path" \
+        --method "$register_method" "$@"
+}
+
+rtk_configured_agents() {
+    rtk_agents=""
+    [ "$install_claude" -eq 0 ] || rtk_agents="$rtk_agents claude"
+    [ "$install_codex" -eq 0 ] || rtk_agents="$rtk_agents codex"
+    if [ "$install_pi" -eq 1 ] && [ "$pi_available" -eq 1 ]; then
+        rtk_agents="$rtk_agents pi"
+    fi
+    printf '%s' "$rtk_agents"
+}
+
+headroom_configured_agents() {
+    headroom_agents=""
+    [ "$install_claude" -eq 0 ] || headroom_agents="$headroom_agents claude"
+    [ "$install_codex" -eq 0 ] || headroom_agents="$headroom_agents codex"
+    [ "$install_grok" -eq 0 ] || headroom_agents="$headroom_agents grok"
+    printf '%s' "$headroom_agents"
+}
+
+register_rtk_record() {
+    [ "$enable_rtk_headroom" -eq 1 ] || return 0
+    if [ "$dry_run" -eq 1 ]; then
+        register_component_record rtk github-release "${rtk_path:-<path-to-rtk>}" \
+            "$rtk_ownership" --sha256 <sha256-of-rtk> --config $(rtk_configured_agents)
+        return 0
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        rtk_record_sha256=$(sha256sum "$rtk_path") || fail "Could not hash the installed RTK executable."
+    else
+        rtk_record_sha256=$(shasum -a 256 "$rtk_path") || fail "Could not hash the installed RTK executable."
+    fi
+    rtk_record_sha256=${rtk_record_sha256%% *}
+    register_component_record rtk github-release "$rtk_path" "$rtk_ownership" \
+        --sha256 "$rtk_record_sha256" --config $(rtk_configured_agents)
+}
+
+register_headroom_record() {
+    [ "$enable_rtk_headroom" -eq 1 ] || return 0
+    register_component_record headroom uv-tool "${headroom_path:-<path-to-headroom>}" \
+        "$headroom_ownership" \
+        --python "$PYTHON_VERSION" \
+        --config $(headroom_configured_agents)
+}
+
+register_cua_record() {
+    [ "$enable_cua_driver" -eq 1 ] || return 0
+    register_component_record cua_driver cua-installer "${cua_path:-<path-to-cua-driver>}" \
+        "$cua_ownership" \
+        --home "${CUA_DRIVER_RS_HOME:-${HOME:-}/.cua-driver}"
 }
 
 configure_headroom_for_selected_agents() {
@@ -1571,9 +1833,9 @@ ensure_uv() {
     if [ "$dry_run" -eq 1 ]; then
         if command -v uv >/dev/null 2>&1; then
             print_command uv --version
-            printf 'A compatible existing uv will be left unchanged; an obsolete one will be replaced by the standalone installer.\n'
+            ui_paint dim "A compatible existing uv will be left unchanged; an obsolete one will be replaced by the standalone installer."
         else
-            printf 'uv is not installed; the current standalone uv would be installed.\n'
+            ui_paint dim "uv is not installed; the current standalone uv would be installed."
             download_and_run "$UV_INSTALL_URL" sh "uv"
             verify_uv
         fi
@@ -1626,6 +1888,9 @@ parse_args() {
                 ;;
             --rtk-headroom)
                 enable_rtk_headroom=1
+                ;;
+            --cua-driver)
+                enable_cua_driver=1
                 ;;
             --dry-run)
                 dry_run=1
@@ -1924,6 +2189,13 @@ load_toolchain() {
 
 parse_args "$@"
 validate_args
+core_only=${MODELGLOT_INSTALLER_CORE_ONLY:-0}
+if [ "$core_only" = "1" ]; then
+    if [ "$enable_rtk_headroom" -eq 1 ] || [ "$enable_cua_driver" -eq 1 ] ||
+        [ "$voice_local" -eq 1 ] || [ -n "$torch_backend" ]; then
+        fail "Core-only updates cannot install optional components. Run the installer without --update to change components."
+    fi
+fi
 if [ "$dry_run" -eq 0 ]; then
     # Consume this invocation's handoff before any prerequisite processes run.
     installer_release=${_MODELGLOT_INSTALLER_RELEASE:-}
@@ -1937,6 +2209,7 @@ if [ "$dry_run" -eq 0 ]; then
 fi
 initialize_install_log
 if [ "$dry_run" -eq 0 ]; then install_report_started=1; fi
+ui_banner
 start_install_step Preflight
 # Preserve the user's winning command before adding installer search paths.
 original_opencode_path=$(command -v opencode || true)
@@ -1959,11 +2232,23 @@ if ! installer_is_interactive && ! command -v dsh >/dev/null 2>&1; then
     fi
 fi
 
-if installer_is_interactive; then
+if installer_is_interactive && [ "$core_only" != "1" ]; then
     step "Choosing coding agents"
     choose_coding_agents /dev/tty /dev/tty
 fi
 
+if [ "$core_only" = "1" ]; then
+    ui_paint accent "Installation plan:"
+    ui_paint dim "  Install or update ModelGlot (core only)."
+    ui_paint dim "Press Ctrl+C to cancel. You can rerun the installer afterward."
+    pending_steps="uv
+ModelGlot package
+PATH configuration
+ModelGlot verification
+"
+    [ "$(uname -s)" != Darwin ] || pending_steps="${pending_steps}Desktop integration
+"
+else
 pending_steps=$(
     [ "$install_claude" -eq 0 ] || printf 'Claude Code\n'
     [ "$install_codex" -eq 0 ] || printf 'Codex\n'
@@ -1977,26 +2262,35 @@ pending_steps=$(
     [ "$install_aider" -eq 0 ] || printf 'Aider\n'
     [ "$install_agy" -eq 0 ] || printf 'Antigravity CLI\n'
 )
-printf '\nInstallation plan:\n  Install or update ModelGlot.\n  Verify or install: '
-printf '%s\n' "$pending_steps" | while IFS= read -r agent; do
-    printf '%s%s' "${separator:-}" "$agent"
-    separator=', '
-done
 printf '\n'
-[ "$voice_local" -eq 0 ] || printf '  Include local voice support.\n'
-[ -z "$torch_backend" ] || printf '  PyTorch backend: %s\n' "$torch_backend"
-[ "$enable_rtk_headroom" -eq 0 ] || printf '  Run RTK + Headroom setup for supported selected agents.\n'
-printf 'Press Ctrl+C to cancel. You can rerun the installer afterward.\n'
+ui_paint accent "Installation plan:"
+ui_paint dim "  Install or update ModelGlot."
+selected_agents=$(printf '%s\n' "$pending_steps" | while IFS= read -r agent; do
+    [ -n "$agent" ] || continue
+    if [ -n "${separator:-}" ]; then printf '%s' "$separator"; fi
+    printf '%s' "$agent"
+    separator=', '
+done)
+ui_paint dim "  Verify or install: $selected_agents"
+[ "$voice_local" -eq 0 ] || ui_paint dim "  Include local voice support."
+[ -z "$torch_backend" ] || ui_paint dim "  PyTorch backend: $torch_backend"
+[ "$enable_rtk_headroom" -eq 0 ] || ui_paint dim "  Run RTK + Headroom setup for supported selected agents."
+[ "$enable_cua_driver" -eq 0 ] || ui_paint dim "  Install the recommended Cua Driver computer use component."
+ui_paint dim "Press Ctrl+C to cancel. You can rerun the installer afterward."
 pending_steps=$(printf 'uv\n%s\nModelGlot package\nPATH configuration\nModelGlot verification\n' "$pending_steps"
     [ "$(uname -s)" != Darwin ] || printf 'Desktop integration\n'
+    [ "$enable_cua_driver" -eq 0 ] || printf 'Cua Driver\n'
     [ "$enable_rtk_headroom" -eq 0 ] || printf 'Headroom verification\nRTK configuration\nHeadroom configuration\n'
 )
+fi
 install_stage_count=$(printf '%s\n' "$pending_steps" | wc -l)
 
 step "Checking installation prerequisites"
 require_command curl
-if [ "$install_claude" -eq 1 ] || [ "$install_opencode" -eq 1 ] || [ "$install_hermes" -eq 1 ] || [ "$install_grok" -eq 1 ] || [ "$install_muse" -eq 1 ] || [ "$install_agy" -eq 1 ]; then
-    require_command bash
+if [ "$core_only" != "1" ]; then
+    if [ "$install_claude" -eq 1 ] || [ "$install_opencode" -eq 1 ] || [ "$install_hermes" -eq 1 ] || [ "$install_grok" -eq 1 ] || [ "$install_muse" -eq 1 ] || [ "$install_agy" -eq 1 ]; then
+        require_command bash
+    fi
 fi
 require_command sh
 require_command mktemp
@@ -2009,7 +2303,7 @@ if [ "$enable_rtk_headroom" -eq 1 ] && ! command -v rtk >/dev/null 2>&1; then
     fi
 fi
 
-if [ "$dry_run" -eq 0 ]; then
+if [ "$dry_run" -eq 0 ] && [ "$core_only" != "1" ]; then
     # Pi can bootstrap Node/npm before the dependent agents are installed.
     if [ "$install_pi" -eq 0 ] || find_installed_coding_agent pi >/dev/null; then
         if [ "$install_dsh" -eq 1 ]; then require_dsh_toolchain; fi
@@ -2025,7 +2319,9 @@ fi
 start_install_step uv "Ensuring uv $MIN_UV_VERSION or newer is installed"
 ensure_uv
 
-ensure_selected_coding_agents
+if [ "$core_only" != "1" ]; then
+    ensure_selected_coding_agents
+fi
 
 start_install_step "ModelGlot package" "Installing or updating ModelGlot"
 install_modelglot
@@ -2037,16 +2333,27 @@ if [ "$(uname -s)" = "Darwin" ]; then
     install_macos_desktop_app
     desktop_ready=1
 fi
+if [ "$enable_cua_driver" -eq 1 ]; then
+    start_install_step "Cua Driver" "Installing or verifying Cua Driver"
+    ensure_cua_driver
+    register_cua_record
+fi
 if [ "$enable_rtk_headroom" -eq 1 ]; then
     start_install_step "Headroom verification"
     ensure_headroom
+    register_headroom_record
     start_install_step "RTK configuration"
     configure_rtk_for_selected_agents
+    register_rtk_record
     start_install_step "Headroom configuration"
     configure_headroom_for_selected_agents
 fi
 complete_install_step
 
 if [ "$dry_run" -eq 1 ]; then
-    printf '\nDry run complete. No changes were made.\n'
+    if ui_supports_color; then
+        printf '\n\033[38;2;245;180;85mDry run complete. No changes were made.\033[0m\n'
+    else
+        printf '\nDry run complete. No changes were made.\n'
+    fi
 fi

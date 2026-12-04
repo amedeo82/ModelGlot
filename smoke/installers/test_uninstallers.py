@@ -21,6 +21,7 @@ MODELGLOT_COMMANDS = (
     "modelglot-aider",
     "modelglot-agy",
     "modelglot-doctor",
+    "modelglot-optimizers",
     "modelglot-update",
     "modelglot-init",
 )
@@ -186,6 +187,17 @@ fi
 echo "Disconnected recognized ModelGlot editor/app integrations."
 """,
     )
+    _write_executable(
+        tool_bin / "modelglot-optimizers",
+        """#!/bin/sh
+echo "optimizers:$*" >> "$CALL_LOG"
+if [ "$FAIL_STEP" = "optimizers-remove" ]; then
+    echo "simulated managed component removal failure" >&2
+    exit 47
+fi
+exit 0
+""",
+    )
 
     _write_executable(bin_dir / "claude", "#!/bin/sh\nexit 0\n")
     _write_executable(bin_dir / "codex", "#!/bin/sh\nexit 0\n")
@@ -243,7 +255,7 @@ if [ "${1:-}" = "tool" ] && [ "${2:-}" = "uninstall" ]; then
         printf 'Tool `%s` is not installed\n' "${3:-}" >&2
         exit 2
     fi
-    for name in modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-update modelglot-init; do
+    for name in modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-update modelglot-init; do
         /bin/rm -f "$FAKE_TOOL_BIN/$name"
     done
     echo "Uninstalled ${3:-}"
@@ -335,7 +347,7 @@ def test_uninstall_sh_removes_only_modelglot_and_preserves_upstream(
     result = posix_uninstall_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "ModelGlot has been removed and verified." in result.stdout
+    assert "MODELGLOT has been uninstalled." in result.stdout
     assert not posix_uninstall_harness.modelglot_home.exists()
     assert all(
         not (posix_uninstall_harness.tool_bin / name).exists()
@@ -375,6 +387,7 @@ def test_uninstall_sh_removes_only_modelglot_and_preserves_upstream(
     assert posix_uninstall_harness.calls() == [
         "uv:tool dir --bin",
         "doctor:--disconnect-integrations",
+        "optimizers:remove",
         "uv:tool uninstall modelglot",
         f"rm:-f {posix_uninstall_harness.home / 'Desktop' / 'ModelGlot.app'}",
         f"rm:-rf {posix_uninstall_harness.home / 'Applications' / 'ModelGlot.app'}",
@@ -440,7 +453,7 @@ def test_uninstall_sh_preserves_tool_and_config_when_cleanup_is_unconfirmed(
     assert posix_uninstall_harness.calls() == ["uv:tool dir --bin"] + (
         [] if failure == "missing-helper" else ["doctor:--disconnect-integrations"]
     )
-    assert "ModelGlot has been removed and verified." not in result.stdout
+    assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
 def test_uninstall_sh_can_explicitly_keep_integrations_without_cleanup_helper(
@@ -456,11 +469,39 @@ def test_uninstall_sh_can_explicitly_keep_integrations_without_cleanup_helper(
     )
     assert posix_uninstall_harness.calls()[:2] == [
         "uv:tool dir --bin",
-        "uv:tool uninstall modelglot",
+        "optimizers:remove",
     ]
     assert not any(
         call.startswith("doctor:") for call in posix_uninstall_harness.calls()
     )
+
+
+def test_uninstall_sh_keeps_components_when_keep_optimizers_is_set(
+    posix_uninstall_harness: PosixUninstallHarness,
+) -> None:
+    result = posix_uninstall_harness.run("--keep-optimizers")
+
+    assert result.returncode == 0, result.stderr
+    assert "Keeping ModelGlot-managed RTK, Headroom and Cua Driver components." in (
+        result.stdout
+    )
+    assert not any(
+        call.startswith("optimizers:") for call in posix_uninstall_harness.calls()
+    )
+    assert not posix_uninstall_harness.modelglot_home.exists()
+
+
+def test_uninstall_sh_blocks_purge_when_component_removal_fails(
+    posix_uninstall_harness: PosixUninstallHarness,
+) -> None:
+    result = posix_uninstall_harness.run(fail_step="optimizers-remove")
+
+    assert result.returncode != 0
+    assert posix_uninstall_harness.modelglot_home.exists()
+    assert "--keep-optimizers" in result.stderr
+    assert "optimizers:remove" in posix_uninstall_harness.calls()
+    assert not any(call.startswith("rm:") for call in posix_uninstall_harness.calls())
+    assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
 def test_uninstall_sh_does_not_purge_when_tool_and_cleanup_helper_are_absent(
@@ -533,7 +574,7 @@ def test_uninstall_sh_preserves_config_when_tool_removal_is_unconfirmed(
 
     assert result.returncode != 0
     assert posix_uninstall_harness.modelglot_home.exists()
-    assert "ModelGlot has been removed and verified." not in result.stdout
+    assert "MODELGLOT has been uninstalled." not in result.stdout
     assert not any(call.startswith("rm:") for call in posix_uninstall_harness.calls())
 
 
@@ -559,7 +600,7 @@ def test_uninstall_sh_reports_purge_failure_after_verified_tool_removal(
         not (posix_uninstall_harness.tool_bin / name).exists()
         for name in MODELGLOT_COMMANDS
     )
-    assert "ModelGlot has been removed and verified." not in result.stdout
+    assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
 @pytest.mark.parametrize("include_doctor", [True, False])
@@ -578,6 +619,7 @@ def test_uninstall_sh_dry_run_is_non_mutating(
     )
     assert posix_uninstall_harness.calls() == []
     assert "modelglot-doctor --disconnect-integrations" in result.stdout
+    assert "modelglot-optimizers remove" in result.stdout
     assert "Dry run complete. No changes were made." in result.stdout
 
 
@@ -663,6 +705,7 @@ class PowerShellUninstallHarness:
         include_doctor: bool = True,
         dry_run: bool = False,
         keep_integrations: bool = False,
+        keep_optimizers: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         uv = self.bin_dir / "uv.cmd"
         if not include_uv and uv.exists():
@@ -686,6 +729,7 @@ class PowerShellUninstallHarness:
                 "FAIL_STEP": fail_step,
                 "UNINSTALL_DRY_RUN": "1" if dry_run else "0",
                 "UNINSTALL_KEEP_INTEGRATIONS": "1" if keep_integrations else "0",
+                "UNINSTALL_KEEP_OPTIMIZERS": "1" if keep_optimizers else "0",
             },
         )
 
@@ -751,6 +795,17 @@ if "%FAIL_STEP%"=="unsupported-helper" (
     exit /b 2
 )
 echo Disconnected recognized ModelGlot editor/app integrations.
+exit /b 0
+""",
+        encoding="utf-8",
+    )
+    (tool_bin / "modelglot-optimizers.cmd").write_text(
+        r"""@echo off
+echo optimizers:%*>>"%CALL_LOG%"
+if "%FAIL_STEP%"=="optimizers-remove" (
+    echo simulated managed component removal failure 1>&2
+    exit /b 57
+)
 exit /b 0
 """,
         encoding="utf-8",
@@ -871,6 +926,9 @@ if ($env:UNINSTALL_DRY_RUN -eq "1") {
 if ($env:UNINSTALL_KEEP_INTEGRATIONS -eq "1") {
     $uninstallOptions.KeepIntegrations = $true
 }
+if ($env:UNINSTALL_KEEP_OPTIMIZERS -eq "1") {
+    $uninstallOptions.KeepOptimizers = $true
+}
 & $installer @uninstallOptions
 """,
         encoding="utf-8",
@@ -968,7 +1026,7 @@ def test_uninstall_ps1_removes_only_modelglot_and_preserves_upstream(
     result = powershell_uninstall_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "ModelGlot has been removed and verified." in result.stdout
+    assert "MODELGLOT has been uninstalled." in result.stdout
     assert not powershell_uninstall_harness.modelglot_home.exists()
     assert all(
         not (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
@@ -1006,6 +1064,7 @@ def test_uninstall_ps1_removes_only_modelglot_and_preserves_upstream(
     assert powershell_uninstall_harness.calls() == [
         "uv:tool dir --bin",
         "doctor:--disconnect-integrations",
+        "optimizers:remove",
         "uv:tool uninstall modelglot",
         f"remove:{Path(powershell_uninstall_harness.env['USERPROFILE']) / 'Desktop' / 'ModelGlot.lnk'}",
         f"remove:{Path(powershell_uninstall_harness.env['APPDATA']) / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'ModelGlot.lnk'}",
@@ -1099,7 +1158,7 @@ def test_uninstall_ps1_preserves_tool_and_config_when_cleanup_is_unconfirmed(
     assert powershell_uninstall_harness.calls() == ["uv:tool dir --bin"] + (
         [] if failure == "missing-helper" else ["doctor:--disconnect-integrations"]
     )
-    assert "ModelGlot has been removed and verified." not in result.stdout
+    assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
 def test_uninstall_ps1_can_explicitly_keep_integrations_without_cleanup_helper(
@@ -1117,11 +1176,41 @@ def test_uninstall_ps1_can_explicitly_keep_integrations_without_cleanup_helper(
     )
     assert powershell_uninstall_harness.calls()[:2] == [
         "uv:tool dir --bin",
-        "uv:tool uninstall modelglot",
+        "optimizers:remove",
     ]
     assert not any(
         call.startswith("doctor:") for call in powershell_uninstall_harness.calls()
     )
+
+
+def test_uninstall_ps1_keeps_components_when_keep_optimizers_is_set(
+    powershell_uninstall_harness: PowerShellUninstallHarness,
+) -> None:
+    result = powershell_uninstall_harness.run(keep_optimizers=True)
+
+    assert result.returncode == 0, result.stderr
+    assert "Keeping ModelGlot-managed RTK, Headroom and Cua Driver components." in (
+        result.stdout
+    )
+    assert not any(
+        call.startswith("optimizers:") for call in powershell_uninstall_harness.calls()
+    )
+    assert not powershell_uninstall_harness.modelglot_home.exists()
+
+
+def test_uninstall_ps1_blocks_purge_when_component_removal_fails(
+    powershell_uninstall_harness: PowerShellUninstallHarness,
+) -> None:
+    result = powershell_uninstall_harness.run(fail_step="optimizers-remove")
+
+    assert result.returncode != 0
+    assert powershell_uninstall_harness.modelglot_home.exists()
+    assert "-KeepOptimizers" in result.stderr
+    assert "optimizers:remove" in powershell_uninstall_harness.calls()
+    assert not any(
+        call.startswith("remove:") for call in powershell_uninstall_harness.calls()
+    )
+    assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
 def test_uninstall_ps1_does_not_purge_when_tool_and_cleanup_helper_are_absent(
@@ -1146,7 +1235,7 @@ def test_uninstall_ps1_preserves_config_when_tool_removal_is_unconfirmed(
 
     assert result.returncode != 0
     assert powershell_uninstall_harness.modelglot_home.exists()
-    assert "ModelGlot has been removed and verified." not in result.stdout
+    assert "MODELGLOT has been uninstalled." not in result.stdout
     assert not any(
         call.startswith("remove:") for call in powershell_uninstall_harness.calls()
     )
@@ -1174,7 +1263,7 @@ def test_uninstall_ps1_reports_purge_failure_after_verified_tool_removal(
         not (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
         for name in MODELGLOT_COMMANDS
     )
-    assert "ModelGlot has been removed and verified." not in result.stdout
+    assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
 @pytest.mark.parametrize("include_doctor", [True, False])
@@ -1195,6 +1284,7 @@ def test_uninstall_ps1_dry_run_is_non_mutating(
     )
     assert powershell_uninstall_harness.calls() == []
     assert "modelglot-doctor --disconnect-integrations" in result.stdout
+    assert "modelglot-optimizers' remove" in result.stdout
     assert "Dry run complete. No changes were made." in result.stdout
 
 

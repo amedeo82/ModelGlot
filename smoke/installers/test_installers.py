@@ -1266,7 +1266,7 @@ def test_install_sh_auto_selects_installed_harnesses(
         posix_harness.add_client(command)
 
     result = posix_harness.run_interactive(
-        "" if rtk else "\n", *(("--rtk-headroom",) if rtk else ())
+        "n\n" if rtk else "\nn\n", *(("--rtk-headroom",) if rtk else ())
     )
 
     assert result.returncode == 0, result.stdout
@@ -1283,6 +1283,27 @@ def test_install_sh_auto_selects_installed_harnesses(
     )
 
 
+def test_install_sh_cua_driver_flag_dry_run_and_interactive_decline(
+    posix_harness: PosixHarness,
+) -> None:
+    for command in CODING_AGENTS:
+        posix_harness.add_client(command)
+
+    decline = posix_harness.run_interactive("\nn\n")
+
+    assert decline.returncode == 0, decline.stdout
+    assert "Install recommended Cua Driver computer use?" in decline.stdout
+    assert "cua-driver-install" not in decline.stdout
+    assert "rtk:--version:telemetry=1" not in posix_harness.calls()
+
+    flagged = posix_harness.run_interactive("n\n", "--cua-driver", "--dry-run")
+
+    assert flagged.returncode == 0, flagged.stdout
+    assert "Install recommended Cua Driver computer use?" not in flagged.stdout
+    assert "cua-driver-install --no-connect --no-test" in flagged.stdout
+    assert '"--tool" "cua_driver"' in flagged.stdout
+
+
 @pytest.mark.parametrize("install_codex", (False, True))
 @pytest.mark.parametrize("rtk", (False, True))
 def test_install_sh_asks_only_about_missing_harnesses(
@@ -1293,7 +1314,7 @@ def test_install_sh_asks_only_about_missing_harnesses(
         posix_harness.add_rtk()
 
     result = posix_harness.run_interactive(
-        ("y\n" if install_codex else "\n") + "\n" * 9
+        ("y\n" if install_codex else "\n") + "\n" * 9 + "n\n"
     )
 
     assert result.returncode == 0, result.stdout
@@ -1325,7 +1346,7 @@ def test_install_sh_discovers_installed_npm_harnesses_before_questions(
     for command in ("pi", "cline", "dsh"):
         _write_executable(prefix / "bin" / command, _posix_command(command))
 
-    result = posix_harness.run_interactive("n\n" * 8)
+    result = posix_harness.run_interactive("n\n" * 9)
 
     assert result.returncode == 0, result.stdout
     assert re.findall(r"for modelglot-(\w+)\?", result.stdout) == [
@@ -1355,7 +1376,7 @@ def test_install_sh_discovers_installed_aider_without_uv(
     )
     _write_executable(tool_bin / "aider", _posix_command("aider"))
 
-    result = posix_harness.run_interactive("n\n" * 10)
+    result = posix_harness.run_interactive("n\n" * 11)
 
     assert result.returncode == 0, result.stdout
     assert "for modelglot-aider?" not in result.stdout
@@ -1368,7 +1389,7 @@ def test_install_sh_discovers_installed_aider_without_uv(
 def test_install_sh_asks_about_unrelated_pi(posix_harness: PosixHarness) -> None:
     posix_harness.add_unrelated_pi()
 
-    result = posix_harness.run_interactive("n\n" * 11)
+    result = posix_harness.run_interactive("n\n" * 12)
 
     assert result.returncode == 0, result.stdout
     assert "Install Pi for modelglot-pi?" in result.stdout
@@ -1384,7 +1405,7 @@ def test_install_sh_interactive_dry_run_does_not_execute_probes(
     for command in CODING_AGENTS:
         posix_harness.add_client(command)
 
-    result = posix_harness.run_interactive("n\n", "--dry-run")
+    result = posix_harness.run_interactive("n\nn\n", "--dry-run")
 
     assert result.returncode == 0, result.stdout
     assert "for modelglot-" not in result.stdout
@@ -1399,7 +1420,7 @@ def test_install_sh_failed_npm_discovery_does_not_block_selection(
         '#!/bin/sh\necho "npm:$*" >> "$CALL_LOG"\nexit 72\n',
     )
 
-    result = posix_harness.run_interactive("n\n" * 11)
+    result = posix_harness.run_interactive("n\n" * 12)
 
     assert result.returncode == 0, result.stdout
     assert "opencode:--version" in posix_harness.calls()
@@ -1414,7 +1435,7 @@ def test_install_sh_does_not_use_uv_install_directory_for_aider(
     posix_harness.env[variable] = str(uv_bin)
     _write_executable(uv_bin / "aider", _posix_command("aider"))
 
-    result = posix_harness.run_interactive("n\n" * 11)
+    result = posix_harness.run_interactive("n\n" * 12)
 
     assert result.returncode == 0, result.stdout
     assert "Install Aider for modelglot-aider?" in result.stdout
@@ -1486,7 +1507,7 @@ def test_install_sh_installs_selected_hermes_without_setup(
     posix_harness: PosixHarness,
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\nn\n")
 
     assert result.returncode == 0, result.stdout
     calls = posix_harness.calls()
@@ -1507,7 +1528,7 @@ def test_install_sh_stops_when_selected_hermes_install_fails(
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n", fail_step=failure
+        "n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\nn\n", fail_step=failure
     )
 
     assert result.returncode != 0
@@ -1522,7 +1543,7 @@ def test_install_sh_rejects_unsupported_hermes_platform_before_download(
     posix_harness.env["FAKE_UNAME"] = "Darwin"
     posix_harness.env["FAKE_UNAME_MACHINE"] = "x86_64"
 
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\nn\n")
 
     assert result.returncode != 0
     assert "does not provide a supported release for Darwin x86_64" in result.stdout
@@ -1569,7 +1590,7 @@ def test_install_sh_stops_when_grok_install_fails(
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\n", fail_step=failure
+        "n\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n", fail_step=failure
     )
 
     assert result.returncode != 0
@@ -1584,7 +1605,7 @@ def test_install_sh_stops_when_muse_install_fails(
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\n", fail_step=failure
+        "n\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\n", fail_step=failure
     )
 
     assert result.returncode != 0
@@ -1597,7 +1618,7 @@ def test_install_sh_stops_when_aider_install_fails(
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n", fail_step="aider-install"
+        "n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\n", fail_step="aider-install"
     )
 
     assert result.returncode != 0
@@ -1615,7 +1636,7 @@ def test_install_sh_accepts_aider_as_the_only_selected_agent(
     posix_harness: PosixHarness,
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\n")
 
     assert result.returncode == 0, result.stdout
     calls = posix_harness.calls()
@@ -1636,7 +1657,7 @@ def test_install_sh_discovers_aider_in_custom_uv_tool_bin(
     custom_tool_bin = posix_harness.root / "custom-tool-bin"
     posix_harness.env["UV_TOOL_BIN_DIR"] = str(custom_tool_bin)
 
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\n")
 
     assert result.returncode == 0, result.stderr
     assert (custom_tool_bin / "aider").is_file()
@@ -1690,7 +1711,7 @@ def test_install_sh_installs_latest_selected_dsh(
     posix_harness: PosixHarness,
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n")
 
     assert result.returncode == 0, result.stdout
     calls = posix_harness.calls()
@@ -1713,7 +1734,7 @@ def test_install_sh_upgrades_older_dsh_to_latest(
     )
 
     result = (
-        posix_harness.run_interactive("n\n" * 10)
+        posix_harness.run_interactive("n\n" * 11)
         if interactive
         else posix_harness.run()
     )
@@ -1756,7 +1777,7 @@ def test_install_sh_rejects_incompatible_node_for_selected_dsh(
         _posix_command("node").replace("node 22.19.0", f"node {node_version}"),
     )
 
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n")
 
     assert result.returncode != 0
     assert "ModelGlot is installed and verified." not in result.stdout
@@ -1786,7 +1807,7 @@ def test_install_sh_stops_when_selected_dsh_install_fails(
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n", fail_step="dsh-install"
+        "n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n", fail_step="dsh-install"
     )
 
     assert result.returncode != 0
@@ -1881,7 +1902,7 @@ def test_install_sh_preserves_existing_rtk_and_configures_only_selected_agent(
     (posix_harness.bin_dir / "opencode").unlink()
     posix_harness.add_rtk()
 
-    result = posix_harness.run_interactive("n\ny\nn\nn\nn\nn\nn\nn\nn\nn\nn\ny\n")
+    result = posix_harness.run_interactive("n\ny\nn\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\n")
 
     assert result.returncode == 0, result.stdout
     assert "verifying it without updating it" in result.stdout
@@ -1931,7 +1952,9 @@ def test_install_sh_installs_then_updates_only_selected_agent(
     posix_harness: PosixHarness,
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("\n" * 12 + "y\n" + "\n" * 10)
+    result = posix_harness.run_interactive(
+        "\n" * 12 + "y\n" + "\n" * 10 + "n\n" + "n\n"
+    )
 
     assert result.returncode == 0, result.stdout
     assert "Select at least one coding agent." in result.stdout
@@ -1948,9 +1971,9 @@ def test_install_sh_installs_then_updates_only_selected_agent(
         if command != "codex"
     )
     assert not any("rtk-ai/rtk" in call for call in calls)
-    assert "[Y/n]" not in result.stdout
+    assert result.stdout.count("[Y/n]") == 1
 
-    update = posix_harness.run_interactive("\n" * 11)
+    update = posix_harness.run_interactive("\n" * 11 + "n\n")
 
     assert update.returncode == 0, update.stdout
     assert "for modelglot-codex?" not in update.stdout
@@ -1967,7 +1990,7 @@ def test_install_sh_rejects_uninstalled_only_selection(
 ) -> None:
     (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run_interactive(
-        "n\nn\ny\nn\nn\nn\nn\nn\nn\nn\nn\nn\n", fail_step="pi-skip"
+        "n\nn\ny\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\n", fail_step="pi-skip"
     )
 
     assert result.returncode != 0
@@ -2098,7 +2121,7 @@ def test_install_sh_replaces_unrelated_pi_command(
     posix_harness.add_uv(UV_MINIMUM)
 
     result = (
-        posix_harness.run_interactive("y\n" + "n\n" * 8)
+        posix_harness.run_interactive("y\n" + "n\n" * 9)
         if interactive
         else posix_harness.run()
     )
@@ -2277,7 +2300,7 @@ def test_install_sh_infers_home_for_replacement_uv(
     if cargo_layout:
         posix_harness.env["UV_INSTALL_DIR"] = str(inferred_home / ".cargo")
 
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\n")
 
     assert result.returncode == 0, result.stderr
     relative_uv = Path(".cargo/bin/uv") if cargo_layout else Path(".local/bin/uv")
@@ -3407,7 +3430,7 @@ def test_install_ps1_auto_selects_installed_harnesses(
         powershell_harness.add_client(command)
 
     result = powershell_harness.run_interactive(
-        [] if rtk else [""], *(("-RtkHeadroom",) if rtk else ())
+        ["n"] if rtk else ["", "n"], *(("-RtkHeadroom",) if rtk else ())
     )
 
     assert result.returncode == 0, result.stderr
@@ -3425,6 +3448,27 @@ def test_install_ps1_auto_selects_installed_harnesses(
     )
 
 
+def test_install_ps1_cua_driver_flag_dry_run_and_interactive_decline(
+    powershell_harness: PowerShellHarness,
+) -> None:
+    for command in CODING_AGENTS:
+        powershell_harness.add_client(command)
+
+    decline = powershell_harness.run_interactive(["n", "n"])
+
+    assert decline.returncode == 0, decline.stderr
+    assert "Install recommended Cua Driver computer use?" in decline.stdout
+    assert "cua.ai" not in decline.stdout
+    assert "rtk:--version:telemetry=1" not in powershell_harness.calls()
+
+    flagged = powershell_harness.run_interactive(["n"], "-CuaDriver", "-DryRun")
+
+    assert flagged.returncode == 0, flagged.stderr
+    assert "Install recommended Cua Driver computer use?" not in flagged.stdout
+    assert "-NoConnect -NoTest -NoAutoStart" in flagged.stdout
+    assert "register --tool cua_driver" in flagged.stdout
+
+
 @pytest.mark.parametrize("install_codex", (False, True))
 @pytest.mark.parametrize("rtk", (False, True))
 def test_install_ps1_asks_only_about_missing_harnesses(
@@ -3435,7 +3479,7 @@ def test_install_ps1_asks_only_about_missing_harnesses(
         powershell_harness.add_rtk()
 
     result = powershell_harness.run_interactive(
-        ["y" if install_codex else ""] + [""] * 9
+        ["y" if install_codex else ""] + [""] * 9 + ["n"]
     )
 
     assert result.returncode == 0, result.stderr
@@ -3467,7 +3511,7 @@ def test_install_ps1_discovers_installed_npm_harnesses_before_questions(
     for command in ("pi", "cline", "dsh"):
         _write_executable(prefix / f"{command}.cmd", _batch_client(command))
 
-    result = powershell_harness.run_interactive(["n"] * 8)
+    result = powershell_harness.run_interactive(["n"] * 9)
 
     assert result.returncode == 0, result.stderr
     assert re.findall(r"for modelglot-(\w+)\?", result.stdout) == [
@@ -3522,7 +3566,7 @@ def test_install_sh_discovery_preserves_existing_command_priority(
     candidate = _prepare_discovery_collision(posix_harness, discovery, command)
 
     result = posix_harness.run_interactive(
-        "n\n" * 8, fail_step=f"stale-{command}-verify"
+        "n\n" * 9, fail_step=f"stale-{command}-verify"
     )
 
     assert result.returncode == 0, result.stdout
@@ -3543,7 +3587,7 @@ def test_install_ps1_discovery_preserves_existing_command_priority(
     candidate = _prepare_discovery_collision(powershell_harness, discovery, command)
 
     result = powershell_harness.run_interactive(
-        ["n"] * 8, fail_step=f"stale-{command}-verify"
+        ["n"] * 9, fail_step=f"stale-{command}-verify"
     )
 
     assert result.returncode == 0, result.stderr
@@ -3592,7 +3636,7 @@ def _assert_setup_preserves_other_commands(
         "y" if name == installing else "n"
         for name in CODING_AGENTS
         if name not in installed
-    ] + ["n"]
+    ] + ["n", "n"]
     failure = "" if other == "uv" else f"stale-{other}-verify"
     result = (
         harness.run_interactive(answers, fail_step=failure)
@@ -3642,7 +3686,7 @@ def test_install_ps1_verifies_new_modelglot_after_custom_tool_discovery(
         _batch_client("stale-modelglot"),
     )
 
-    result = powershell_harness.run_interactive(["n"] * 11)
+    result = powershell_harness.run_interactive(["n"] * 12)
 
     assert result.returncode == 0, result.stdout + result.stderr
     calls = powershell_harness.calls()
@@ -3802,7 +3846,7 @@ def test_install_ps1_discovers_installed_aider_without_uv(
     )
     _write_executable(tool_bin / "aider.cmd", _batch_client("aider"))
 
-    result = powershell_harness.run_interactive(["n"] * 10)
+    result = powershell_harness.run_interactive(["n"] * 11)
 
     assert result.returncode == 0, result.stderr
     assert "for modelglot-aider?" not in result.stdout
@@ -3817,7 +3861,7 @@ def test_install_ps1_asks_about_unrelated_pi(
 ) -> None:
     powershell_harness.add_unrelated_pi()
 
-    result = powershell_harness.run_interactive(["n"] * 11)
+    result = powershell_harness.run_interactive(["n"] * 12)
 
     assert result.returncode == 0, result.stderr
     assert "Install Pi for modelglot-pi?" in result.stdout
@@ -3836,7 +3880,7 @@ def test_install_ps1_discovers_muse_from_user_path(
     _write_executable(user_bin / "codex.cmd", _batch_client("wrong-codex"))
     powershell_harness.env["MODELGLOT_TEST_USER_PATH"] = str(user_bin)
 
-    result = powershell_harness.run_interactive(["n"] * 9)
+    result = powershell_harness.run_interactive(["n"] * 10)
 
     assert result.returncode == 0, result.stderr
     assert "for modelglot-muse?" not in result.stdout
@@ -3853,7 +3897,7 @@ def test_install_ps1_interactive_dry_run_does_not_execute_probes(
     for command in CODING_AGENTS:
         powershell_harness.add_client(command)
 
-    result = powershell_harness.run_interactive(["n"], "-DryRun")
+    result = powershell_harness.run_interactive(["n", "n"], "-DryRun")
 
     assert result.returncode == 0, result.stderr
     assert "for modelglot-" not in result.stdout
@@ -3868,7 +3912,7 @@ def test_install_ps1_failed_npm_discovery_does_not_block_selection(
         '@echo off\necho npm:%*>>"%CALL_LOG%"\nexit /b 72\n',
     )
 
-    result = powershell_harness.run_interactive(["n"] * 11)
+    result = powershell_harness.run_interactive(["n"] * 12)
 
     assert result.returncode == 0, result.stderr
     assert "opencode:--version" in powershell_harness.calls()
@@ -3883,7 +3927,7 @@ def test_install_ps1_does_not_use_uv_install_directory_for_aider(
     powershell_harness.env[variable] = str(uv_bin)
     _write_executable(uv_bin / "aider.cmd", _batch_client("aider"))
 
-    result = powershell_harness.run_interactive(["n"] * 11)
+    result = powershell_harness.run_interactive(["n"] * 12)
 
     assert result.returncode == 0, result.stderr
     assert "Install Aider for modelglot-aider?" in result.stdout
@@ -4115,7 +4159,7 @@ def test_install_ps1_checks_existing_aider_in_custom_uv_tool_bin_before_installi
     original = existing_aider.read_bytes()
 
     result = (
-        powershell_harness.run_interactive(["n"] * 10, fail_step=fail_step)
+        powershell_harness.run_interactive(["n"] * 11, fail_step=fail_step)
         if interactive
         else powershell_harness.run_functions(
             "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Aider", fail_step=fail_step
@@ -4186,7 +4230,7 @@ def test_install_ps1_upgrades_older_dsh_to_latest(
     )
 
     result = (
-        powershell_harness.run_interactive(["n"] * 10)
+        powershell_harness.run_interactive(["n"] * 11)
         if interactive
         else powershell_harness.run_functions(
             "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Dsh"
@@ -4527,7 +4571,7 @@ def test_install_ps1_replaces_unrelated_pi_command(
     powershell_harness.add_uv(UV_MINIMUM)
 
     result = (
-        powershell_harness.run_interactive(["y"] + ["n"] * 8)
+        powershell_harness.run_interactive(["y"] + ["n"] * 9)
         if interactive
         else powershell_harness.run_functions(
             "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Pi"
@@ -5114,7 +5158,9 @@ def test_install_ps1_installs_then_updates_only_selected_agent(
 ) -> None:
     (powershell_harness.bin_dir / "opencode.cmd").unlink()
 
-    result = powershell_harness.run_interactive([""] * 12 + ["y"] + [""] * 10)
+    result = powershell_harness.run_interactive(
+        [""] * 12 + ["y"] + [""] * 10 + ["n", "n"]
+    )
 
     assert result.returncode == 0, result.stderr
     assert "Select at least one coding agent." in result.stdout
@@ -5127,9 +5173,9 @@ def test_install_ps1_installs_then_updates_only_selected_agent(
         if command != "codex"
     )
     assert not any("rtk-ai/rtk" in call for call in calls)
-    assert "[Y/n]" not in result.stdout
+    assert result.stdout.count("[Y/n]") == 1
 
-    update = powershell_harness.run_interactive([""] * 11)
+    update = powershell_harness.run_interactive([""] * 11 + ["n"])
 
     assert update.returncode == 0, update.stderr
     assert "for modelglot-codex?" not in update.stdout
@@ -5146,12 +5192,12 @@ def test_install_ps1_installs_then_updates_only_selected_agent(
     ("answers", "expected", "expected_messages"),
     [
         (
-            ("",) * 12 + ("y",) + ("",) * 10,
+            ("",) * 12 + ("y",) + ("",) * 10 + ("n",),
             "False,True,False,False,False,False,False,False,False,False,False,False",
             ("Select at least one coding agent.",),
         ),
         (
-            ("maybe",) + ("n",) * 12 + ("y",) + ("n",) * 9 + ("y",),
+            ("maybe",) + ("n",) * 12 + ("y",) + ("n",) * 9 + ("y",) + ("n",),
             "False,True,False,False,False,False,False,False,False,False,False,True",
             ("Please answer Y or N.", "Select at least one coding agent."),
         ),
@@ -5188,6 +5234,7 @@ $script:InstallMuse = $true
 $script:InstallAider = $true
 $script:InstallAgy = $true
 $script:EnableRtkHeadroom = $false
+$script:EnableCuaDriver = $false
 function Read-Host {{
     param([string] $Prompt)
     $answer = $script:Answers[$script:AnswerIndex]
@@ -5963,9 +6010,9 @@ def _assert_external_opencode_is_not_shadowed(
     original = native.read_bytes()
     if interactive:
         result = (
-            harness.run_interactive(["n"] * 11)
+            harness.run_interactive(["n"] * 12)
             if isinstance(harness, PowerShellHarness)
-            else harness.run_interactive("n\n" * 11)
+            else harness.run_interactive("n\n" * 12)
         )
         assert "for modelglot-opencode?" not in result.stdout
     else:
@@ -6535,7 +6582,7 @@ done
     answers = [
         "y" if command in ("pi", dependent) else "n" for command in CODING_AGENTS
     ]
-    answers.append("n")
+    answers.extend(["n", "n"])
     result = (
         harness.run_interactive(answers)
         if windows
@@ -6587,7 +6634,7 @@ def _assert_installer_shows_selected_plan_and_next_steps(
     harness.add_client("claude")
     harness.add_uv(UV_MINIMUM)
     (harness.bin_dir / ("opencode.cmd" if windows else "opencode")).unlink()
-    answers = ["n"] * len(CODING_AGENTS)
+    answers = ["n"] * (len(CODING_AGENTS) + 1)
     result = (
         harness.run_interactive(answers)
         if windows

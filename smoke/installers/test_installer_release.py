@@ -174,23 +174,25 @@ def test_installer_entry_freezes_release_and_preserves_invocation(
 ):
     windows, suffix, run = installer_entry
     if windows:
-        body = 'param([switch] $VoiceLocal, [string] $TorchBackend, [switch] $RtkHeadroom)\n$answer = Read-Host\nWrite-Output "installed:$env:MODELGLOT_INSTALL_VERSION|$VoiceLocal|$TorchBackend|$RtkHeadroom|$answer"\n'
+        body = 'param([switch] $VoiceLocal, [string] $TorchBackend, [switch] $RtkHeadroom, [switch] $CuaDriver)\n$answer = Read-Host\nWrite-Output "installed:$env:MODELGLOT_INSTALL_VERSION|$VoiceLocal|$TorchBackend|$RtkHeadroom|$CuaDriver|$answer"\n'
         args = [
             "-VoiceLocal",
             "-TorchBackend",
             "custom backend 'quoted'",
             "-RtkHeadroom",
+            "-CuaDriver",
         ]
-        expected = "installed:2.0.0|True|custom backend 'quoted'|True|yes"
+        expected = "installed:2.0.0|True|custom backend 'quoted'|True|True|yes"
     else:
-        body = 'read -r answer\nprintf "installed:%s|%s|%s|%s|%s|%s\\n" "$MODELGLOT_INSTALL_VERSION" "$1" "$2" "$3" "$4" "$answer"\n'
+        body = 'read -r answer\nprintf "installed:%s|%s|%s|%s|%s|%s|%s\\n" "$MODELGLOT_INSTALL_VERSION" "$1" "$2" "$3" "$4" "$5" "$answer"\n'
         args = [
             "--voice-local",
             "--torch-backend",
             "custom backend 'quoted'",
             "--rtk-headroom",
+            "--cua-driver",
         ]
-        expected = "installed:2.0.0|--voice-local|--torch-backend|custom backend 'quoted'|--rtk-headroom|yes"
+        expected = "installed:2.0.0|--voice-local|--torch-backend|custom backend 'quoted'|--rtk-headroom|--cua-driver|yes"
     body += f"exit {exit_code}\n"
     with release_server(body) as (url, requests):
         result = run(url, *args, version="2.0.0" if explicit else "")

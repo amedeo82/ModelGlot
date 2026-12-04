@@ -1,4 +1,55 @@
 #!/bin/sh
 set -eu
+
+if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
+    printf '\033[38;2;139;92;246m⦿ MODELGLOT UPDATE\033[0m\n' >&2
+else
+    printf '⦿ MODELGLOT UPDATE\n' >&2
+fi
+
 installer=$(curl -fsSL "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.sh")
-MODELGLOT_INSTALL_REF= exec sh -c "$installer" sh --update "$@"
+MODELGLOT_INSTALL_REF= MODELGLOT_INSTALLER_CORE_ONLY=1 sh -c "$installer" sh --update "$@"
+
+# Optional-component stage: update only ModelGlot-managed components.
+optimizer=""
+wrapper_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) || wrapper_dir=""
+if [ -n "$wrapper_dir" ] && [ -x "$wrapper_dir/modelglot-optimizers" ]; then
+    optimizer="$wrapper_dir/modelglot-optimizers"
+else
+    optimizer=$(command -v modelglot-optimizers 2>/dev/null || true)
+fi
+if [ -z "$optimizer" ] && command -v uv >/dev/null 2>&1; then
+    uv_tool_bin=$(uv tool dir --bin 2>/dev/null || true)
+    if [ -n "$uv_tool_bin" ] && [ -x "$uv_tool_bin/modelglot-optimizers" ]; then
+        optimizer="$uv_tool_bin/modelglot-optimizers"
+    fi
+fi
+if [ -z "$optimizer" ]; then
+    printf 'error: modelglot-optimizers was not found after the ModelGlot update.\n' >&2
+    exit 1
+fi
+
+dry_run_flag=""
+for update_argument in "$@"; do
+    case "$update_argument" in
+        --dry-run) dry_run_flag=--dry-run ;;
+    esac
+done
+
+if "$optimizer" update $dry_run_flag; then
+    components_status=ok
+else
+    components_status=failed
+fi
+
+summary_dir="${HOME:-}/.modelglot/logs"
+if mkdir -p "$summary_dir" 2>/dev/null; then
+    printf '{"components": "%s", "core": "ok"}\n' "$components_status" \
+        > "$summary_dir/last-update.json" 2>/dev/null || true
+fi
+if [ "$components_status" = ok ]; then
+    printf 'ModelGlot update finished (core and managed components).\n' >&2
+else
+    printf 'ModelGlot update finished with component errors (see the logs above).\n' >&2
+fi
+[ "$components_status" = ok ]

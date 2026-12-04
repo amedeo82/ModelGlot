@@ -1,6 +1,7 @@
 """pystray adapter for the Windows tray and macOS menu bar."""
 
 import importlib
+import json
 import sys
 import threading
 import time
@@ -145,9 +146,43 @@ class PystrayDesktopTray:
         def ready(icon: Icon) -> None:
             icon.visible = True
             setup()
+            self._report_last_update()
             self._start_status_watcher()
 
         self._icon.run(setup=ready)
+
+    def _report_last_update(self) -> None:
+        """Surface the summary written by modelglot-update, then consume it."""
+        summary_path = config_dir_path() / "logs" / "last-update.json"
+        try:
+            parsed: object = json.loads(summary_path.read_text(encoding="utf-8"))
+            if not isinstance(parsed, dict):
+                raise ValueError("update summary is not an object")
+            payload = cast(dict[str, object], parsed)
+            core = str(payload.get("core", ""))
+            components = str(payload.get("components", ""))
+        except OSError, ValueError:
+            return
+        if core == "ok" and components == "ok":
+            self._notify(
+                "ModelGlot was updated. All managed components are current.",
+            )
+        elif core == "ok":
+            self._notify(
+                "ModelGlot was updated, but an optional component update failed. "
+                "Run modelglot-optimizers update --json for details.",
+                level=NotificationLevel.WARNING,
+            )
+        else:
+            self._notify(
+                "The last ModelGlot update did not finish. "
+                "Run modelglot-update from a terminal for details.",
+                level=NotificationLevel.ERROR,
+            )
+        try:
+            summary_path.unlink()
+        except OSError:
+            logger.warning("Could not consume the ModelGlot update summary")
 
     def stop(self) -> None:
         with self._update_lock:
