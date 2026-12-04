@@ -1,19 +1,19 @@
 """Base provider interface - extend this to implement your own provider."""
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from modelglot.application.errors import InvalidRequestError
 from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.core.anthropic.models import MessagesRequest
 from modelglot.core.anthropic.passthrough import NativeMessagesRequest
 from modelglot.core.chat_completions.request import ChatRequest
 from modelglot.core.gemini import GeminiRequest
 from modelglot.core.openai_responses import OpenAIResponsesRequest
-from modelglot.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.core.stream_output import StreamOutput
-from modelglot.core.stream_recovery import ContinuationSeed
 from modelglot.providers.history_negotiation import HistoryModeCache
 
 
@@ -56,71 +56,32 @@ class BaseProvider(ABC):
     def stream_native_messages(
         self,
         request: NativeMessagesRequest,
+        call: ProviderCall,
         *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        request_headers: Mapping[str, str] | None = None,
-        reasoning_override: ReasoningPolicy | None = None,
-        continuation: ContinuationSeed | None = None,
+        reasoning_override: ReasoningPolicy | None,
     ) -> AsyncIterator[StreamOutput]:
         raise InvalidRequestError(
             "This provider does not support native Messages execution."
         )
 
     def stream_chat(
-        self,
-        request: ChatRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: ChatRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         raise InvalidRequestError("This provider does not support Chat execution.")
 
     def stream_gemini(
-        self,
-        request: GeminiRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: GeminiRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         raise InvalidRequestError("This provider does not support Gemini execution.")
 
     @abstractmethod
     def stream_messages(
-        self,
-        request: MessagesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: MessagesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         """Validate the request before yielding a response in Anthropic SSE format."""
 
     @abstractmethod
     def stream_responses(
-        self,
-        request: OpenAIResponsesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: OpenAIResponsesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         """Validate the request before yielding OpenAI Responses SSE events."""

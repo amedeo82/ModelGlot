@@ -11,6 +11,7 @@ from modelglot.core.gemini.native_request import apply_reasoning
 from modelglot.core.json_types import JsonObject
 from modelglot.core.reasoning import ReasoningEffort, ReasoningPolicy
 from modelglot.providers.gemini import GeminiProvider
+from tests.provider_calls import provider_call
 from tests.providers.support import (
     immediate_admission,
     make_provider_config,
@@ -126,7 +127,12 @@ async def test_discovery_capability_drives_classifier_allowance(
         await _collect(
             "messages",
             provider.stream_messages(
-                request, reasoning=ReasoningPolicy.prefer_off(), model_info=info
+                request,
+                provider_call(
+                    request.model,
+                    reasoning=ReasoningPolicy.prefer_off(),
+                    model_info=info,
+                ),
             ),
         )
         config = bodies[0]["generationConfig"]

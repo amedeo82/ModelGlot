@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +16,7 @@ from modelglot.application.connected_accounts import (
 from modelglot.application.errors import ApplicationUnavailableError
 from modelglot.application.model_catalog import CatalogModel, ModelCatalog
 from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.application.usage_events import (
     CanonicalUsage,
     RequestUsageRecord,
@@ -28,9 +29,7 @@ from modelglot.config.loader import ManagedConfigSnapshot
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic.models import MessagesRequest
 from modelglot.core.openai_responses import OpenAIResponsesRequest
-from modelglot.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
 from modelglot.core.stream_output import StreamOutput
-from modelglot.core.stream_recovery import ContinuationSeed
 from modelglot.messaging.command_context import StopOutcome
 from modelglot.messaging.platforms.ports import (
     InboundMessageHandler,
@@ -93,31 +92,13 @@ class AdminModelProvider(BaseProvider):
         return self._model_infos
 
     async def stream_messages(
-        self,
-        request: MessagesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: MessagesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         if False:
             yield StreamOutput(("",))
 
     async def stream_responses(
-        self,
-        request: OpenAIResponsesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: OpenAIResponsesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         if False:
             yield StreamOutput(("",))

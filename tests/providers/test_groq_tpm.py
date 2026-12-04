@@ -16,6 +16,7 @@ from modelglot.providers.failure_reporting import finalize_provider_failure
 from modelglot.providers.groq import GroqProvider
 from modelglot.providers.groq.client import GroqChatBehavior
 from modelglot.providers.groq.tpm import correct_tpm_completion_budget
+from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (
     SDKStreamDouble,
@@ -154,7 +155,7 @@ async def _drain(
         frame
         async for event in provider.stream_messages(
             make_messages_request(_MODEL, max_tokens=max_tokens),
-            reasoning=reasoning,
+            provider_call(_MODEL, reasoning=reasoning),
         )
         for frame in event.frames
     ]
@@ -311,7 +312,7 @@ async def test_tpm_correction_emits_one_downstream_lifecycle() -> None:
                 frame
                 async for event in provider.stream_messages(
                     request,
-                    reasoning=ReasoningPolicy.off(),
+                    provider_call(request.model, reasoning=ReasoningPolicy.off()),
                 )
                 for frame in event.frames
             ]

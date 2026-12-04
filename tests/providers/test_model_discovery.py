@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -8,6 +8,7 @@ import pytest
 
 from modelglot.application.model_catalog import read_model_catalog
 from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.config.api_keys import normalize_api_keys
 from modelglot.config.loader import compose_settings_snapshot
 from modelglot.config.model_refs import ModelFallback
@@ -18,9 +19,7 @@ from modelglot.config.provider_catalog import (
     WAFER_DEFAULT_BASE,
 )
 from modelglot.config.settings import Settings
-from modelglot.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
 from modelglot.core.stream_output import StreamOutput
-from modelglot.core.stream_recovery import ContinuationSeed
 from modelglot.providers.base import BaseProvider
 from modelglot.providers.deepseek import DeepSeekProvider
 from modelglot.providers.model_listing import ModelListResponseError
@@ -508,31 +507,13 @@ class FakeProvider(BaseProvider):
         return self._model_infos
 
     async def stream_messages(
-        self,
-        request: Any,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: Any, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         if False:
             yield StreamOutput(("",))
 
     async def stream_responses(
-        self,
-        request: Any,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: Any, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         if False:
             yield StreamOutput(("",))

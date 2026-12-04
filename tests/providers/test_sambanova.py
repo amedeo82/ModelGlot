@@ -9,6 +9,7 @@ from modelglot.config.provider_catalog import SAMBANOVA_DEFAULT_BASE
 from modelglot.core.reasoning import ReasoningEffort, ReasoningPolicy
 from modelglot.providers.base import ProviderConfig
 from modelglot.providers.openai_chat import OpenAIChatProvider
+from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (
     SDKStreamDouble,
@@ -138,7 +139,9 @@ async def test_stream_messages_text(sambanova_provider: OpenAIChatProvider) -> N
 
         events = [
             frame
-            async for event in sambanova_provider.stream_messages(make_request())
+            async for event in sambanova_provider.stream_messages(
+                make_request(), provider_call("Meta-Llama-3.3-70B-Instruct")
+            )
             for frame in event.frames
         ]
 
@@ -177,7 +180,9 @@ async def test_stream_messages_tool_call(
 
         events = [
             frame
-            async for event in sambanova_provider.stream_messages(make_request())
+            async for event in sambanova_provider.stream_messages(
+                make_request(), provider_call("Meta-Llama-3.3-70B-Instruct")
+            )
             for frame in event.frames
         ]
 
@@ -217,7 +222,9 @@ async def test_stream_messages_reasoning_content(
 
         events = [
             frame
-            async for event in sambanova_provider.stream_messages(make_request())
+            async for event in sambanova_provider.stream_messages(
+                make_request(), provider_call("Meta-Llama-3.3-70B-Instruct")
+            )
             for frame in event.frames
         ]
 

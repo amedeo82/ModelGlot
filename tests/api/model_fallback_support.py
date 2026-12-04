@@ -8,7 +8,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from modelglot.application.errors import InvalidRequestError
-from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.config.model_refs import ModelFallback
 from modelglot.config.settings import Settings
 from modelglot.core.anthropic import MessagesRequest
@@ -18,7 +18,6 @@ from modelglot.core.json_types import JsonObject
 from modelglot.core.openai_responses import OpenAIResponsesRequest
 from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.core.stream_output import StreamOutput
-from modelglot.core.stream_recovery import ContinuationSeed
 from tests.api.support import create_test_app
 
 
@@ -207,24 +206,15 @@ class ControlledFallbackProvider:
         self.close_calls = 0
 
     async def stream_messages(
-        self,
-        request: MessagesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: MessagesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
-        del input_tokens, request_id
+        pass
         if self._validation_error is not None:
             raise self._validation_error
         self.stream_models.append(request.model)
         self.requests.append(request.model_copy(deep=True))
-        self.reasoning_policies.append(reasoning)
-        public_model = response_model or request.model
+        self.reasoning_policies.append(call.reasoning)
+        public_model = call.response_model or request.model
         self.response_models.append(public_model)
         try:
             for chunk in self._chunks_before_failure:
@@ -238,24 +228,15 @@ class ControlledFallbackProvider:
             self.close_calls += 1
 
     async def stream_responses(
-        self,
-        request: OpenAIResponsesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: OpenAIResponsesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
-        del input_tokens, request_id
+        pass
         if self._validation_error is not None:
             raise self._validation_error
         self.stream_models.append(request.model)
         self.requests.append(request.model_copy(deep=True))
-        self.reasoning_policies.append(reasoning)
-        public_model = response_model or request.model
+        self.reasoning_policies.append(call.reasoning)
+        public_model = call.response_model or request.model
         self.response_models.append(public_model)
         try:
             for chunk in self._responses_chunks_before_failure:

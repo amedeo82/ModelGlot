@@ -5,7 +5,7 @@ from typing import Any, override
 
 from openai.types.chat import ChatCompletionChunk
 
-from modelglot.application.model_metadata import ProviderModelInfo
+from modelglot.application.ports import ProviderCall
 from modelglot.core.anthropic import ReasoningReplayMode
 from modelglot.core.anthropic.models import MessagesRequest
 from modelglot.core.chat_completions.request import ChatRequest
@@ -14,12 +14,10 @@ from modelglot.core.gemini import GeminiRequest
 from modelglot.core.history_replay import ReplayOrigin
 from modelglot.core.model_capabilities import ModelInputModality
 from modelglot.core.openai_responses import OpenAIResponsesRequest
-from modelglot.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.core.stream_output import StreamOutput
-from modelglot.core.stream_recovery import ContinuationSeed
 from modelglot.providers.admission import ProviderAdmissionController
 from modelglot.providers.base import ProviderConfig
-from modelglot.providers.endpoint_types import EndpointContext
 from modelglot.providers.history_negotiation import HistoryModeCache
 from modelglot.providers.openai_chat import (
     NO_REASONING,
@@ -128,17 +126,7 @@ class MistralProvider(OpenAIChatProvider):
 
     @override
     def stream_messages(
-        self,
-        request: MessagesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        model_info: ProviderModelInfo | None = None,
-        endpoint_context: EndpointContext | None = None,
-        request_headers: Mapping[str, str] | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: MessagesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         """Stream with the Mistral prompt-cache affinity header when known.
 
@@ -147,91 +135,32 @@ class MistralProvider(OpenAIChatProvider):
         passed straight through.
         """
         return self._chat.stream_messages(
-            request,
-            input_tokens=input_tokens,
-            request_id=request_id,
-            response_model=response_model,
-            reasoning=reasoning,
-            model_info=model_info,
-            endpoint_context=endpoint_context,
-            extra_headers=mistral_affinity_headers(request_headers),
-            continuation=continuation,
+            request, call, extra_headers=mistral_affinity_headers(call.request_headers)
         )
 
     @override
     def stream_chat(
-        self,
-        request: ChatRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        endpoint_context: EndpointContext | None = None,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: ChatRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         """Stream Chat with the Mistral prompt-cache affinity header."""
         return self._chat.stream_chat(
-            request,
-            input_tokens=input_tokens,
-            request_id=request_id,
-            response_model=response_model,
-            reasoning=reasoning,
-            endpoint_context=endpoint_context,
-            extra_headers=mistral_affinity_headers(request_headers),
-            continuation=continuation,
+            request, call, extra_headers=mistral_affinity_headers(call.request_headers)
         )
 
     @override
     def stream_gemini(
-        self,
-        request: GeminiRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        endpoint_context: EndpointContext | None = None,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: GeminiRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         """Stream Gemini with the Mistral prompt-cache affinity header."""
         return self._chat.stream_gemini(
-            request,
-            input_tokens=input_tokens,
-            request_id=request_id,
-            response_model=response_model,
-            reasoning=reasoning,
-            endpoint_context=endpoint_context,
-            extra_headers=mistral_affinity_headers(request_headers),
-            continuation=continuation,
+            request, call, extra_headers=mistral_affinity_headers(call.request_headers)
         )
 
     @override
     def stream_responses(
-        self,
-        request: OpenAIResponsesRequest,
-        input_tokens: int = 0,
-        *,
-        request_id: str | None = None,
-        response_model: str | None = None,
-        reasoning: ReasoningPolicy = DEFAULT_REASONING_POLICY,
-        endpoint_context: EndpointContext | None = None,
-        request_headers: Mapping[str, str] | None = None,
-        model_info: ProviderModelInfo | None = None,
-        continuation: ContinuationSeed | None = None,
+        self, request: OpenAIResponsesRequest, call: ProviderCall
     ) -> AsyncIterator[StreamOutput]:
         """Stream Responses with the Mistral prompt-cache affinity header."""
         return self._chat.stream_responses(
-            request,
-            input_tokens=input_tokens,
-            request_id=request_id,
-            response_model=response_model,
-            reasoning=reasoning,
-            endpoint_context=endpoint_context,
-            extra_headers=mistral_affinity_headers(request_headers),
-            continuation=continuation,
+            request, call, extra_headers=mistral_affinity_headers(call.request_headers)
         )

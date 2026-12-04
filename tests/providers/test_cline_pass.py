@@ -19,6 +19,7 @@ from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.core.reasoning import ReasoningPolicy
 from modelglot.providers.model_listing import ModelListResponseError
 from modelglot.providers.openai_chat import OpenAIChatProvider
+from tests.provider_calls import provider_call
 from tests.providers.support import (
     REASONING_DEFAULT,
     REASONING_OFF,
@@ -324,7 +325,7 @@ async def test_stream_uses_upstream_sse_and_preserves_reasoning_details(
                 frame
                 async for event in cline_pass_provider.stream_messages(
                     _request(),
-                    reasoning=ReasoningPolicy.on(),
+                    provider_call("cline-pass/kimi-k3", reasoning=ReasoningPolicy.on()),
                 )
                 for frame in event.frames
             ]

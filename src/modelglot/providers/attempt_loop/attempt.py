@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from modelglot.core.continuation_request import ContinuationRequest
 from modelglot.core.failures import ExecutionFailure
 from modelglot.core.json_types import JsonObject
 from modelglot.core.stream_output import StreamOutput
@@ -21,6 +22,8 @@ class AttemptContext:
     operation_kind: ProviderOperationKind
     history: RequestHistory
     source: SourceRecoveryState
+    # The request's continuation state, shared by every attempt.
+    continuation: ContinuationRequest
 
     @property
     def continuing(self) -> bool:
