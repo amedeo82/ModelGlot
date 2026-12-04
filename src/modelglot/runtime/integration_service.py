@@ -585,28 +585,44 @@ class IntegrationService:
     async def claude_desktop_status(self) -> JsonObject:
         return await self._claude_desktop("status")
 
+    def _claude_desktop_connector_options(
+        self,
+        *,
+        composio: bool,
+        microsoft_365_mode: str,
+    ) -> claude_desktop_integration.ManagedMcpOptions:
+        return claude_desktop_integration.ManagedMcpOptions(
+            composio=composio,
+            microsoft365=microsoft_365_mode == "remote",
+        )
+
     async def configure_claude_desktop_connectors(
         self,
         *,
         composio: bool,
         microsoft_365_mode: str,
-        tenant_id: str,
-        client_id: str,
     ) -> JsonObject:
-        microsoft365 = (
-            None
-            if microsoft_365_mode == "disabled"
-            else claude_desktop_integration.Microsoft365Options(
-                microsoft_365_mode, tenant_id, client_id
-            )
-        )
-        options = claude_desktop_integration.ManagedMcpOptions(
-            composio=composio, microsoft365=microsoft365
+        options = self._claude_desktop_connector_options(
+            composio=composio,
+            microsoft_365_mode=microsoft_365_mode,
         )
         return await self._claude_desktop("configure", options)
 
-    async def connect_claude_desktop(self) -> JsonObject:
-        return await self._claude_desktop("connect")
+    async def connect_claude_desktop(
+        self,
+        *,
+        composio: bool | None = None,
+        microsoft_365_mode: str = "disabled",
+    ) -> JsonObject:
+        options = (
+            None
+            if composio is None
+            else self._claude_desktop_connector_options(
+                composio=composio,
+                microsoft_365_mode=microsoft_365_mode,
+            )
+        )
+        return await self._claude_desktop("connect", options)
 
     async def disconnect_claude_desktop(self) -> JsonObject:
         return await self._claude_desktop("disconnect")
@@ -648,6 +664,7 @@ class IntegrationService:
                 token,
                 None if action == "status" else action == "connect",
                 disconnect_path=claude_desktop_disconnect_path(),
+                managed_mcp=managed_mcp,
             )
 
         try:

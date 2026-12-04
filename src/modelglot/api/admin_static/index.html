@@ -208,29 +208,25 @@
                 <div class="section-heading">
                   <h4 id="claudeDesktopConnectorsTitle">Optional MCP connectors</h4>
                 </div>
-                <p>Save connector settings here, then open <strong>Claude Desktop → Customize → Connectors → Connect</strong> to authorize each account. ModelGlot does not receive connector OAuth tokens.</p>
+                <p>Choose connectors before connecting, or save changes later. After connecting, open <strong>Claude Desktop → Customize → Connectors → Connect</strong> to authorize each account. ModelGlot does not receive connector OAuth tokens.</p>
+                <details id="claudeDesktopConnectorGuide" class="connector-guide">
+                  <summary>What these connectors provide</summary>
+                  <div class="field-description">
+                    <p><strong>Composio:</strong> one Composio cloud connection for Microsoft 365 and many other SaaS toolkits. Tool discovery is allowed, execution asks for approval, and remote Workbench/Bash remain blocked.</p>
+                    <p><strong>Microsoft 365 remote:</strong> direct access through the Anthropic-hosted Microsoft 365 MCP server with browser OAuth. Use it as an alternative to Composio Microsoft 365; enable both only when duplicate tool coverage is intentional.</p>
+                  </div>
+                </details>
                 <label class="connector-choice" for="claudeDesktopComposioEnabled">
                   <input id="claudeDesktopComposioEnabled" type="checkbox">
-                  <span><strong>Composio</strong> <span class="field-source">Recommended</span><br><small>Microsoft 365 and other app toolkits through one MCP connection.</small></span>
+                  <span><strong>Composio</strong> <span class="field-source">Recommended · enabled by default</span><br><small>Microsoft 365 and other app toolkits through one MCP connection.</small></span>
                 </label>
                 <div class="field">
-                  <label for="claudeDesktopMicrosoftMode">Microsoft 365 direct connector</label>
+                  <label for="claudeDesktopMicrosoftMode">Microsoft 365 remote connector</label>
                   <select id="claudeDesktopMicrosoftMode">
                     <option value="disabled">Disabled</option>
-                    <option value="remote">Remote — Anthropic-hosted</option>
-                    <option value="local">Local — built-in</option>
+                    <option value="remote">Remote — browser OAuth</option>
                   </select>
-                  <small class="field-description">Use only for specialist Graph, tenant-policy or local-data-path needs. Remote and local modes require separate Entra app registrations.</small>
-                </div>
-                <div id="claudeDesktopMicrosoftIds" class="field-grid connector-id-grid" hidden>
-                  <div class="field">
-                    <label for="claudeDesktopMicrosoftTenantId">Entra tenant ID</label>
-                    <input id="claudeDesktopMicrosoftTenantId" type="text" autocomplete="off" data-1p-ignore data-bwignore data-form-type="other" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000">
-                  </div>
-                  <div class="field">
-                    <label for="claudeDesktopMicrosoftClientId">Application client ID</label>
-                    <input id="claudeDesktopMicrosoftClientId" type="text" autocomplete="off" data-1p-ignore data-bwignore data-form-type="other" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000">
-                  </div>
+                  <small class="field-description">Uses the Anthropic-hosted Microsoft 365 MCP server. No tenant ID or client ID is requested or stored by ModelGlot.</small>
                 </div>
                 <p id="claudeDesktopConnectorMessage" class="message-area" role="status" hidden></p>
                 <button id="saveClaudeDesktopConnectors" class="secondary-button" type="button">Save connectors</button>

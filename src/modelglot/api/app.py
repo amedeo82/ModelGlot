@@ -121,9 +121,10 @@ def create_app(services: ApiServices) -> FastAPI:
         except Exception as error:
             body = {"_json_error": type(error).__name__}
 
-        redact_connector_payload = (
-            request.url.path == "/admin/api/integrations/claude-desktop/connectors"
-        )
+        redact_connector_payload = request.url.path in {
+            "/admin/api/integrations/claude-desktop/connect",
+            "/admin/api/integrations/claude-desktop/connectors",
+        }
         message_summary: list[JsonObject] = []
         tool_names: list[str] = []
         if not redact_connector_payload:
