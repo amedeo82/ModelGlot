@@ -40,7 +40,7 @@ jobs:
           - os: Windows
             runner: windows-latest
           - os: macOS
-            runner: macos-latest
+            runner: macos-15-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -84,7 +84,7 @@ jobs:
   publish:
     name: Publish to PyPI
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     environment: pypi
     permissions:
@@ -100,7 +100,7 @@ jobs:
         id: environment
         uses: ./.github/actions/ci-environment
         with:
-          runner-label: macos-latest
+          runner-label: macos-15-intel
           lookup-only: "true"
           sync-dependencies: "false"
 

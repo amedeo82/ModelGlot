@@ -53,18 +53,23 @@ def test_shard_jobs_use_generated_matrices_and_existing_parallelism(suite: str) 
     assert "||" not in command
 
 
-def test_workflow_uses_three_shards_except_two_for_macos_pytest() -> None:
+def test_workflow_uses_three_shards_except_one_for_macos() -> None:
     config = workflow()
     assert {
         key: value for key, value in config["env"].items() if key.endswith("_SHARDS")
     } == {
         "CI_PYTEST_LINUX_SHARDS": "3",
         "CI_PYTEST_WINDOWS_SHARDS": "3",
-        "CI_PYTEST_MACOS_SHARDS": "2",
+        "CI_PYTEST_MACOS_SHARDS": "1",
         "CI_PLAYWRIGHT_LINUX_SHARDS": "3",
         "CI_PLAYWRIGHT_WINDOWS_SHARDS": "3",
-        "CI_PLAYWRIGHT_MACOS_SHARDS": "3",
+        "CI_PLAYWRIGHT_MACOS_SHARDS": "1",
     }
+
+
+def test_workflows_avoid_the_saturated_macos_arm64_pool() -> None:
+    for path in (ROOT / ".github/workflows").glob("*.yml"):
+        assert "macos-latest" not in path.read_text(encoding="utf-8"), path.name
 
 
 @pytest.mark.parametrize("suite", ["pytest", "playwright"])

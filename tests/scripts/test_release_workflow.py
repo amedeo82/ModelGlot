@@ -43,7 +43,7 @@ def test_post_merge_serializes_and_limits_publish_permissions() -> None:
         "macOS",
     }
     publish = config["jobs"]["publish"]
-    assert publish["runs-on"] == "macos-latest"
+    assert publish["runs-on"] == "macos-15-intel"
     assert {e["runner"] for e in matrix["include"]} == set(RUNNERS.values())
     setup = next(
         step

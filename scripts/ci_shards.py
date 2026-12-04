@@ -11,7 +11,9 @@ import json
 RUNNERS = {
     "Linux": "ubuntu-latest",
     "Windows": "windows-latest",
-    "macOS": "macos-latest",
+    # GitHub cancels queued macOS arm64 jobs after about fifteen minutes when
+    # no hosted runner is assigned, so the CI matrix uses the Intel pool.
+    "macOS": "macos-15-intel",
 }
 MAX_SHARDS = 256 // len(RUNNERS)
 

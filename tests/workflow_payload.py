@@ -39,6 +39,7 @@ WorkflowJob = TypedDict(
         "if": str,
         "runs-on": str,
         "environment": str,
+        "timeout-minutes": int,
         "continue-on-error": str | bool,
         "permissions": dict[str, str],
         "outputs": dict[str, str],
@@ -55,7 +56,18 @@ class PullRequestTrigger(TypedDict, total=False):
     types: list[str]
 
 
+class WorkflowRunTrigger(TypedDict):
+    workflows: list[str]
+    types: list[str]
+
+
+class WorkflowRunTriggers(TypedDict, total=False):
+    workflow_run: WorkflowRunTrigger
+
+
 class Workflow(TypedDict, total=False):
+    name: str
+    permissions: dict[str, str]
     jobs: dict[str, WorkflowJob]
     env: dict[str, str]
     concurrency: dict[str, str | bool]
@@ -89,6 +101,13 @@ def read_workflow_triggers(path: Path) -> dict[str, PullRequestTrigger | None]:
     return TypeAdapter(dict[str, PullRequestTrigger | None]).validate_python(
         triggers, strict=True
     )
+
+
+def read_workflow_run_triggers(path: Path) -> WorkflowRunTriggers:
+    value = _read_yaml(path)
+    assert isinstance(value, dict)
+    triggers: object = value.get(True)
+    return TypeAdapter(WorkflowRunTriggers).validate_python(triggers, strict=True)
 
 
 def read_action(path: Path) -> CompositeAction:

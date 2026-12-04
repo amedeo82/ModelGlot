@@ -129,6 +129,48 @@ The complete local CI sequence remains:
 
 If only its Playwright stage fails with the known pattern, retain the passing output from the other stages and report both results explicitly.
 
+## Hosted macOS runner assignment failures
+
+GitHub-hosted macOS runners are assigned from a capacity-limited pool. When no runner is
+available, GitHub retries the assignment for about fifteen minutes and then cancels the
+queued job. The cancellation is not caused by the workflow and ignores `timeout-minutes`.
+
+Evidence of that failure mode:
+
+- the job never starts, so it has no runner name and no executed steps;
+- the job is `cancelled` roughly fifteen minutes after it was created;
+- the check run carries the annotation `The job was not acquired by Runner of type hosted`,
+  often followed by `Due to capacity constraints, jobs targeting macOS arm64 runners may
+  experience longer queue times.`;
+- the aggregate `pytest` and `playwright` checks then fail with `SHARDS_RESULT=abandoned`.
+
+Confirm the diagnosis on the affected run:
+
+```powershell
+gh api repos/amedeo82/ModelGlot/actions/jobs/JOB_ID --jq '{runner_name, steps: (.steps | length)}'
+gh api repos/amedeo82/ModelGlot/check-runs/JOB_ID/annotations --jq '.[].message'
+```
+
+An empty `runner_name`, zero steps, and the acquisition annotation mean that no code ran.
+
+Remedies, in order of preference:
+
+1. The CI matrix uses the `macos-15-intel` pool and requests a single macOS shard per
+   suite, because the arm64 pool is the saturated one and every additional queued macOS
+   job increases the chance of losing the assignment race.
+2. `.github/workflows/ci-retry.yml` re-runs a CI run whose only failures are acquisition
+   cancellations. The workflow is triggered by `workflow_run` and therefore only runs once
+   it exists on the default branch. It stops after two re-runs so a genuine failure cannot
+   loop.
+3. Manual remedy while a pull request is blocked:
+
+```powershell
+gh run rerun 47339165341 --repo amedeo82/ModelGlot --failed
+```
+
+A raised job timeout is not a remedy. The timeout bounds the execution of a job that
+already has a runner, while the assignment cancellation happens before any step runs.
+
 ## CI shard test-selection replay
 
 GitHub Actions splits the Playwright suite into platform-specific shards. To replay a Windows shard's test selection, use the same split and group arguments shown in `.github/workflows/tests.yml`:
