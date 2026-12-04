@@ -33,3 +33,13 @@ def doctor(argv: Sequence[str] | None = None) -> None:
     from modelglot.cli.doctor import main
 
     main(argv)
+
+
+def optimizers(argv: Sequence[str] | None = None) -> None:
+    """Manage ModelGlot-owned components (registered as ``modelglot-optimizers``)."""
+    if _print_version_if_requested(argv):
+        return
+    from modelglot.cli.optimizers import run
+
+    args = sys.argv[1:] if argv is None else argv
+    raise SystemExit(run(args))
