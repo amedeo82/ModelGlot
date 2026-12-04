@@ -66,6 +66,7 @@ Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also
 
 ### Architecture and backlog
 
+- [`docs/implementation-plan-index.md`](docs/implementation-plan-index.md) is the master index for implementation status, remaining work, dependencies, and delivery order across all active plans.
 - [`docs/architecture-analysis.md`](docs/architecture-analysis.md) records the architecture map, quality findings, and the measurement snapshot.
 - [`docs/implementation-plan.md`](docs/implementation-plan.md) converts those findings into ordered implementation steps with current status, acceptance criteria, and traceability.
 
