@@ -29,7 +29,7 @@ def test_post_merge_serializes_and_limits_publish_permissions() -> None:
     assert "bootstrap_version:" in workflow_text
     assert "Initial ModelGlot version (7.0.0, major releases only)" in workflow_text
     assert config["concurrency"] == {
-        "group": "post-merge-main",
+        "group": "${{ github.workflow }}-${{ github.ref }}",
         "cancel-in-progress": False,
         "queue": "max",
     }
