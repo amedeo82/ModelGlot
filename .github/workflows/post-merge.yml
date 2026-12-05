@@ -19,7 +19,7 @@ on:
     branches: [main]
 
 concurrency:
-  group: post-merge-main
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
   queue: max
 
