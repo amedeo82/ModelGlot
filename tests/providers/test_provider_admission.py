@@ -840,7 +840,9 @@ async def test_non_retryable_probe_closes_episode_and_only_rejects_leader() -> N
 
 
 @pytest.mark.asyncio
-async def test_probe_exhaustion_fails_waiters_and_opens_after_cooldown() -> None:
+async def test_probe_exhaustion_fails_waiters_and_opens_after_cooldown(
+    recovery_clock: RecoveryClock,
+) -> None:
     controller = _controller(
         max_attempts=2,
         base_delay=0.02,
@@ -858,6 +860,8 @@ async def test_probe_exhaustion_fails_waiters_and_opens_after_cooldown() -> None
     await follower.aclose()
 
     follower_wait = asyncio.create_task(_open(follower_execution))
+    recovery_clock.now += 0.02
+    controller._notify_recovery_waiters()
     probe = await _open(leader_execution)
     assert not (await probe.fail(error)).retry_allowed
     await probe.aclose()
@@ -869,7 +873,8 @@ async def test_probe_exhaustion_fails_waiters_and_opens_after_cooldown() -> None
     with pytest.raises(ProviderRecoveryExhausted):
         await _open(controller.start_execution())
 
-    await asyncio.sleep(0.03)
+    recovery_clock.now += 0.03
+    controller._notify_recovery_waiters()
     recovery = await _open(controller.start_execution())
     await recovery.accept()
     await recovery.aclose()

@@ -3,6 +3,9 @@ name: CI retry
 # GitHub cancels a queued hosted job after several runner acquisition attempts.
 # This workflow re-runs the CI run when that happened instead of leaving the
 # pull request with a failed check that no code change caused.
+# workflow_run runs with the default branch's version of this workflow, so the
+# helper must be checked out from that same trusted default branch and never
+# from the pull-request head.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -23,7 +26,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 1
 
       - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
