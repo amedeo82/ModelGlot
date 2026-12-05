@@ -60,6 +60,14 @@ def test_retry_workflow_reacts_to_completed_ci_runs_with_bounded_attempts() -> N
     assert "run_attempt < 3" in job_config["if"]
     assert job_config["runs-on"] == "ubuntu-latest"
     assert job_config["timeout-minutes"] == 10
+    checkout = next(
+        step
+        for step in job_config["steps"]
+        if step.get("uses", "").startswith("actions/checkout@")
+    )
+    # The helper carries actions:write, so it must come from the trusted
+    # default branch that owns this workflow, never from the PR head SHA.
+    assert "ref" not in checkout.get("with", {})
     run = next(step["run"] for step in job_config["steps"] if "run" in step)
     assert "python -m scripts.ci_retry" in run
     assert "--run-id ${{ github.event.workflow_run.id }}" in run

@@ -160,8 +160,9 @@ Remedies, in order of preference:
    job increases the chance of losing the assignment race.
 2. `.github/workflows/ci-retry.yml` re-runs a CI run whose only failures are acquisition
    cancellations. The workflow is triggered by `workflow_run` and therefore only runs once
-   it exists on the default branch. It stops after two re-runs so a genuine failure cannot
-   loop.
+   it exists on the default branch. It checks out the helper from that same default branch,
+   not from the pull-request head, because the helper carries `actions: write`. It stops
+   after two re-runs so a genuine failure cannot loop.
 3. Manual remedy while a pull request is blocked:
 
 ```powershell
