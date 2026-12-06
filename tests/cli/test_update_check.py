@@ -22,6 +22,7 @@ class CheckRunner(Protocol):
         release_url: str = (
             "https://github.com/amedeo82/ModelGlot/releases/tag/v1.10.0"
         ),
+        pypi_status: int = 200,
     ) -> int | update_check.UpdateCheckResult: ...
 
 
@@ -44,6 +45,7 @@ def check(monkeypatch: pytest.MonkeyPatch) -> CheckRunner:
         release_url: str = (
             "https://github.com/amedeo82/ModelGlot/releases/tag/v1.10.0"
         ),
+        pypi_status: int = 200,
     ) -> int | update_check.UpdateCheckResult:
         def installed_version(name: str) -> str:
             assert name == "modelglot"
@@ -60,8 +62,8 @@ def check(monkeypatch: pytest.MonkeyPatch) -> CheckRunner:
                 return httpx.Response(status, text="release")
             assert str(request.url) == "https://pypi.org/pypi/modelglot/1.10.0/json"
             if body is not None:
-                return httpx.Response(status, content=body)
-            return httpx.Response(status, json=payload)
+                return httpx.Response(pypi_status, content=body)
+            return httpx.Response(pypi_status, json=payload)
 
         def client(
             *,
@@ -194,6 +196,18 @@ def test_http_error(
 ) -> None:
     assert check(payload=release(), status=503) == 1
     assert capsys.readouterr().err
+
+
+def test_legacy_latest_release_reports_that_no_modelglot_release_exists(
+    check: CheckRunner,
+) -> None:
+    result = check(payload=release(), pypi_status=404, structured=True)
+
+    assert isinstance(result, update_check.UpdateCheckResult)
+    assert result.status is update_check.UpdateStatus.FAILED
+    assert result.detail is not None
+    assert "legacy v1.10.0" in result.detail
+    assert "No ModelGlot release is available yet." in result.detail
 
 
 def test_timeout(

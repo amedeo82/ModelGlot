@@ -199,6 +199,106 @@ def test_manual_version_is_rejected(history: tuple[Path, str]) -> None:
     assert check(repo, base, "patch: Manual version").returncode != 0
 
 
+def merge_check(
+    repo: Path, payload: Path, head: str, merge: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            "--head",
+            head,
+            "--pr-json",
+            str(payload),
+            "--merge-commit",
+            merge,
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def write_pr(tmp_path: Path, head: str, base: str, title: str) -> Path:
+    import json
+
+    payload = tmp_path / "merge-pr.json"
+    payload.write_text(
+        json.dumps({"head": {"sha": head}, "base": {"sha": base}, "title": title}),
+        encoding="utf-8",
+    )
+    return payload
+
+
+def test_policy_evaluates_the_prospective_merge_commit(
+    history: tuple[Path, str], tmp_path: Path
+) -> None:
+    repo, base = history
+    git(repo, "checkout", "-b", "feature")
+    write(repo, "src/file.py", "feature content")
+    head = commit(repo)
+    git(repo, "checkout", "-b", "base-branch", base)
+    write(repo, "src/file.py", "feature content")
+    write(repo, "README.md", "main content")
+    base_head = commit(repo)
+    git(repo, "merge", "--no-ff", "-m", "Merge feature", "feature")
+    merge = git(repo, "rev-parse", "HEAD")
+
+    payload = write_pr(tmp_path, head, base_head, "minor: Merged result")
+
+    # The branch diff still contains a release path, but the prospective merge
+    # result does not, so the merge-based policy forbids the release prefix.
+    assert check(repo, base, "minor: Merged result").returncode == 0
+    result = merge_check(repo, payload, head, merge)
+    assert result.returncode != 0
+    assert "non-release PR" in result.stdout
+
+
+def test_policy_accepts_a_merge_result_with_release_paths(
+    history: tuple[Path, str], tmp_path: Path
+) -> None:
+    repo, base = history
+    git(repo, "checkout", "-b", "feature")
+    write(repo, "src/file.py", "feature content")
+    head = commit(repo)
+    git(repo, "checkout", "-b", "base-branch", base)
+    write(repo, "README.md", "main content")
+    base_head = commit(repo)
+    git(repo, "merge", "--no-ff", "-m", "Merge feature", "feature")
+    merge = git(repo, "rev-parse", "HEAD")
+
+    payload = write_pr(tmp_path, head, base_head, "minor: Merged feature")
+
+    result = merge_check(repo, payload, head, merge)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_policy_rejects_a_merge_ref_without_the_pull_request_head(
+    history: tuple[Path, str], tmp_path: Path
+) -> None:
+    repo, base = history
+    git(repo, "checkout", "-b", "feature")
+    write(repo, "src/file.py", "feature content")
+    head = commit(repo)
+    git(repo, "checkout", "-b", "base-branch", base)
+    write(repo, "README.md", "main content")
+    base_head = commit(repo)
+    git(repo, "merge", "--no-ff", "-m", "Merge feature", "feature")
+    git(repo, "checkout", "-b", "other", base)
+    write(repo, "src/other.py", "other content")
+    commit(repo)
+    git(repo, "checkout", "base-branch")
+    git(repo, "merge", "--no-ff", "-m", "Merge other", "other")
+    merge = git(repo, "rev-parse", "HEAD")
+
+    payload = write_pr(tmp_path, head, base_head, "patch: Merged feature")
+
+    result = merge_check(repo, payload, head, merge)
+    assert result.returncode != 0
+    assert "pull request head" in result.stdout
+
+
 def test_pr_snapshot_uses_latest_title_and_rejects_stale_head(
     history: tuple[Path, str], tmp_path: Path
 ) -> None:

@@ -230,9 +230,14 @@ def test_native_count_estimator_receives_payload_without_mutation_and_traces_ali
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("cancel", [False, True])
+@pytest.mark.parametrize(
+    ("cancel", "encoder_delay"),
+    [(False, 0), (True, 0), (False, 2.1), (True, 2.1)],
+)
 async def test_native_count_retains_generation_while_waiting_for_encoder(
     cancel: bool,
+    encoder_delay: float,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from modelglot.runtime.provider_manager import ProviderGenerationLease
 
@@ -240,6 +245,8 @@ async def test_native_count_retains_generation_while_waiting_for_encoder(
     proceed = asyncio.Event()
 
     async def wait(lease: object):
+        if encoder_delay:
+            await asyncio.sleep(encoder_delay)
         entered.set()
         await proceed.wait()
 
@@ -250,24 +257,28 @@ async def test_native_count_retains_generation_while_waiting_for_encoder(
     manager = provider_manager_for_app(app)
     old_generation = manager._current
     try:
-        with patch.object(ProviderGenerationLease, "wait_for_token_estimation", wait):
-            async with httpx.AsyncClient(
+        monkeypatch.setattr(ProviderGenerationLease, "wait_for_token_estimation", wait)
+        async with (
+            httpx.AsyncClient(
                 transport=httpx.ASGITransport(app), base_url="http://test"
-            ) as client:
-                task = asyncio.create_task(
-                    client.post("/v1/messages/count_tokens", json=count_body())
-                )
-                await asyncio.wait_for(entered.wait(), 2)
-                await manager.replace(Settings(MODEL="nvidia_nim/other"), commit=commit)
-                assert old_generation.active_leases == 1
-                if cancel:
-                    task.cancel()
-                    with pytest.raises(asyncio.CancelledError):
-                        await task
-                else:
-                    proceed.set()
-                    response = await asyncio.wait_for(task, 2)
-                    assert response.status_code == 200, response.text
+            ) as client,
+            asyncio.timeout(30),
+            asyncio.TaskGroup() as tasks,
+        ):
+            task = tasks.create_task(
+                client.post("/v1/messages/count_tokens", json=count_body())
+            )
+            await entered.wait()
+            await manager.replace(Settings(MODEL="nvidia_nim/other"), commit=commit)
+            assert old_generation.active_leases == 1
+            if cancel:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            else:
+                proceed.set()
+                response = await task
+                assert response.status_code == 200, response.text
         assert old_generation.active_leases == 0
         assert manager._current.active_leases == 0
     finally:

@@ -17,6 +17,7 @@ Start from the failure text rather than rerunning the complete CI sequence:
 | Several unrelated E2E tests fail during setup at the same time | Inspect the worker count and run with `-n 4` | Resource contention during parallel Admin server startup |
 | One Playwright locator assertion fails | Rerun that test alone with `-n 0` | Treat as a potential UI timing flake until reproduced consistently |
 | A focused non-browser test fails | Rerun that exact test | Do not apply the Playwright startup workaround to ordinary pytest failures |
+| `test_native_count_retains_generation_while_waiting_for_encoder` times out | Check whether the hosted runner was CPU-saturated | The test barrier must tolerate runner scheduling delay; do not rerun the shard as a remedy |
 
 On Windows, begin with:
 
@@ -32,6 +33,20 @@ uv run --locked pytest "e2e/test_admin_models.py::test_name" -n 0 -v --tb=short
 ```
 
 After a failed xdist run, prefer an explicit file or node ID over `--lf`; an interrupted xdist session may not have recorded every failure in pytest's last-failure cache.
+
+## Hosted macOS scheduling delay in asynchronous API tests
+
+Cooperative `asyncio.Event` barriers must not use short wall-clock deadlines to represent
+request scheduling. On a saturated hosted runner, the event-loop task can be ready before the
+deadline but cannot run until after it, producing a false timeout even though no application
+deadlock exists.
+
+`tests/api/test_native_token_count.py` therefore waits for the token-estimation barrier
+without a short timeout and keeps a 30-second watchdog around the complete interaction. The
+regression cases deliberately delay the barrier beyond the former two-second threshold. A
+passing delayed case proves that the assertion depends on the application event rather than
+host scheduling latency. Do not rerun the macOS shard to recover this failure; repair the
+barrier or its watchdog when the deterministic regression case fails.
 
 ## Known Windows parallel-startup failure
 

@@ -100,7 +100,15 @@ def _latest_stable_version() -> Version:
             raise ValueError("GitHub did not return a canonical ModelGlot release URL")
         published = selected[1]
         response = client.get(PYPI_URL.format(version=published))
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 404:
+                raise ValueError(
+                    f"GitHub's latest release is legacy v{published}. "
+                    "No ModelGlot release is available yet."
+                ) from error
+            raise
         metadata: dict[str, object] = response.json()
     info = metadata["info"]
     if not isinstance(info, dict):

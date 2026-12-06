@@ -13,10 +13,15 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass
+from typing import Protocol, cast
 
 ACQUISITION_MARKER = "not acquired by Runner of type hosted"
 DOWNSTREAM_JOBS = frozenset({"pytest", "playwright", "Collect test timings"})
 FAILED_CONCLUSIONS = frozenset({"failure", "cancelled"})
+
+
+class _BinaryProcessFailure(Protocol):
+    stderr: bytes | None
 
 
 @dataclass(frozen=True)
@@ -24,7 +29,7 @@ class Job:
     id: int
     name: str
     conclusion: str
-    runner_name: str
+    runner_name: str | None
 
 
 @dataclass(frozen=True)
@@ -59,7 +64,7 @@ def parse_jobs(payload: object) -> list[Job]:
                 type(identifier) is not int
                 or not isinstance(name, str)
                 or not isinstance(conclusion, str)
-                or not isinstance(runner_name, str)
+                or (runner_name is not None and not isinstance(runner_name, str))
             ):
                 raise ValueError("Invalid job record")
             jobs.append(Job(identifier, name, conclusion, runner_name))
@@ -125,8 +130,14 @@ class GitHub:
             payload = load_json(
                 self.api(f"repos/{self.repository}/check-runs/{job_id}/annotations")
             )
-        except subprocess.CalledProcessError:
-            return ""
+        except subprocess.CalledProcessError as error:
+            stderr = cast(_BinaryProcessFailure, error).stderr or b""
+            text = stderr.decode("utf-8", "replace")
+            if "HTTP 404" in text:
+                return ""
+            raise RuntimeError(
+                f"Could not read the annotations of check run {job_id}"
+            ) from error
         if not isinstance(payload, list):
             raise ValueError("Expected an annotation list")
         messages = []

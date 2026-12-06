@@ -127,6 +127,7 @@ class _Arguments(argparse.Namespace):
     head: str
     title: str | None
     pr_json: Path | None
+    merge_commit: str | None
 
 
 def main() -> int:
@@ -135,6 +136,7 @@ def main() -> int:
     parser.add_argument("--head", required=True)
     parser.add_argument("--title")
     parser.add_argument("--pr-json", type=Path)
+    parser.add_argument("--merge-commit")
     args = _Arguments()
     parser.parse_args(namespace=args)
     try:
@@ -149,7 +151,26 @@ def main() -> int:
             base, title = args.base, args.title
         if not base or title is None:
             raise ValueError("Provide --pr-json or both --base and --title")
-        check(base, args.head, title)
+        if args.merge_commit:
+            # The publisher classifies the merge commit that lands on main, so
+            # the policy evaluates the same prospective merge result.
+            merge = git(
+                "rev-parse",
+                "--verify",
+                "--end-of-options",
+                f"{args.merge_commit}^{{commit}}",
+            )
+            head = git(
+                "rev-parse", "--verify", "--end-of-options", f"{args.head}^{{commit}}"
+            )
+            parents = git("rev-list", "--parents", "-n", "1", merge).split()
+            if len(parents) != 3:
+                raise ValueError("Merge ref is not a merge commit")
+            if parents[2] != head:
+                raise ValueError("Merge ref does not contain the pull request head")
+            check(f"{merge}^", merge, title)
+        else:
+            check(base, args.head, title)
     except (
         ValueError,
         KeyError,
