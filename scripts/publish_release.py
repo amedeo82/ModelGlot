@@ -3,12 +3,15 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Literal, NotRequired, Protocol, TypedDict, cast, overload
+from typing import BinaryIO, Literal, NotRequired, Protocol, TypedDict, cast, overload
 
 from .check_version_policy import (
     VERSION,
@@ -44,11 +47,81 @@ class _ReleaseNotes(TypedDict):
 # Reserve the version of the unpublished Windows signing draft.
 WITHDRAWN_RELEASE = ("v6.19.38", "fda456aea40f7d3297003fafc710460afbb27cea")
 
+# The audited ModelGlot baseline. The bootstrap may only publish this commit.
+BOOTSTRAP_COMMIT = "a8fa836e344e35e697c6114872c59b6bcccf181d"
 
-def command(args: list[str], *, cwd: Path | None = None) -> str:
+PYPI_JSON_URL = "https://pypi.org/pypi/modelglot/{version}/json"
+
+# Build code must never observe the privileged release token.
+TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN")
+
+
+def command(
+    args: list[str],
+    *,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    check: bool = True,
+) -> str:
     return subprocess.run(
-        args, cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8"
+        args,
+        cwd=cwd,
+        check=check,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
     ).stdout
+
+
+def build_environment() -> dict[str, str]:
+    environment = {
+        key: value for key, value in os.environ.items() if key not in TOKEN_VARIABLES
+    }
+    environment["GIT_TERMINAL_PROMPT"] = "0"
+    return environment
+
+
+def file_digest(path: Path) -> tuple[int, str]:
+    data = path.read_bytes()
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
+def pypi_files(version: str) -> dict[str, tuple[int, str]] | None:
+    """Return the published files of a PyPI version as name -> (size, sha256)."""
+    url = PYPI_JSON_URL.format(version=version)
+    try:
+        stream = cast(BinaryIO, urllib.request.urlopen(url, timeout=60))
+        with stream:
+            raw = stream.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise ValueError(f"PyPI rejected the release request for {version}") from error
+    except urllib.error.URLError as error:
+        raise ValueError(f"Could not read the PyPI release {version}") from error
+    payload: object = json.loads(raw)
+    if not isinstance(payload, dict):
+        raise ValueError(f"PyPI returned an invalid release payload for {version}")
+    entries = payload.get("urls")
+    if not isinstance(entries, list):
+        raise ValueError(f"PyPI returned an invalid file list for {version}")
+    files: dict[str, tuple[int, str]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError(f"PyPI returned an invalid file record for {version}")
+        name = entry.get("filename")
+        size = entry.get("size")
+        digests = entry.get("digests")
+        digest = digests.get("sha256") if isinstance(digests, dict) else None
+        if (
+            not isinstance(name, str)
+            or not isinstance(size, int)
+            or not isinstance(digest, str)
+        ):
+            raise ValueError(f"PyPI returned an invalid file record for {version}")
+        files[name] = (size, digest)
+    return files
 
 
 def distribution_names(version: str) -> tuple[str, str]:
@@ -96,7 +169,14 @@ class Publisher:
         )
         return {release["tag_name"]: release for page in pages for release in page}
 
-    def publish(self, target: str, *, bootstrap_version: str | None = None) -> None:
+    def intent(
+        self,
+        target: str,
+        *,
+        bootstrap_version: str | None = None,
+        bootstrap_commit: str = BOOTSTRAP_COMMIT,
+    ) -> str | None:
+        """Classify the actual main commit, independently of its PR branch diff."""
         if not re.fullmatch(r"[0-9a-f]{40}", target):
             raise ValueError("Release target must be a full commit SHA")
         command(["git", "fetch", "--tags", "origin", "main"])
@@ -107,16 +187,50 @@ class Publisher:
         if target == withdrawn_commit:
             raise ValueError(f"Release {withdrawn_tag} was withdrawn")
         title = git("show", "-s", "--format=%s", target)
-        kind = release_kind(title, changed_paths(f"{target}^", target))
+        paths = changed_paths(f"{target}^", target)
+        if not release_paths(paths) and bootstrap_version is None:
+            # A PR branch can contain changes already merged by another PR. The
+            # resulting main commit is then documentation-only despite its title.
+            return None
+        kind = release_kind(title, paths)
         if bootstrap_version is not None:
             if bootstrap_version != "7.0.0":
                 raise ValueError("ModelGlot bootstrap version must be 7.0.0")
+            if target != bootstrap_commit:
+                raise ValueError(f"ModelGlot bootstrap must target {bootstrap_commit}")
             if kind != "major":
                 raise ValueError("ModelGlot bootstrap requires a major release")
             check_packaging(target)
+        return kind
+
+    def preflight_result(
+        self, release: bool, tag: str = "", requires_app: bool = False
+    ) -> None:
+        print(
+            json.dumps({"release": release, "tag": tag, "requires_app": requires_app})
+        )
+
+    def publish(
+        self,
+        target: str,
+        *,
+        bootstrap_version: str | None = None,
+        preflight: bool = False,
+        bootstrap_commit: str = BOOTSTRAP_COMMIT,
+    ) -> None:
+        kind = self.intent(
+            target,
+            bootstrap_version=bootstrap_version,
+            bootstrap_commit=bootstrap_commit,
+        )
         if kind is None:
-            print(f"No release for {target}")
+            if preflight:
+                self.preflight_result(False)
+            else:
+                print(f"No release for {target}")
             return
+        command(["git", "fetch", "--tags", "origin", "main"])
+        history = git("rev-list", "--first-parent", "origin/main").splitlines()
 
         tags = {}
         # Peeled annotated-tag entries follow their unpeeled entries.
@@ -166,11 +280,21 @@ class Publisher:
         if release and release["prerelease"]:
             raise ValueError(f"Release {tag} unexpectedly is a prerelease")
         if release and not release["draft"]:
-            print(f"{tag} already published")
+            self.verify_published_release(tag, version, release)
+            if preflight:
+                self.preflight_result(False)
+            else:
+                print(f"{tag} already published")
+            return
+        if preflight:
+            # A new tag pointing at a historical commit changes workflow files
+            # relative to the default branch, so GitHub rejects the automatic
+            # GITHUB_TOKEN. An existing matching tag needs no tag push.
+            requires_app = tag not in tags and target != history[0]
+            self.preflight_result(True, tag, requires_app)
             return
         if tag not in tags:
-            command(["git", "tag", tag, target])
-            command(["git", "push", "origin", f"refs/tags/{tag}"])
+            self.create_tag(tag, target)
         if release is None:
             note_fields = ["-f", f"tag_name={tag}"]
             if previous is not None:
@@ -197,20 +321,93 @@ class Publisher:
                 if command(["git", "status", "--porcelain"], cwd=source).strip():
                     raise ValueError("Release source must be clean")
                 self.stage(tag, release["id"], version, source, dist)
-                command(
-                    [
-                        "uv",
-                        "publish",
-                        "--trusted-publishing",
-                        "always",
-                        *(str(dist / name) for name in distribution_names(version)),
-                    ]
-                )
+                self.publish_distributions(version, dist)
                 self.gh("edit", tag, "--draft=false", "--latest", "--verify-tag")
             finally:
                 if not source.is_relative_to(root):
                     raise ValueError("Release worktree escaped its temporary directory")
                 command(["git", "worktree", "remove", "--force", str(source)])
+
+    def create_tag(self, tag: str, target: str) -> None:
+        command(["git", "tag", tag, target])
+        try:
+            command(["git", "push", "origin", f"refs/tags/{tag}"])
+        except subprocess.CalledProcessError as error:
+            command(["git", "tag", "-d", tag], check=False)
+            stderr = cast(_TextProcessFailure, error).stderr or ""
+            if "without 'workflows' permission" in stderr:
+                raise ValueError(
+                    "The release GitHub App needs Workflows: write permission to tag "
+                    "a historical commit"
+                ) from error
+            raise
+        # The checkout credentials are no longer needed once the tag exists.
+        command(
+            [
+                "git",
+                "config",
+                "--local",
+                "--unset-all",
+                "http.https://github.com/.extraheader",
+            ],
+            check=False,
+        )
+        command(
+            ["git", "config", "--local", "--unset-all", "http.extraheader"], check=False
+        )
+
+    def publish_distributions(self, version: str, dist: Path) -> None:
+        names = distribution_names(version)
+        expected = {}
+        for name in names:
+            path = dist / name
+            if not path.is_file():
+                raise ValueError(f"Missing distribution {name}")
+            expected[name] = file_digest(path)
+        published = pypi_files(version)
+        if published is None:
+            command(
+                [
+                    "uv",
+                    "publish",
+                    "--trusted-publishing",
+                    "always",
+                    *(str(dist / name) for name in names),
+                ],
+                env=build_environment(),
+            )
+            return
+        if published != expected:
+            raise ValueError(
+                f"PyPI already contains a different {version} release; the published "
+                "files are immutable"
+            )
+        print(f"PyPI already contains {version}; the upload is skipped")
+
+    def verify_published_release(
+        self, tag: str, version: str, release: _Release
+    ) -> None:
+        names = set(distribution_names(version))
+        assets = release["assets"]
+        if {asset["name"] for asset in assets} != names or len(assets) != 2:
+            raise ValueError(
+                f"The published release {tag} does not contain the expected distributions"
+            )
+        published = pypi_files(version)
+        if published is None:
+            raise ValueError(
+                f"The published release {tag} has no matching PyPI release"
+            )
+        for asset in assets:
+            size, digest = published.get(asset["name"], (-1, ""))
+            if (
+                asset["state"] != "uploaded"
+                or asset["size"] != size
+                or asset.get("digest") != "sha256:" + digest
+            ):
+                raise ValueError(
+                    f"The published release {tag} does not match the PyPI files"
+                )
 
     def validate(self, source: Path, dist: Path, version: str) -> None:
         command(
@@ -222,6 +419,7 @@ class Publisher:
                 version,
             ],
             cwd=source,
+            env=build_environment(),
         )
 
     def stage(
@@ -245,8 +443,14 @@ class Publisher:
             builder = source / "scripts/build_macos_launcher.py"
             # Historical releases predate the native templates and retain their format.
             if builder.is_file():
-                command([sys.executable, str(builder)], cwd=source)
-            command(["uv", "build", "--no-sources", "--out-dir", str(dist)], cwd=source)
+                command(
+                    [sys.executable, str(builder)], cwd=source, env=build_environment()
+                )
+            command(
+                ["uv", "build", "--no-sources", "--out-dir", str(dist)],
+                cwd=source,
+                env=build_environment(),
+            )
             self.validate(source, dist, version)
             self.gh("upload", tag, *(str(dist / name) for name in sorted(names)))
             assets = self.release_api(release_id)["assets"]
@@ -272,6 +476,7 @@ class _Arguments(argparse.Namespace):
     repository: str
     commit: str
     bootstrap_version: str | None
+    preflight: bool
 
 
 def main() -> int:
@@ -279,11 +484,14 @@ def main() -> int:
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--bootstrap-version")
+    parser.add_argument("--preflight", action="store_true")
     args = _Arguments()
     parser.parse_args(namespace=args)
     try:
         Publisher(args.repository).publish(
-            args.commit, bootstrap_version=args.bootstrap_version
+            args.commit,
+            bootstrap_version=args.bootstrap_version,
+            preflight=args.preflight,
         )
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         print(f"Release failed: {error}", file=sys.stderr)

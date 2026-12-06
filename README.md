@@ -112,18 +112,23 @@ upstream: ModelGlot keeps them and documents them properly
 macOS/Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.sh" | sh -s -- --ref main
+curl -fsSL "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.sh" | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.ps1"))) -Ref main
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install.ps1")))
 ```
 
-These commands install the current commit from the `main` branch. The installed
-version includes the VCS build identifier; run `modelglot-server --version` to
-display it.
+These commands install the latest stable release. Add `--ref main` or `-Ref main`
+to install the current commit on the `main` branch instead; that development
+version includes the VCS build identifier. Run `modelglot-server --version` to
+display the installed version.
+
+Until the first ModelGlot release is published, use the development commands
+above with `--ref main` or `-Ref main`; the stable installer reports that no
+ModelGlot release is available instead of installing an older upstream release.
 
 When prompted, choose at least one coding agent and optionally enable
 [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom)
@@ -154,7 +159,7 @@ would run, without downloading or installing anything.
 
 | macOS/Linux | Windows | Effect |
 | --- | --- | --- |
-| `--ref REF` | `-Ref REF` | Install from a branch or tag. The commands above use `main`. |
+| `--ref REF` | `-Ref REF` | Install from a branch or tag. Without it, install the latest stable release. |
 | `--rtk-headroom` | `-RtkHeadroom` | Install and configure RTK + Headroom without the interactive prompt. |
 | `--cua-driver` | `-CuaDriver` | Install the recommended Cua Driver computer use component without the interactive prompt. |
 | `--voice-local` | `-VoiceLocal` | Install local Whisper transcription support. |

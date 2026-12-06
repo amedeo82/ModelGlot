@@ -33,7 +33,39 @@ def test_post_merge_serializes_and_limits_publish_permissions() -> None:
         "cancel-in-progress": False,
         "queue": "max",
     }
-    assert len(config["jobs"]) == 2
+    assert set(config["jobs"]) == {
+        "release-intent",
+        "warm-dependency-cache",
+        "publish",
+    }
+    intent = config["jobs"]["release-intent"]
+    assert intent["permissions"] == {"contents": "read"}
+    assert intent["outputs"]["release"] == "${{ steps.intent.outputs.release }}"
+    assert (
+        intent["outputs"]["requires_app"] == "${{ steps.intent.outputs.requires_app }}"
+    )
+    intent_step = next(
+        step
+        for step in intent["steps"]
+        if step.get("name") == "Check merged release intent"
+    )
+    assert "--preflight" in intent_step["run"]
+    assert "jq -r" in intent_step["run"]
+    assert "requires_app" in intent_step["run"]
+    assert "MODELGLOT_RELEASE_APP_ID" not in intent_step["env"]
+    token_step = next(
+        step
+        for step in intent["steps"]
+        if step.get("name") == "Verify release token requirements"
+    )
+    assert (
+        token_step["env"]["REQUIRES_APP"] == "${{ steps.intent.outputs.requires_app }}"
+    )
+    assert token_step["env"]["RELEASE_APP_ID"] == "${{ vars.MODELGLOT_RELEASE_APP_ID }}"
+    assert (
+        'if [ "$REQUIRES_APP" = "true" ] && [ -z "$RELEASE_APP_ID" ]'
+        in (token_step["run"])
+    )
     cache = config["jobs"]["warm-dependency-cache"]
     matrix = cache["strategy"]["matrix"]
     assert isinstance(matrix, dict)
@@ -51,18 +83,41 @@ def test_post_merge_serializes_and_limits_publish_permissions() -> None:
         if step.get("uses") == "./.github/actions/ci-environment"
     )
     assert setup["with"]["runner-label"] == publish["runs-on"]
-    assert "needs" not in publish
+    assert publish["needs"] == "release-intent"
+    assert "needs.release-intent.outputs.release == 'true'" in publish["if"]
     assert publish["environment"] == "pypi"
     assert publish["permissions"] == {"contents": "write", "id-token": "write"}
+    assert "workflows" not in publish["permissions"]
     assert cache["permissions"] == {"contents": "read"}
-    for job in (cache, publish):
+    for job in (intent, cache):
         assert job["if"] == "github.ref == 'refs/heads/main'"
+    for job in (intent, cache, publish):
         checkout = next(
             s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")
         )
         assert checkout["with"]["ref"] == "${{ github.sha }}"
         assert checkout["with"]["fetch-depth"] == 0
+    app_token = next(
+        step
+        for step in publish["steps"]
+        if step.get("name") == "Create release app token"
+    )
+    assert app_token["uses"] == (
+        "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+    )
+    assert app_token["if"] == "needs.release-intent.outputs.requires_app == 'true'"
+    checkout = next(
+        step
+        for step in publish["steps"]
+        if step.get("uses", "").startswith("actions/checkout@")
+    )
+    assert checkout["with"]["token"] == (
+        "${{ steps.release-token.outputs.token || github.token }}"
+    )
     step = next(s for s in publish["steps"] if s.get("name") == "Publish release")
+    assert step["env"]["GH_TOKEN"] == (
+        "${{ steps.release-token.outputs.token || github.token }}"
+    )
     assert step["env"]["RELEASE_COMMIT"] == "${{ inputs.release_commit || github.sha }}"
     assert step["env"]["BOOTSTRAP_VERSION"] == "${{ inputs.bootstrap_version }}"
     assert "-m scripts.publish_release" in step["run"]
@@ -102,8 +157,10 @@ def test_title_edits_only_trigger_the_separate_required_check() -> None:
         s for s in job["steps"] if s.get("name") == "Read current pull request"
     )
     assert 'gh api "repos/$PR_REPOSITORY/pulls/$PR_NUMBER"' in current["run"]
+    assert "refs/pull/$PR_NUMBER/merge" in current["run"]
     check = next(s for s in job["steps"] if s.get("name") == "Check version policy")
     assert "--pr-json" in check["run"]
+    assert "--merge-commit" in check["run"]
     assert "title" not in check["env"]
 
 

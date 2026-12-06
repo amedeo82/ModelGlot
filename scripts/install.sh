@@ -23,6 +23,7 @@ CUA_INSTALL_URL="https://cua.ai/driver/install.sh"
 MODELGLOT_REPOSITORY="https://github.com/amedeo82/ModelGlot"
 MODELGLOT_RAW_BASE="https://raw.githubusercontent.com/amedeo82/ModelGlot"
 MODELGLOT_GIT_BASE="$MODELGLOT_REPOSITORY.git"
+MODELGLOT_MINIMUM_RELEASE="7.0.0"
 MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-update modelglot-init"
 UI_WORDMARK_1="█   █  ███  ████  █████ █      ████ █      ███  █████"
 UI_WORDMARK_2="██ ██ █   █ █   █ █     █     █     █     █   █   █  "
@@ -43,7 +44,7 @@ modelglot_install_version=${MODELGLOT_INSTALL_VERSION:-}
 if [ -n "$modelglot_install_version" ] && [ -z "${MODELGLOT_INSTALL_REF+x}" ]; then
     modelglot_install_ref=""
 else
-    modelglot_install_ref=${MODELGLOT_INSTALL_REF-main}
+    modelglot_install_ref=${MODELGLOT_INSTALL_REF-}
 fi
 install_claude=1
 install_codex=1
@@ -2118,6 +2119,9 @@ dispatch_release() {
             "$release_base/tag/v"[0-9]*) modelglot_install_version=${selected_url#"$release_base/tag/v"} ;;
             *) fail "GitHub returned an unexpected ModelGlot release URL." ;;
         esac
+        if [ "$(compare_modelglot_versions "$modelglot_install_version" "$MODELGLOT_MINIMUM_RELEASE")" = older ]; then
+            fail "GitHub's latest release is legacy v$modelglot_install_version. No ModelGlot release is available yet; install from --ref main."
+        fi
         validate_args
     fi
     if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "$MODELGLOT_RAW_BASE/v$modelglot_install_version/scripts/install.sh") ||

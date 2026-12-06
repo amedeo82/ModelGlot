@@ -41,7 +41,30 @@ A successful release performs these operations in order:
 11. Makes the GitHub Release public and marks it as the latest release.
 
 The publisher is intentionally serial. It refuses to skip an unfinished
-earlier release and supports retrying the same release commit.
+earlier release and supports retrying the same release commit. A separate
+`Check merged release intent` job classifies the actual commit on `main` before
+the `Publish to PyPI` job enters the protected `pypi` environment. Commits whose
+final merged diff contains no release paths therefore skip publication and do
+not request a deployment approval, even when their historical PR title had a
+release prefix.
+
+The preflight also reports the planned tag and whether creating it needs the
+release GitHub App. A new tag that points at a historical commit changes
+workflow files relative to `main`, and GitHub rejects that push when the token
+cannot write workflow files. The automatic `GITHUB_TOKEN` can never hold that
+permission, so the workflow mints a short-lived App installation token for
+those releases. A release whose matching tag already exists on `origin`, and
+every release that targets the current `main` head, publish with the automatic
+token alone.
+
+Publication is idempotent. The publisher compares the staged distributions
+with the files that PyPI already exposes for that version: identical files mean
+the upload is skipped and only the GitHub Release is finalized, and different
+files fail the release because published versions are immutable. Build code
+never receives the release token: the publisher removes the checkout
+credentials after the tag push and runs the historical builder, the wheel and
+source distribution build, and the archive validation without `GH_TOKEN` or
+`GITHUB_TOKEN`.
 
 ## Prerequisites
 
@@ -84,7 +107,43 @@ gh api repos/amedeo82/ModelGlot/environments
 gh api repos/amedeo82/ModelGlot/environments/pypi/deployment-branch-policies
 ```
 
-### 3. Configure PyPI Trusted Publishing
+### 3. Configure the release GitHub App
+
+GitHub does not allow the automatic `GITHUB_TOKEN` to receive the `workflows`
+permission. Adding `workflows: write` to the workflow YAML is invalid and does
+not solve this restriction. Creating a tag for a historical release commit can
+require that permission when its `.github/workflows/` contents differ from the
+current branch contents.
+
+Create a GitHub App dedicated to ModelGlot releases with these repository
+permissions:
+
+- **Contents: read and write** for tags and GitHub Releases;
+- **Workflows: read and write** for tags whose historical commits contain older
+  workflow definitions.
+
+Install the app only on `amedeo82/ModelGlot`, then configure:
+
+- repository variable `MODELGLOT_RELEASE_APP_ID` with the numeric app ID. It
+  must be a repository variable because the preflight job runs outside the
+  protected `pypi` environment and has to decide whether the token is
+  required;
+- repository or `pypi` environment secret
+  `MODELGLOT_RELEASE_APP_PRIVATE_KEY` with the app's private key.
+
+The workflow mints a short-lived installation token only after the `pypi`
+deployment is approved, and only when the preflight reports that the release
+needs it. It uses that token for checkout, tag creation, and GitHub Release
+operations. Do not store a long-lived personal access token.
+
+Without the app, the workflow falls back to `GITHUB_TOKEN`; ordinary releases
+whose commit is the current `main` head can work, and a historical release
+whose matching tag already exists on `origin` is resumed without any tag
+push. A historical release that still needs its tag fails in preflight with a
+configuration error before requesting approval, because GitHub's workflow-file
+protection would otherwise reject the tag.
+
+### 4. Configure PyPI Trusted Publishing
 
 The `modelglot` project may not exist yet. In that case, create a pending
 publisher from the PyPI account's **Publishing** page with these values:
@@ -103,7 +162,7 @@ must match the distribution name in `pyproject.toml` exactly.
 A pending publisher does not reserve the project name until its first
 successful upload. Configure it and complete the first release promptly.
 
-### 4. Verify the workflow and tools
+### 5. Verify the workflow and tools
 
 ```powershell
 gh auth status
@@ -146,15 +205,24 @@ A backwards-compatible feature normally uses `minor:`. A corrective change
 normally uses `patch:`. Use `major:` for an incompatible public-contract,
 migration, packaging-identity, or runtime-isolation change.
 
+The `Release intent` check evaluates the prospective merge commit that GitHub
+publishes for the pull request, not the branch diff. A pull request whose
+branch contains release paths that another pull request already merged into
+`main` therefore produces a merge result without release paths, and its title
+must not use a release prefix. The check fails when GitHub publishes no merge
+ref, which happens for a pull request with unresolved conflicts.
+
 ## Ordinary release procedure
 
 1. Implement and verify the change on a branch.
 2. Open a pull request with the correct release-intent title.
 3. Wait for CI and `Release intent` to pass.
 4. Merge the approved pull request into `main`.
-5. The `push` trigger starts `Post merge` automatically.
-6. Review the `Publish to PyPI` deployment and approve it if the environment
-   requests approval.
+5. The `push` trigger starts `Post merge` automatically. The preflight evaluates
+   the final merge commit; if it contains no release paths, the run ends without
+   a PyPI deployment.
+6. For a release commit, review the `Publish to PyPI` deployment and approve it
+   if the environment requests approval.
 7. Confirm that the run created the expected tag, GitHub Release, wheel, source
    distribution, and PyPI release.
 8. Install the published version in a clean environment as a smoke test.
@@ -200,15 +268,40 @@ review if the tag points to another commit or a release has no matching tag.
 
 ### Required order
 
-The rebranding and subsequent runtime changes must be released in this order:
+There are **12 historical releases**, ending at `8.0.0`, plus the patch release
+created by the merge of this pipeline repair. After that merge the complete
+sequence contains **13 releases** and ends at `8.0.1`. The count includes every
+commit on `main`'s first-parent history from the completed ModelGlot rename
+onward whose actual merged diff touches `assets/`, `scripts/`, `src/`,
+`pyproject.toml`, or `uv.lock`. The two earlier rebrand commits (`eee2feb3` and
+`77662311`) still expose the pre-rename Python package instead of `modelglot`;
+they are intermediate migration states, not independently publishable ModelGlot
+packages. Their result is included in the `7.0.0`
+baseline at `a8fa836e`, the first commit whose `src/` tree contains the
+`modelglot` namespace.
 
-| Release commit | Intent | Version |
-|---|---|---|
-| `a8fa836e344e35e697c6114872c59b6bcccf181d` | `major: Rename Python namespace to ModelGlot (#8)` | `7.0.0` |
-| `62cd58fe90468ac4f7712d70661fd6ecba59d51c` | `patch: Integrate upstream request hints and search fixes (#9)` | `7.0.1` |
-| `553c3a10e63acda1ee1cd647d7bbe7b534653bc7` | `patch: Integrate upstream unsigned thinking stream recovery` | `7.0.2` |
+| # | Release commit | Intent | Version |
+|---|---|---|---|
+| 1 | `a8fa836e344e35e697c6114872c59b6bcccf181d` | `major: Rename Python namespace to ModelGlot (#8)` | `7.0.0` |
+| 2 | `62cd58fe90468ac4f7712d70661fd6ecba59d51c` | `patch: Integrate upstream request hints and search fixes (#9)` | `7.0.1` |
+| 3 | `553c3a10e63acda1ee1cd647d7bbe7b534653bc7` | `patch: Integrate upstream unsigned thinking stream recovery` | `7.0.2` |
+| 4 | `3186b8d10526cbcf61ef90dfe380fd4a2ce70bb0` | `minor: Document release workflows and support bootstrap retries` | `7.1.0` |
+| 5 | `893d1cc85deb5219917dba6af20452f2fd9a525c` | `minor: Add all curated Anthropic marketplaces to Claude Desktop profile (#10)` | `7.2.0` |
+| 6 | `1136445921d0ed26d36367a9a9862d0718b54486` | `minor: Add managed MCP connectors to Claude Desktop (#11)` | `7.3.0` |
+| 7 | `912d6052b306bde2e31cb82ce200129f035edc66` | `minor: Improve token optimization dashboard (#13)` | `7.4.0` |
+| 8 | `35aa22e3d471b4635b9a837cfbf66537dbbf9ed9` | `patch: Integrate upstream Gemini signature, Claude background login and installer fixes (#15)` | `7.4.1` |
+| 9 | `059ed889762c89a3dda6c36769d9eb8c28f32a61` | `patch: Integrate upstream Gemini, installer and streaming cleanup (#17)` | `7.4.2` |
+| 10 | `e331e5e6b18829ea452b0890ea1aaad7444443fd` | `patch: Integrate upstream ProviderCall, messaging markdown and type-check hardening (#18)` | `7.4.3` |
+| 11 | `bc8836d29ccaffdfecc57716e29d641e78520f54` | `patch: Integrate upstream provider factory table and installer module path fix (#19)` | `7.4.4` |
+| 12 | `885fa12d04247d868a68a1e60eb1ad78cdcf82c5` | `major: Add component lifecycle, branded installers and Desktop connectors (#20)` | `8.0.0` |
+| 13 | Merge commit of this pipeline repair | `patch: Repair release bootstrap, CI retry and release installers` | `8.0.1` |
 
-Documentation-only commits between these commits do not receive releases.
+Commit `3186b8d1` is a release despite its documentation-oriented title because
+it changes `scripts/publish_release.py`. PR #14 (`f41ca35d`) does not create a
+release: its final merged commit contains only documentation and an image; the
+token-optimization feature had already landed in PR #13. PRs #16, #21, and #22
+also have no release-path changes. Commits without release paths never consume
+an intermediate version number.
 
 ### Publish `7.0.0`
 
@@ -223,13 +316,31 @@ gh workflow run post-merge.yml `
   -f bootstrap_version=7.0.0
 ```
 
-The bootstrap accepts only `7.0.0` and only a major release commit. It skips
+The bootstrap accepts only `7.0.0`, only a major release commit, and only the
+audited rename commit `a8fa836e344e35e697c6114872c59b6bcccf181d`. It skips
 legacy upstream release history and creates the first ModelGlot tag.
 
-### Publish `7.0.1` and `7.0.2`
+### Recover a historical release without the release App
 
-After `7.0.0` completes successfully, dispatch the next release commit without
-`bootstrap_version`:
+The release App is the permanent mechanism, but a historical release can also
+be recovered with a maintainer-created matching tag when the App is not
+configured yet. The tag must point to the exact release commit of the table,
+and the publisher verifies that match before it continues:
+
+```powershell
+git fetch origin main --tags
+git tag v7.0.0 a8fa836e344e35e697c6114872c59b6bcccf181d
+git push origin refs/tags/v7.0.0
+```
+
+The preflight then reports `requires_app: false`, because no tag push is left
+for the workflow to perform. Never create a tag for another commit, and never
+replace an existing tag: the publisher rejects both cases.
+
+### Publish `7.0.1` through `8.0.1`
+
+After `7.0.0` completes successfully, dispatch each remaining release commit in
+the table order without `bootstrap_version`. For example:
 
 ```powershell
 gh workflow run post-merge.yml `
@@ -238,15 +349,23 @@ gh workflow run post-merge.yml `
   -f release_commit=62cd58fe90468ac4f7712d70661fd6ecba59d51c
 ```
 
-```powershell
-gh workflow run post-merge.yml `
-  --repo amedeo82/ModelGlot `
-  --ref main `
-  -f release_commit=553c3a10e63acda1ee1cd647d7bbe7b534653bc7
-```
+For rows 2–12, replace `release_commit` with the full SHA from the table. The
+`8.0.1` pipeline-repair release starts automatically when that pull request is
+merged; retry its merge commit if necessary. Do not dispatch the next release
+until the previous one is complete. The publisher intentionally rejects a later
+release when an earlier release is unfinished, and the preflight reports that
+error before entering the `pypi` environment. The release app described in the
+prerequisites is required for historical tags; do not add `workflows: write` to
+the workflow and never replace an existing tag.
 
-Do not dispatch `7.0.2` until `7.0.1` is complete. The publisher intentionally
-rejects a later release when an earlier release is unfinished.
+Two manual runs created before the concurrency fix are still queued and target
+`8.0.0` without the earlier releases. Cancel them before starting the
+sequence:
+
+```powershell
+gh run cancel 47504124674 --repo amedeo82/ModelGlot
+gh run cancel 47509206235 --repo amedeo82/ModelGlot
+```
 
 ## Retry and recovery
 
@@ -280,9 +399,15 @@ Common failures and responses:
 | `No baseline release tag found` | The initial ModelGlot baseline has not been published | Complete the `7.0.0` bootstrap first |
 | `Earlier release ... is unfinished` | A prior release in the sequence failed | Retry the prior full commit and wait for completion |
 | `ModelGlot bootstrap version must be 7.0.0` | An invalid bootstrap value was supplied | Use `7.0.0` only for the initial bootstrap |
+| `ModelGlot bootstrap must target ...` | The bootstrap commit is not the audited rename commit | Dispatch `a8fa836e344e35e697c6114872c59b6bcccf181d` |
 | `ModelGlot bootstrap requires a major release` | The bootstrap target is not a major release commit | Select the recorded major rebranding commit |
+| `This release must create a tag for a historical commit` | The release App is not configured and the tag does not exist yet | Configure the release GitHub App, or create the matching tag as described in the recovery section |
+| `The release GitHub App needs Workflows: write permission` | The App installation cannot update historical workflow files | Grant the App the Workflows write permission, then retry the same commit |
+| `refusing to allow a GitHub App ... without workflows permission` | The job used `GITHUB_TOKEN` or an app without workflow-file write access | Configure the release GitHub App with Contents and Workflows write access, then retry the same commit |
 | `Tag v7.0.0 belongs to a different commit` | Existing bootstrap state does not match the requested target | Stop and inspect the tag and release before any mutation |
 | `Release v7.0.0 has no matching remote tag` | The draft and remote tag are inconsistent | Stop; do not create or delete tags by hand while investigating the inconsistent state |
+| `PyPI already contains a different ... release` | PyPI holds files that differ from the staged distributions | Stop; published versions are immutable and need a corrective patch release |
+| `The published release ... does not match the PyPI files` | The public GitHub Release and PyPI disagree | Stop and inspect both releases before any mutation |
 | PyPI rejects the publisher identity | PyPI trusted-publisher values do not match the workflow | Recreate the pending publisher with owner, repository, workflow, and environment matching this runbook |
 | The deployment waits for approval | The `pypi` environment requires review | An authorized maintainer must approve the deployment |
 | No workflow run starts | `Post merge` is disabled or the event did not match | Verify workflow state and the `main` trigger |
@@ -293,7 +418,8 @@ publish a corrective patch with a new version.
 
 If a release was pushed to PyPI but the GitHub Release was not finalized, retry
 the same commit. The publisher recognizes the existing release and staged
-assets and completes the remaining finalization safely.
+assets, compares them with the files PyPI already exposes, skips the repeated
+upload, and completes the remaining finalization safely.
 
 ## Verification checklist
 

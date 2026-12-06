@@ -37,6 +37,12 @@ jobs:
           gh api "repos/$PR_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/release-pr.json"
           base=$(jq -r .base.sha "$RUNNER_TEMP/release-pr.json")
           git fetch --no-tags "$BASE_REPOSITORY_URL" "$base"
+          if ! git fetch --no-tags "$BASE_REPOSITORY_URL" \
+            "+refs/pull/$PR_NUMBER/merge:refs/remotes/pull/$PR_NUMBER/merge"; then
+            echo "::error::GitHub published no merge ref for pull request $PR_NUMBER."
+            echo "::error::Resolve the merge conflicts and push the branch again."
+            exit 1
+          fi
 
       - name: Set up CI environment
         uses: ./.github/actions/ci-environment
@@ -46,4 +52,9 @@ jobs:
       - name: Check version policy
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: uv run --locked python scripts/check_version_policy.py --head "$HEAD_SHA" --pr-json "$RUNNER_TEMP/release-pr.json"
+          MERGE_COMMIT: refs/remotes/pull/${{ github.event.pull_request.number }}/merge
+        run: >-
+          uv run --locked python scripts/check_version_policy.py
+          --head "$HEAD_SHA"
+          --pr-json "$RUNNER_TEMP/release-pr.json"
+          --merge-commit "$MERGE_COMMIT"

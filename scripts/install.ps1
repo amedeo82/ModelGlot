@@ -95,6 +95,7 @@ $CuaInstallUrl = "https://cua.ai/driver/install.ps1"
 $ModelGlotRepository = "https://github.com/amedeo82/ModelGlot"
 $ModelGlotRawBase = "https://raw.githubusercontent.com/amedeo82/ModelGlot"
 $ModelGlotGitBase = "$ModelGlotRepository.git"
+$ModelGlotMinimumReleaseVersion = "7.0.0"
 $script:InstallClaudeCode = $true
 $script:InstallCodex = $true
 $script:InstallPi = $true
@@ -127,7 +128,7 @@ elseif ($ModelGlotInstallVersion) {
     $ModelGlotInstallRef = ""
 }
 else {
-    $ModelGlotInstallRef = "main"
+    $ModelGlotInstallRef = ""
 }
 $ModelGlotReleasePattern = '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z'
 $script:InstallLog = ""
@@ -2625,6 +2626,9 @@ function Invoke-SelectedReleaseInstaller {
             if (-not $selectedUrl.StartsWith($prefix, [StringComparison]::Ordinal)) { throw "GitHub returned an unexpected ModelGlot release URL." }
             $ModelGlotInstallVersion = $selectedUrl.Substring($prefix.Length)
             if ($ModelGlotInstallVersion -cnotmatch $ModelGlotReleasePattern) { throw "GitHub did not return a canonical ModelGlot release version." }
+            if ((Compare-ModelGlotVersions -Installed $ModelGlotInstallVersion -Release $ModelGlotMinimumReleaseVersion) -eq "older") {
+                throw "GitHub's latest release is legacy v$ModelGlotInstallVersion. No ModelGlot release is available yet; install from -Ref main."
+            }
         }
         $text = Invoke-RestMethod -Uri "$ModelGlotRawBase/v$ModelGlotInstallVersion/scripts/install.ps1" -TimeoutSec 10 -MaximumRedirection 5
         if ($text -isnot [string] -or [string]::IsNullOrWhiteSpace($text)) { throw "The installer for ModelGlot $ModelGlotInstallVersion was empty or invalid." }

@@ -1,8 +1,11 @@
 """The retry helper re-runs only the jobs cancelled for lack of a runner."""
 
+import subprocess
 from pathlib import Path
 
-from scripts.ci_retry import ACQUISITION_MARKER, Job, decide
+import pytest
+
+from scripts.ci_retry import ACQUISITION_MARKER, GitHub, Job, decide, parse_jobs
 from tests.workflow_payload import read_workflow, read_workflow_run_triggers
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -11,7 +14,9 @@ ACQUISITION_ANNOTATION = (
 )
 
 
-def job(identifier: int, name: str, conclusion: str, runner_name: str = "") -> Job:
+def job(
+    identifier: int, name: str, conclusion: str, runner_name: str | None = ""
+) -> Job:
     return Job(identifier, name, conclusion, runner_name)
 
 
@@ -24,6 +29,45 @@ def test_retry_is_requested_when_a_shard_never_received_a_runner() -> None:
     decision = decide(jobs, {2: ACQUISITION_ANNOTATION})
     assert decision.retry is True
     assert decision.unassigned == (2,)
+
+
+def test_job_without_a_runner_accepts_the_api_null_value() -> None:
+    jobs = parse_jobs(
+        [
+            {
+                "jobs": [
+                    {
+                        "id": 2,
+                        "name": "pytest (macOS, shard 1/1)",
+                        "conclusion": "cancelled",
+                        "runner_name": None,
+                    }
+                ]
+            }
+        ]
+    )
+    assert jobs == [job(2, "pytest (macOS, shard 1/1)", "cancelled", None)]
+    decision = decide(jobs, {2: ACQUISITION_ANNOTATION})
+    assert decision.retry is True
+    assert decision.unassigned == (2,)
+
+
+def test_job_with_an_invalid_runner_name_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Invalid job record"):
+        parse_jobs(
+            [
+                {
+                    "jobs": [
+                        {
+                            "id": 2,
+                            "name": "pytest (macOS, shard 1/1)",
+                            "conclusion": "cancelled",
+                            "runner_name": 7,
+                        }
+                    ]
+                }
+            ]
+        )
 
 
 def test_no_retry_without_an_acquisition_annotation() -> None:
@@ -49,13 +93,46 @@ def test_a_genuine_failure_blocks_the_retry() -> None:
     assert "ruff-check" in decision.reason
 
 
+def test_missing_annotations_are_treated_as_an_empty_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = GitHub("owner/repo")
+
+    def missing(path: str, *args: str) -> bytes:
+        raise subprocess.CalledProcessError(
+            1, ["gh", "api"], stderr=b"gh: HTTP 404 Not Found"
+        )
+
+    monkeypatch.setattr(github, "api", missing)
+    assert github.annotations(2) == ""
+
+
+def test_unreadable_annotations_fail_instead_of_skipping_the_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = GitHub("owner/repo")
+
+    def denied(path: str, *args: str) -> bytes:
+        raise subprocess.CalledProcessError(
+            1, ["gh", "api"], stderr=b"gh: HTTP 403 Forbidden"
+        )
+
+    monkeypatch.setattr(github, "api", denied)
+    with pytest.raises(RuntimeError, match="annotations"):
+        github.annotations(2)
+
+
 def test_retry_workflow_reacts_to_completed_ci_runs_with_bounded_attempts() -> None:
     path = ROOT / ".github/workflows/ci-retry.yml"
     config = read_workflow(path)
     triggers = read_workflow_run_triggers(path)
     assert config["name"] == "CI retry"
     assert triggers["workflow_run"] == {"workflows": ["CI"], "types": ["completed"]}
-    assert config["permissions"] == {"actions": "write", "contents": "read"}
+    assert config["permissions"] == {
+        "actions": "write",
+        "checks": "read",
+        "contents": "read",
+    }
     job_config = config["jobs"]["retry-unassigned-jobs"]
     assert "run_attempt < 3" in job_config["if"]
     assert job_config["runs-on"] == "ubuntu-latest"
