@@ -13,7 +13,6 @@ from modelglot.api.ports import ApiServices
 from modelglot.application.errors import ApplicationUnavailableError
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.application.readiness import InitializationWait
-from modelglot.config.api_keys import normalize_api_keys
 from modelglot.config.loader import ManagedConfigStore
 from modelglot.config.settings import Settings
 from modelglot.core.async_tasks import run_sync_owned
@@ -29,11 +28,11 @@ from tests.web_tools_support import StubWebToolsClient
 
 
 def _settings():
-    return Settings().model_copy(
-        update={
+    return Settings.model_validate(
+        {
             "model": "nvidia_nim/one",
-            "nvidia_nim_api_keys": normalize_api_keys("test"),
-            "groq_api_keys": normalize_api_keys("test"),
+            "NVIDIA_NIM_API_KEY": "test",
+            "GROQ_API_KEY": "test",
             "messaging_platform": "none",
         }
     )

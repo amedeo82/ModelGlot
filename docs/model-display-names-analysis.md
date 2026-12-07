@@ -147,7 +147,7 @@ reasoning), which is exactly how ModelGlot uses them today.
 ### 4.2 Curated in-repository table (partial)
 
 ModelGlot already owns a provider catalog with human provider names
-(`config/provider_catalog.py:115`–`:143`, entries at `:147` and `:557` for `NVIDIA NIM` and
+(`config/provider_catalog.py:128`–`:165`, entries at `:169` and `:573` for `NVIDIA NIM` and
 `MiniMax`). A curated per-model table would therefore be consistent with existing style and
 fully offline, but it would need manual maintenance for every new upstream model, and ModelGlot
 discovers models dynamically from many providers.
@@ -264,8 +264,8 @@ For one provider/model reference, the descriptive title is resolved as:
    nothing useful.
 
 The provider attribution always comes from `ProviderDescriptor.display_name`
-(`config/provider_catalog.py:120`) or the custom provider definition
-(`config/custom_providers.py:37`).
+(`config/provider_catalog.py:132`) or the custom provider definition
+(`config/custom_providers.py:39`).
 
 ---
 
@@ -323,7 +323,7 @@ for its execution plan.
 | Model list is served with `exclude_none` | `api/routes.py:405`–`:423` |
 | Ids are routing-visible and must not change | `core/gateway_model_ids.py:15`–`:73`, `config/model_refs.py:167` |
 | Upstream listings expose only ids today | `providers/model_listing.py:40`–`:219` |
-| Provider display names already exist | `config/provider_catalog.py:115`–`:143`, `:147`, `:557` |
+| Provider display names already exist | `config/provider_catalog.py:128`–`:165`, `:169`, `:573` |
 | Admin UI consumes the application label | `api/admin_routes.py:517`–`:525`, `api/admin_static/admin.js:1792` |
 | Desktop preserves user `inferenceModels` | `harnesses/claude_desktop_integration.py:285`–`:295`, `tests/harnesses/test_claude_desktop_integration.py:247`–`:284` |
 | Codex catalog reuses the same inventory | `runtime/codex_catalog.py:23`–`:41` |

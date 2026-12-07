@@ -220,8 +220,8 @@ maintenance cost or partial blind spots), **Low** (hygiene and documentation).
 
 ### F-01 — Critical — Default configuration exposes an unauthenticated proxy on all interfaces
 
-`config/settings.py:757` sets `host` default `"0.0.0.0"`; `config/settings.py:762` sets
-`proxy_auth_enabled` default `False`; `config/settings.py:766-769` sets the token default to the
+`config/settings.py:371` sets `host` default `"0.0.0.0"`; `config/settings.py:376-379` sets
+`proxy_auth_enabled` default `False`; `config/settings.py:380-383` sets the token default to the
 well-known value `"modelglot"`. The binding is applied at `cli/commands.py:334-337` and the
 socket is reserved at `cli/commands.py:305`.
 

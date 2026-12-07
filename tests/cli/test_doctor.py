@@ -11,8 +11,9 @@ import pytest
 from modelglot.cli import doctor
 from modelglot.config import paths
 from modelglot.config.loader import ManagedConfigStore
+from modelglot.config.provider_catalog import PROVIDER_CATALOG
 from modelglot.config.server_urls import local_proxy_root_url
-from modelglot.config.settings import Settings
+from modelglot.config.settings import Settings, env_setting
 from modelglot.core.json_types import JsonObject, JsonValue
 from modelglot.providers.openai_codex import auth as openai_auth
 from modelglot.runtime import diagnostics
@@ -396,10 +397,22 @@ def test_complete_report_reads_real_files_without_mutation(
 
 
 def test_every_credential_and_private_identifier_is_excluded() -> None:
-    values = dict.fromkeys(diagnostics.EXCLUDED_FIELDS, "private-canary")
-    encoded = json.dumps(
-        diagnostics.settings_report(Settings.model_validate(values), {})
+    private_provider_keys = [
+        key
+        for descriptor in PROVIDER_CATALOG.values()
+        for key in (
+            descriptor.credential_env,
+            *(option.env for option in descriptor.options if option.default is None),
+        )
+        if key
+    ]
+    values = dict.fromkeys(
+        [*diagnostics.EXCLUDED_FIELDS, *private_provider_keys], "private-canary"
     )
+    settings = Settings.model_validate(values)
+    encoded = json.dumps(diagnostics.settings_report(settings, {}))
+    # Every provider canary must reach settings, or the check below is vacuous.
+    assert all(env_setting(settings, key) for key in private_provider_keys)
     assert "private-canary" not in encoded
 
 

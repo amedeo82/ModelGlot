@@ -13,7 +13,6 @@ from modelglot.api.app import create_app
 from modelglot.api.ports import ApiServices
 from modelglot.application.model_metadata import ProviderModelInfo
 from modelglot.application.readiness import InitializationWait
-from modelglot.config.api_keys import normalize_api_keys
 from modelglot.config.loader import ManagedConfigStore
 from modelglot.config.paths import claude_desktop_disconnect_path
 from modelglot.config.settings import Settings
@@ -49,13 +48,13 @@ from tests.wire_payload import (
 
 @pytest.fixture
 def runtime():
-    settings = Settings().model_copy(
-        update={
+    settings = Settings.model_validate(
+        {
             "port": 8000,
             "proxy_auth_token": TOKEN,
             "messaging_platform": "none",
             "model": "nvidia_nim/one",
-            "nvidia_nim_api_keys": normalize_api_keys("test"),
+            "NVIDIA_NIM_API_KEY": "test",
         }
     )
     provider = MagicMock(spec=BaseProvider)

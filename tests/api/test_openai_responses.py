@@ -61,7 +61,8 @@ def test_responses_route_carries_generation_model_limit_to_messages_egress() -> 
     config = definition(api_format="anthropic_messages")
     instance = custom_provider(config, messages_handler=reply)
     app = create_test_app(
-        Settings(custom_providers=(config,)), providers={config.provider_id: instance}
+        Settings(custom_providers=(config,)),
+        providers={config.provider_id: instance},
     )
     provider_manager_for_app(app).cache_model_infos(
         config.provider_id, {ProviderModelInfo("m", max_output_tokens=4096)}
