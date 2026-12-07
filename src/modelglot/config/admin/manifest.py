@@ -98,7 +98,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Default Model",
         "models",
         "model",
-        settings_attr="model",
         description="Provider/model used when no tier-specific override applies.",
     ),
     ConfigFieldSpec(
@@ -106,7 +105,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Fable Override",
         "models",
         "optional_model",
-        settings_attr="model_fable",
         description="Select None to use the Default Model for Fable requests.",
     ),
     ConfigFieldSpec(
@@ -114,7 +112,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Opus Override",
         "models",
         "optional_model",
-        settings_attr="model_opus",
         description="Select None to use the Default Model for Opus requests.",
     ),
     ConfigFieldSpec(
@@ -122,7 +119,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Sonnet Override",
         "models",
         "optional_model",
-        settings_attr="model_sonnet",
         description="Select None to use the Default Model for Sonnet requests.",
     ),
     ConfigFieldSpec(
@@ -130,7 +126,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Haiku Override",
         "models",
         "optional_model",
-        settings_attr="model_haiku",
         description="Select None to use the Default Model for Haiku requests.",
     ),
     ConfigFieldSpec(
@@ -138,7 +133,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Fallback Models",
         "models",
         "model_list",
-        settings_attr="model_fallbacks",
         options=_reasoning_options(FALLBACK_REASONING_PREFERENCES),
         description=(
             "Tried in order when the selected provider/model fails before output "
@@ -152,7 +146,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Default Effort",
         "models",
         "select",
-        settings_attr="reasoning_policy",
         options=_reasoning_options(ROOT_REASONING_PREFERENCES),
         description=(
             "Used by inherited routes and direct provider/model requests. From client "
@@ -165,7 +158,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Fable Effort",
         "models",
         "select",
-        settings_attr="reasoning_fable",
         options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
         description=(
             "Reasoning effort for Fable requests. Inherit uses the Default Effort."
@@ -176,7 +168,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Opus Effort",
         "models",
         "select",
-        settings_attr="reasoning_opus",
         options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
         description=(
             "Reasoning effort for Opus requests. Inherit uses the Default Effort."
@@ -187,7 +178,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Sonnet Effort",
         "models",
         "select",
-        settings_attr="reasoning_sonnet",
         options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
         description=(
             "Reasoning effort for Sonnet requests. Inherit uses the Default Effort."
@@ -198,7 +188,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Haiku Effort",
         "models",
         "select",
-        settings_attr="reasoning_haiku",
         options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
         description=(
             "Reasoning effort for Haiku requests. Inherit uses the Default Effort."
@@ -209,7 +198,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Require API Authentication",
         "runtime",
         "boolean",
-        settings_attr="proxy_auth_enabled",
         restart_required=True,
         description=(
             "Require the retained API/CLI token on ModelGlot API routes. "
@@ -221,7 +209,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "API/CLI Auth Token",
         "runtime",
         "secret",
-        settings_attr="proxy_auth_token",
         secret=True,
         restart_required=True,
         description=(
@@ -234,7 +221,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Provider Rate Limit",
         "runtime",
         "number",
-        settings_attr="provider_rate_limit",
         description=(
             "Maximum provider requests admitted per rate window (sliding "
             "window, shared across credentials). Must be greater than 0."
@@ -245,7 +231,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Provider Rate Window",
         "runtime",
         "number",
-        settings_attr="provider_rate_window",
         description=(
             "Length of the sliding rate-limit window in seconds. Must be "
             "greater than 0."
@@ -256,7 +241,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Provider Max Concurrency",
         "runtime",
         "number",
-        settings_attr="provider_max_concurrency",
         description=(
             "Maximum simultaneous in-flight requests per provider. Must be "
             "greater than 0."
@@ -267,7 +251,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Provider Max Attempts",
         "runtime",
         "number",
-        settings_attr="provider_max_attempts",
         description=(
             "Total tries per model for one request, including the first. Retries, "
             "mid-stream continuations, and model discovery all count against it."
@@ -278,7 +261,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "HTTP Read Timeout",
         "runtime",
         "number",
-        settings_attr="http_read_timeout",
         description=(
             "Seconds to wait between response packets, including streaming. "
             "Applies without restarting ModelGlot."
@@ -289,7 +271,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "HTTP Write Timeout",
         "runtime",
         "number",
-        settings_attr="http_write_timeout",
         description=(
             "Seconds to allow for sending the request body. Applies without "
             "restarting ModelGlot."
@@ -300,7 +281,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "HTTP Connect Timeout",
         "runtime",
         "number",
-        settings_attr="http_connect_timeout",
         description=(
             "Seconds to allow for establishing the TCP/TLS connection. "
             "Applies without restarting ModelGlot."
@@ -310,7 +290,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "MODELGLOT_HOST",
         "Server Host",
         "runtime",
-        settings_attr="host",
         restart_required=True,
         description=(
             "Network address the ModelGlot server binds to. Changing it restarts ModelGlot."
@@ -321,7 +300,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Server Port",
         "runtime",
         "number",
-        settings_attr="port",
         restart_required=True,
         description="TCP port the ModelGlot server listens on. Changing it restarts ModelGlot.",
     ),
@@ -330,7 +308,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Open Admin on Startup",
         "runtime",
         "boolean",
-        settings_attr="open_admin_browser",
         description="Open the Admin UI after the next modelglot-server launch becomes healthy.",
     ),
     ConfigFieldSpec(
@@ -338,7 +315,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Messaging Platform",
         "messaging",
         "select",
-        settings_attr="messaging_platform",
         options=("telegram", "discord", "none"),
         session_sensitive=True,
         description=(
@@ -351,7 +327,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Messaging Rate Limit",
         "messaging",
         "number",
-        settings_attr="messaging_rate_limit",
         session_sensitive=True,
         description=(
             "Maximum outbound messaging tasks dispatched per rate window "
@@ -363,7 +338,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Messaging Rate Window",
         "messaging",
         "number",
-        settings_attr="messaging_rate_window",
         session_sensitive=True,
         description=(
             "Length of the messaging rate-limit window in seconds. Must be "
@@ -375,7 +349,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Telegram Bot Token",
         "telegram",
         "secret",
-        settings_attr="telegram_bot_token",
         secret=True,
         session_sensitive=True,
         description=(
@@ -386,7 +359,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "ALLOWED_TELEGRAM_USER_ID",
         "Allowed Telegram User ID",
         "telegram",
-        settings_attr="allowed_telegram_user_id",
         session_sensitive=True,
         description=(
             "Restricts Telegram messages to one numeric user ID. Leave blank "
@@ -398,7 +370,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Telegram Proxy URL",
         "telegram",
         "secret",
-        settings_attr="telegram_proxy_url",
         secret=True,
         session_sensitive=True,
         description=(
@@ -411,7 +382,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Discord Bot Token",
         "discord",
         "secret",
-        settings_attr="discord_bot_token",
         secret=True,
         session_sensitive=True,
         description=(
@@ -423,7 +393,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "ALLOWED_DISCORD_CHANNELS",
         "Allowed Discord Channels",
         "discord",
-        settings_attr="allowed_discord_channels",
         session_sensitive=True,
         description=(
             "Comma-separated Discord channel IDs that may use ModelGlot. Leave blank "
@@ -434,7 +403,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "ALLOWED_DIR",
         "Allowed Directory",
         "workspace",
-        settings_attr="allowed_dir",
         session_sensitive=True,
         description=(
             "Workspace directory used by messaging-triggered Claude Code "
@@ -446,7 +414,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Max Tracked Messages Per Chat",
         "messaging",
         "number",
-        settings_attr="max_message_log_entries_per_chat",
         advanced=True,
         session_sensitive=True,
         description=(
@@ -459,7 +426,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Voice Notes",
         "voice",
         "boolean",
-        settings_attr="voice_note_enabled",
         session_sensitive=True,
         description=(
             "Transcribe incoming voice notes into text before sending them to "
@@ -471,7 +437,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Whisper Device",
         "voice",
         "select",
-        settings_attr="whisper_device",
         options=("cpu", "cuda", "nvidia_nim"),
         session_sensitive=True,
         description=(
@@ -483,7 +448,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "WHISPER_MODEL",
         "Whisper Model",
         "voice",
-        settings_attr="whisper_model",
         session_sensitive=True,
         description=(
             "Whisper model name for local transcription or the model ID used "
@@ -495,7 +459,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Web Server Tools",
         "web_tools",
         "boolean",
-        settings_attr="enable_web_server_tools",
         description=(
             "Let Claude Code use WebSearch through ModelGlot and allow forced local web "
             "tools. Disable to prevent local web access."
@@ -505,7 +468,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "WEB_FETCH_ALLOWED_SCHEMES",
         "Allowed Web Fetch Schemes",
         "web_tools",
-        settings_attr="web_fetch_allowed_schemes",
         description=(
             "Comma-separated URL schemes that web_fetch may use, for example "
             "http,https."
@@ -516,7 +478,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Allow Private Networks",
         "web_tools",
         "boolean",
-        settings_attr="web_fetch_allow_private_networks",
         description=(
             "Allow web_fetch to reach loopback, private, and link-local "
             "addresses. Leave disabled to prevent access to internal services."
@@ -527,7 +488,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log Level",
         "diagnostics",
         "select",
-        settings_attr="log_level",
         options=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
         advanced=True,
         restart_required=True,
@@ -537,7 +497,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Debug Platform Edits",
         "diagnostics",
         "boolean",
-        settings_attr="debug_platform_edits",
         advanced=True,
         restart_required=True,
     ),
@@ -546,7 +505,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Debug Subagent Stack",
         "diagnostics",
         "boolean",
-        settings_attr="debug_subagent_stack",
         advanced=True,
         restart_required=True,
     ),
@@ -555,7 +513,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log Raw API Payloads",
         "diagnostics",
         "boolean",
-        settings_attr="log_raw_api_payloads",
         advanced=True,
         restart_required=True,
     ),
@@ -564,7 +521,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log Raw SSE Events",
         "diagnostics",
         "boolean",
-        settings_attr="log_raw_sse_events",
         advanced=True,
     ),
     ConfigFieldSpec(
@@ -572,7 +528,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log API Error Tracebacks",
         "diagnostics",
         "boolean",
-        settings_attr="log_api_error_tracebacks",
         advanced=True,
         restart_required=True,
     ),
@@ -581,7 +536,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log Raw Messaging Content",
         "diagnostics",
         "boolean",
-        settings_attr="log_raw_messaging_content",
         advanced=True,
         restart_required=True,
     ),
@@ -590,7 +544,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log Raw CLI Diagnostics",
         "diagnostics",
         "boolean",
-        settings_attr="log_raw_cli_diagnostics",
         advanced=True,
         restart_required=True,
     ),
@@ -599,7 +552,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Log Messaging Error Details",
         "diagnostics",
         "boolean",
-        settings_attr="log_messaging_error_details",
         advanced=True,
         restart_required=True,
     ),

@@ -232,7 +232,9 @@ async def test_owned_client_close_preserves_captured_failure(
     monkeypatch.setattr(OpenAIRequestClient, "aclose", gated_close)
     configured = definition(api_format=api_format, api_keys=["upstream-key"])
     provider_id = configured.provider_id
-    settings = Settings(MODEL=f"{provider_id}/primary", custom_providers=(configured,))
+    settings = Settings(
+        MODEL=f"{provider_id}/primary", custom_providers=(configured,)
+    )
     app = create_test_app(
         settings,
         providers={provider_id: custom_provider(configured, openai_handler=upstream)},

@@ -19,7 +19,10 @@ from modelglot.application.ports import ModelCatalogPort, ModelCatalogSnapshot
 from modelglot.application.readiness import InitializationWait
 from modelglot.config.model_catalog_metadata import ModelCatalogMetadata
 from modelglot.config.model_refs import split_provider_model_ref
-from modelglot.config.provider_catalog import PROVIDER_CATALOG
+from modelglot.config.provider_catalog import (
+    PROVIDER_CATALOG,
+    ProviderDescriptor,
+)
 from modelglot.config.settings import Settings
 from modelglot.core.async_tasks import run_sync_owned
 from modelglot.core.json_types import JsonObject
@@ -53,6 +56,21 @@ ConnectedProviderIds = Callable[[], tuple[str, ...]]
 CommitConfig = Callable[[], Awaitable[None]]
 
 LOCAL_DISCOVERY_TIMEOUT_SECONDS = 5.0
+
+
+def _local_endpoint(
+    settings: Settings, descriptor: ProviderDescriptor
+) -> tuple[str | None, str | None]:
+    provider = settings.providers[descriptor.provider_id]
+    url = provider.base_url or descriptor.default_base_url
+    # Deferred so startup does not load the OpenAI SDK.
+    from modelglot.providers.openai_chat import OPENAI_CHAT_PROFILES
+
+    # Compare the URL the adapter calls: llama.cpp and Ollama append /v1, all strip "/".
+    profile = OPENAI_CHAT_PROFILES.get(descriptor.provider_id)
+    if url is not None:
+        url = (profile.base_url(url) if profile else url).rstrip("/")
+    return url, provider.proxy
 
 
 class ModelCatalogPublisher(Protocol):
@@ -775,15 +793,8 @@ class ProviderRuntimeManager:
                     if (
                         descriptor is not None
                         and descriptor.local
-                        and any(
-                            attr is not None
-                            and getattr(previous.settings, attr)
-                            != getattr(settings, attr)
-                            for attr in (
-                                descriptor.base_url_attr,
-                                descriptor.proxy_attr,
-                            )
-                        )
+                        and _local_endpoint(previous.settings, descriptor)
+                        != _local_endpoint(settings, descriptor)
                     ):
                         cache.remove_provider(provider_id)
                         cache.add_provider(provider_id)

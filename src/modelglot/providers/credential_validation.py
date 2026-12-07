@@ -16,7 +16,6 @@ from modelglot.config.admin.credentials import CredentialSubmission
 from modelglot.config.provider_catalog import PROVIDER_CATALOG
 from modelglot.config.settings import Settings
 from modelglot.core.json_types import JsonValue
-from modelglot.providers.runtime.config import string_setting
 
 REQUEST_TIMEOUT = 5.0
 MAX_CONCURRENCY = 8
@@ -56,7 +55,9 @@ def _bearer_headers(credential: str, _settings: Settings) -> dict[str, str]:
 def _anthropic_headers(credential: str, settings: Settings) -> dict[str, str]:
     from modelglot.providers.anthropic.headers import api_headers
 
-    return api_headers(credential, settings.anthropic_workspace_id)
+    return api_headers(
+        credential, settings.providers["anthropic"].options.get("workspace_id")
+    )
 
 
 def _rejects_api_error(*statuses: int) -> Callable[[int, JsonValue], bool]:
@@ -304,10 +305,8 @@ async def _check_one(
     settings: Settings, key: str, probe: _Probe, credential: str
 ) -> CredentialCheck:
     descriptor = PROVIDER_CATALOG[probe.provider_id]
-    base = (
-        string_setting(settings, descriptor.base_url_attr)
-        or descriptor.default_base_url
-    )
+    provider = settings.providers[probe.provider_id]
+    base = provider.base_url or descriptor.default_base_url
     if base != descriptor.default_base_url:
         return _unverified(
             key, "Key verification is unavailable for this custom endpoint."
@@ -322,7 +321,7 @@ async def _check_one(
     try:
         async with asyncio.timeout(REQUEST_TIMEOUT):
             async with httpx.AsyncClient(
-                proxy=string_setting(settings, descriptor.proxy_attr),
+                proxy=provider.proxy,
                 timeout=REQUEST_TIMEOUT,
                 follow_redirects=False,
             ) as client:

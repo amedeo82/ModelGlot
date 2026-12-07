@@ -102,7 +102,7 @@ async def wire_client(
     app = create_test_app(
         Settings(
             model=f"{provider_id}/responses-selector",
-            opencode_api_keys="test_opencode_key",
+            OPENCODE_API_KEY="test_opencode_key",
             proxy_auth_enabled=True,
             proxy_auth_token="modelglot-private-token",
         ),
