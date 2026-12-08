@@ -4,7 +4,6 @@ import errno
 import socket
 import threading
 import time
-import webbrowser
 from collections.abc import Callable
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -13,6 +12,7 @@ from urllib.request import Request
 
 from loguru import logger
 
+from modelglot.cli.admin_browser import AdminBrowser, SystemAdminBrowser
 from modelglot.cli.local_http import open_local_request
 from modelglot.cli.process_registry import kill_all_best_effort
 from modelglot.config.loader import (
@@ -36,7 +36,11 @@ _BROWSER_HANDOFF_SECONDS = 5.0
 
 
 def _start_admin_browser(
-    settings: Settings, eligible: Callable[[], bool], *, instance_id: str
+    browser: AdminBrowser,
+    settings: Settings,
+    eligible: Callable[[], bool],
+    *,
+    instance_id: str,
 ) -> threading.Event:
     """Hand off an optional browser action without keeping ModelGlot alive."""
     completed = threading.Event()
@@ -45,7 +49,7 @@ def _start_admin_browser(
 
     def open_browser() -> None:
         try:
-            if eligible() and not webbrowser.open(url):
+            if eligible() and not browser.open(url):
                 browser_logger.warning(
                     "Could not open Admin in a browser. Open {} manually.", url
                 )
@@ -133,8 +137,14 @@ class ServerStatus(StrEnum):
 class ServerSupervisor:
     """Own one ModelGlot server lifecycle, including config-driven restarts."""
 
-    def __init__(self, *, console_logging: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        console_logging: bool = True,
+        admin_browser: AdminBrowser | None = None,
+    ) -> None:
         self._console_logging = console_logging
+        self._admin_browser = admin_browser or SystemAdminBrowser()
         self._lock = threading.Lock()
         self._server: uvicorn.Server | None = None
         self._run_scheduled = False
@@ -293,7 +303,9 @@ class ServerSupervisor:
                 self._pending_admin = False
                 return True
 
-        _start_admin_browser(settings, eligible, instance_id=instance_id)
+        _start_admin_browser(
+            self._admin_browser, settings, eligible, instance_id=instance_id
+        )
 
     def _run_once(
         self,
@@ -444,6 +456,7 @@ def open_admin_when_ready(
             if status["status"] == "running" and not stop.is_set():
                 instance_id: str = status["instance_id"]
                 completed = _start_admin_browser(
+                    SystemAdminBrowser(),
                     settings,
                     lambda: not stop.is_set(),
                     instance_id=instance_id,

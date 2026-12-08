@@ -195,6 +195,13 @@ native notification and in the tray menu. If an update is available, ModelGlot a
 for confirmation before closing, installing it, and reopening. When using
 `modelglot-server`, keep its terminal open.
 
+The desktop shell owns the Admin window: it starts one dedicated browser
+instance with a private profile in `~/.modelglot/browser-profile`, remembers its
+process id, and brings that same window back to the front on every **Open
+Admin** click instead of opening a new window each time. **Quit** closes that
+Admin window together with the server, so only the ModelGlot window is affected
+and your everyday browser stays untouched.
+
 > **Network exposure:** the current defaults bind the server to `0.0.0.0` and leave
 > Proxy Authentication disabled, so generation endpoints are reachable from other
 > hosts on the local network. On a shared or untrusted network, set

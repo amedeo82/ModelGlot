@@ -6,6 +6,7 @@ from typing import Protocol
 
 from loguru import logger
 
+from modelglot.cli.admin_browser import AdminBrowser, create_admin_browser
 from modelglot.cli.commands import (
     ServerStatus,
     ServerSupervisor,
@@ -62,10 +63,12 @@ class DesktopController:
         tray_factory: DesktopTrayFactory,
         open_admin: Callable[[], None],
         run_server: Callable[[], None] | None = None,
+        admin_browser: AdminBrowser | None = None,
     ) -> None:
         self._supervisor = supervisor
         self._open_admin = open_admin
         self._server_run = run_server or supervisor.run
+        self._admin_browser = admin_browser
         self._thread_lock = threading.Lock()
         self._server_thread: threading.Thread | None = None
         self._tray = tray_factory(self)
@@ -81,6 +84,7 @@ class DesktopController:
             self._tray.run(self._start_server)
         finally:
             self._supervisor.request_stop()
+            self._close_admin_browser()
             self._tray.stop()
             with self._thread_lock:
                 thread = self._server_thread
@@ -101,10 +105,20 @@ class DesktopController:
         self._start_server()
 
     def quit(self) -> None:
-        """Close the server gracefully and end the platform tray loop."""
+        """Close the Admin window, stop the server and end the platform tray loop."""
 
         self._supervisor.request_stop()
+        self._close_admin_browser()
         self._tray.stop()
+
+    def _close_admin_browser(self) -> None:
+        browser = self._admin_browser
+        if browser is None:
+            return
+        try:
+            browser.close()
+        except Exception as exc:
+            logger.debug("Could not close the Admin browser window: {}", exc)
 
     def _start_server(self) -> None:
         with self._thread_lock:
@@ -126,7 +140,8 @@ def launch_desktop(
     tray_factory: DesktopTrayFactory, *, auto_started: bool = False
 ) -> None:
     """Show the tray before acquiring configuration, singleton and server ownership."""
-    supervisor = ServerSupervisor(console_logging=False)
+    admin_browser = create_admin_browser()
+    supervisor = ServerSupervisor(console_logging=False, admin_browser=admin_browser)
 
     def reuse_existing(settings: Settings) -> bool:
         if auto_started:
@@ -166,5 +181,6 @@ def launch_desktop(
         tray_factory,
         supervisor.request_open_admin,
         run_server,
+        admin_browser,
     )
     controller.run()

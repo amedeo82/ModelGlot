@@ -152,7 +152,7 @@ def test_existing_server_must_identify_itself_as_modelglot(
         side_effect=browser_result if isinstance(browser_result, Exception) else None,
         return_value=browser_result,
     )
-    monkeypatch.setattr(commands.webbrowser, "open", browser)
+    monkeypatch.setattr("modelglot.cli.admin_browser.webbrowser.open", browser)
     assert commands.open_admin_when_ready(settings) is valid
     assert browser.call_count == int(valid)
     if valid and browser_result is not True:
@@ -216,7 +216,7 @@ def test_browser_warning_retains_owning_instance_after_server_exit(
 
     monkeypatch.setattr(uvicorn, "Config", replace_Config)
     monkeypatch.setattr("modelglot.cli.uvicorn_server.RuntimeServer", Server)
-    monkeypatch.setattr(commands.webbrowser, "open", browser)
+    monkeypatch.setattr("modelglot.cli.admin_browser.webbrowser.open", browser)
     try:
         for _ in range(2):
             entered.clear()
@@ -329,7 +329,7 @@ def test_queued_browser_rechecks_owner_before_handoff(
 
     monkeypatch.setattr(threading.Thread, "start", queue_start)
     browser = MagicMock(return_value=True)
-    monkeypatch.setattr(commands.webbrowser, "open", browser)
+    monkeypatch.setattr("modelglot.cli.admin_browser.webbrowser.open", browser)
     supervisor.request_open_admin()
     if change == "stop":
         supervisor.request_stop()
@@ -348,7 +348,7 @@ def test_browser_thread_start_failure_does_not_fail_modelglot(
 ) -> None:
     settings = Settings()
     browser = MagicMock()
-    monkeypatch.setattr(commands.webbrowser, "open", browser)
+    monkeypatch.setattr("modelglot.cli.admin_browser.webbrowser.open", browser)
     monkeypatch.setattr(
         threading.Thread, "start", MagicMock(side_effect=RuntimeError("no thread"))
     )
@@ -385,6 +385,7 @@ def _run_browser_shutdown_probe(
 ):
     """Run real ModelGlot lifecycle owners with only OS/browser/server dependencies faked."""
     from modelglot.cli import desktop, uvicorn_server
+    from modelglot.cli.admin_browser import SystemAdminBrowser
     from modelglot.config import paths
     from modelglot.runtime import bootstrap
 
@@ -398,6 +399,7 @@ def _run_browser_shutdown_probe(
     patcher.setattr(commands, "_BROWSER_HANDOFF_SECONDS", 0.1)
     patcher.setattr(desktop, "load_server_settings", lambda: settings)
     patcher.setattr(desktop, "config_dir_path", lambda: Path(directory))
+    patcher.setattr(desktop, "create_admin_browser", lambda: SystemAdminBrowser())
     patcher.setattr(paths, "config_dir_path", lambda: Path(directory))
 
     def browser(url: str):
@@ -410,7 +412,7 @@ def _run_browser_shutdown_probe(
             raise RuntimeError("opener failed")
         return outcome != "false"
 
-    patcher.setattr(commands.webbrowser, "open", browser)
+    patcher.setattr("modelglot.cli.admin_browser.webbrowser.open", browser)
     cleaned = []
     patcher.setattr(commands, "kill_all_best_effort", lambda: cleaned.append("managed"))
 
@@ -488,7 +490,9 @@ def _run_browser_shutdown_probe(
                 assert url == f"http://127.0.0.1:{settings.port}/admin"
                 return browser("http://127.0.0.1:0/admin")
 
-            patcher.setattr(commands.webbrowser, "open", reuse_browser)
+            patcher.setattr(
+                "modelglot.cli.admin_browser.webbrowser.open", reuse_browser
+            )
             response = MagicMock()
             response.__enter__.return_value.read.return_value = json.dumps(
                 {
