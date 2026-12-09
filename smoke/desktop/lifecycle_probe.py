@@ -61,6 +61,26 @@ def subprocess_checks() -> JsonObject:
     return {"folder": selected, "child": result}
 
 
+class _MenuItem(Protocol):
+    def title(self) -> str: ...
+
+
+class _Menu(Protocol):
+    def itemArray(self) -> Sequence[_MenuItem]: ...
+
+    def performActionForItemAtIndex_(self, index: int) -> None: ...
+
+
+def _menu_item_index(menu: _Menu, command: str) -> int:
+    """Return the index of the menu item whose title ends with the command."""
+
+    for index, item in enumerate(menu.itemArray()):
+        title = item.title()
+        if title == command or title.endswith(f" {command}"):
+            return index
+    return -1
+
+
 def install():
     global _installed
     case = os.environ.get("MODELGLOT_NATIVE_CASE")
@@ -153,8 +173,8 @@ def install():
                     if command == "subprocess":
                         report["subprocess"] = subprocess_checks()
                     else:
-                        menu = self._icon._status_item.menu()
-                        index = menu.indexOfItemWithTitle_(command)
+                        menu = cast("_Menu", self._icon._status_item.menu())
+                        index = _menu_item_index(menu, command)
                         assert index >= 0, command
                         menu.performActionForItemAtIndex_(index)
                         actions.append(command)

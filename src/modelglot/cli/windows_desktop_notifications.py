@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from loguru import logger
 
+from modelglot.cli.desktop_actions import action_uri
 from modelglot.cli.desktop_assets import export_app_icon
 from modelglot.cli.desktop_notifications import (
     APP_USER_MODEL_ID,
@@ -18,6 +19,7 @@ from modelglot.cli.desktop_notifications import (
     notification_title,
 )
 from modelglot.cli.windows_app_identity import ensure_windows_app_identity
+from modelglot.cli.windows_desktop_protocol import register_protocol
 from modelglot.config.paths import config_dir_path
 
 if TYPE_CHECKING:
@@ -87,6 +89,12 @@ class WindowsDesktopNotifier:
                     self._toast_notifier = None
             self._notify_branded(notification)
 
+    @property
+    def supports_actions(self) -> bool:
+        """Return whether native toast action buttons can be rendered."""
+
+        return self._toast_notifier is not None
+
     def close(self) -> None:
         self._logo_path = None
 
@@ -95,6 +103,11 @@ class WindowsDesktopNotifier:
         self._logo_path = config_dir_path() / "app-icon.png"
         export_app_icon(self._logo_path)
         self._toast_notifier = _create_toast_notifier()
+        if not register_protocol():
+            logger.warning(
+                "Could not register the ModelGlot action protocol; "
+                "toast action buttons stay unavailable"
+            )
         self._start_identity_repair()
 
     def _start_identity_repair(self) -> None:
@@ -163,6 +176,15 @@ class WindowsDesktopNotifier:
         image.set_attribute("placement", "appLogoOverride")
         image.set_attribute("src", self._logo_path.resolve().as_uri())
         binding.append_child(image)
+        if notification.actions:
+            actions = document.create_element("actions")
+            for action in notification.actions:
+                button = document.create_element("action")
+                button.set_attribute("content", action.label)
+                button.set_attribute("arguments", action_uri(action.id))
+                button.set_attribute("activationType", "protocol")
+                actions.append_child(button)
+            toast.append_child(actions)
         notifier = self._toast_notifier
         if notifier is None:
             raise RuntimeError("The Windows toast notifier is unavailable")

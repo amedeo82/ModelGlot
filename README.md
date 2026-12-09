@@ -199,12 +199,33 @@ modelglot-server
 ```
 
 ModelGlot opens the Admin UI after starting. On Windows and macOS, use the tray or
-menu-bar icon to open Admin, check the server status or installed version, check
-for project updates, restart, or quit. **Check for Updates** runs the release
-check in the background and shows the installed and latest stable versions in a
-native notification and in the tray menu. If an update is available, ModelGlot asks
-for confirmation before closing, installing it, and reopening. When using
-`modelglot-server`, keep its terminal open.
+menu-bar icon to open Admin, check the server status, restart the server, check
+for project updates, open the logs folder, or quit. The tray icon carries a
+colored status badge: green while the server runs, amber while it starts,
+stops, or restarts, red when it is stopped, and gray when the state is
+unknown. A small cyan dot marks a pending update. **Check for Updates** runs the
+release check in the background and shows the installed and latest stable
+versions in a native notification and in the tray menu. If an update is
+available, ModelGlot asks for confirmation before closing, installing it, and
+reopening. When using `modelglot-server`, keep its terminal open.
+
+The tray menu is a native menu drawn by the operating system, so it follows
+the system light or dark choice instead of forcing the ModelGlot dark theme.
+On Windows ModelGlot opts the tray window into the current system theme, so
+the menu matches the rest of the desktop and switches with the system setting;
+on macOS the menu bar follows the system appearance natively. The ModelGlot
+dark theme stays where ModelGlot draws the pixels itself: the tray icon, the
+Admin UI, and the branded notifications.
+
+Notifications are branded on every platform: Windows uses a native toast with
+the ModelGlot logo, macOS uses the native `UNUserNotificationCenter` backend
+with the bundle identity, and the portable tray fallback keeps the same wording.
+On Windows the update notification carries **Update now** and **Later** buttons,
+and a failed restart notification carries **Open Logs**; the buttons reach the
+running ModelGlot instance through the per-user `modelglot://` protocol, which
+the desktop shell registers automatically. macOS asks for the notification
+permission the first time a notification is needed and never overrides a denied
+permission.
 
 The desktop shell owns the Admin window: it starts one dedicated browser
 instance with a private profile in `~/.modelglot/browser-profile`, remembers its
@@ -878,10 +899,13 @@ Run `modelglot-server --version` to check the installed version without starting
 
 On Windows and macOS, select **Check for Updates** from the ModelGlot tray or
 menu-bar icon to check whether a newer stable release is available. When one is
-found, ModelGlot displays a system notification and asks whether to install it. If
-you confirm, ModelGlot closes, installs the detected release, and reopens
-automatically. Declining leaves the current installation running and lets you
-retry later.
+found, ModelGlot displays a system notification and asks whether to install it. On
+Windows the notification carries **Update now** and **Later** buttons; **Update
+now** starts the installation without a second dialog, while **Later** keeps the
+update pending in the tray menu. On macOS the native notification confirms the
+install in a modal dialog. If you confirm, ModelGlot closes, installs the
+detected release, and reopens automatically. Declining leaves the current
+installation running and lets you retry later.
 
 To check and install the latest stable release from a terminal instead, stop all
 running ModelGlot commands, then run:
@@ -914,26 +938,45 @@ To remove the Muse Code copy installed by ModelGlot, keeping its data:
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/uninstall-muse.ps1")))
 ```
 
-Uninstalling ModelGlot leaves Muse Code installed.
+The main uninstaller removes the same copy on its own; the standalone script
+stays available when you only want to remove Muse Code.
 
 ### Uninstall
 
 Stop every running ModelGlot command and quit connected desktop/editor apps before uninstalling.
 
+The uninstaller reverses the installation: every artifact the setup installed or
+configured is removed again, in reverse order.
+
 **Removes**
 
 - ModelGlot, including its desktop launcher and commands
-- `~/.modelglot/`
+- `~/.modelglot/`, including the install manifest that records what was removed
 - RTK, Headroom, and Cua Driver — but only the copies ModelGlot installed;
   external installations are preserved
+- The coding agents ModelGlot installed — Claude Code, Codex, Pi, OpenCode,
+  Cline, Hermes, DeepSeek Harness, Grok Build, Muse Code, and Antigravity CLI
+- The program files of those agents, including the checkouts, runtimes and
+  toolchains their installers created
+- The npm globals ModelGlot installed (`cline`, `@deepseek-ai/dsh`) and the
+  `aider-chat` uv tool
+- uv — but only the copy ModelGlot installed
+- The PATH entries ModelGlot added for those components, on Windows and in the
+  shell startup files on macOS/Linux, including the entries that pointed at a
+  directory the uninstall emptied
 
 **Keeps**
 
-- uv and Python
-- Your coding agents and every external RTK, Headroom, or Cua Driver install
+- Your data: agent sessions, credentials, settings, and project state
+- Every tool that was already installed when ModelGlot ran, including external
+  RTK, Headroom, Cua Driver, and agent installations
+- Shared directories that still hold other tools, such as `~/.local/bin` and
+  the npm prefix
+- Node.js, npm, and Python
 
 Use `--keep-optimizers` (`-KeepOptimizers`) to keep the ModelGlot-managed
-copies installed.
+copies of RTK, Headroom, and Cua Driver installed, and `--keep-components`
+(`-KeepComponents`) to keep the components ModelGlot installed.
 
 The uninstaller prints the same banner as the installer and shows this
 removal/keep summary before it changes anything. Add `--dry-run` (`-DryRun`)
@@ -950,6 +993,10 @@ Windows PowerShell:
 ```powershell
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/uninstall.ps1")))
 ```
+
+See [docs/uninstall.md](docs/uninstall.md) for the ownership rules the
+uninstaller follows and for the `modelglot-cleanup` command that replays the
+recorded removal plan.
 
 ## Project Links
 

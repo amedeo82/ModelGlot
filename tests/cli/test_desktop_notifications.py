@@ -10,6 +10,7 @@ from modelglot.cli import windows_desktop_notifications
 from modelglot.cli.desktop_notifications import (
     APP_USER_MODEL_ID,
     DesktopNotification,
+    DesktopNotificationAction,
     NotificationLevel,
     PystrayDesktopNotifier,
     notification_title,
@@ -62,6 +63,13 @@ def test_pystray_notifier_uses_icon_notification_api() -> None:
     )
 
     assert icon.notifications == [("Server is running.", "ModelGlot — Success")]
+
+
+def test_pystray_notifier_reports_that_it_cannot_render_actions() -> None:
+    icon = FakePystrayIcon()
+    notifier = PystrayDesktopNotifier(icon)
+
+    assert notifier.supports_actions is False
 
 
 @pytest.mark.parametrize(
@@ -310,6 +318,86 @@ def test_windows_notifier_falls_back_when_toast_is_disabled(
 
     assert len(icon.messages) == 1
     assert icon.messages[0][2]["szInfo"] == "Fallback."
+    notifier.close()
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32", reason="WinRT is available only on Windows"
+)
+def test_windows_notifier_renders_native_action_buttons(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class FakeToastNotifier:
+        notification: ToastNotification | None = None
+        setting = 0
+
+        def show(self, notification: object) -> None:
+            self.notification = cast(ToastNotification, notification)
+
+    toast_notifier = FakeToastNotifier()
+    monkeypatch.setattr(
+        windows_desktop_notifications,
+        "_set_process_app_user_model_id",
+        lambda: None,
+    )
+    monkeypatch.setattr(
+        windows_desktop_notifications,
+        "_create_toast_notifier",
+        lambda: toast_notifier,
+    )
+    monkeypatch.setattr(
+        windows_desktop_notifications,
+        "register_protocol",
+        lambda: True,
+    )
+
+    def ensure_identity(_app_user_model_id: str) -> bool:
+        return True
+
+    def export_icon(_icon_path: Path) -> None:
+        return None
+
+    def config_directory() -> Path:
+        return tmp_path
+
+    monkeypatch.setattr(
+        windows_desktop_notifications,
+        "ensure_windows_app_identity",
+        ensure_identity,
+    )
+    monkeypatch.setattr(
+        windows_desktop_notifications,
+        "export_app_icon",
+        export_icon,
+    )
+    monkeypatch.setattr(
+        windows_desktop_notifications,
+        "config_dir_path",
+        config_directory,
+    )
+    icon = FakeWindowsIcon()
+    notifier = WindowsDesktopNotifier(icon)
+
+    notifier.notify(
+        DesktopNotification(
+            title="ModelGlot",
+            message="ModelGlot 1.10.0 available.",
+            level=NotificationLevel.INFO,
+            actions=(
+                DesktopNotificationAction("update-now", "Update now"),
+                DesktopNotificationAction("later", "Later"),
+            ),
+        )
+    )
+
+    assert notifier.supports_actions is True
+    assert toast_notifier.notification is not None
+    document = toast_notifier.notification.content.get_xml()
+    assert 'content="Update now"' in document
+    assert 'arguments="modelglot://update-now"' in document
+    assert 'content="Later"' in document
+    assert 'arguments="modelglot://later"' in document
+    assert 'activationType="protocol"' in document
     notifier.close()
 
 

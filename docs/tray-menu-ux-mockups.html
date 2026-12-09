@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModelGlot — tray UX: LED di stato, menù e notifiche</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#0f1626; --panel2:#131c30; --line:#233150;
+    --fg:#dbe4f5; --dim:#8ea0c0; --dimmer:#5c6f92;
+    --brand-cy:#22d3ee; --brand-vi:#8b5cf6;
+    --green:#3ddc97; --amber:#f5b455; --red:#f2708a; --gray:#8ea0c0;
+    --mono:"Cascadia Mono","JetBrains Mono","Fira Code",Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.55}
+  .wrap{max-width:1120px;margin:0 auto;padding:36px 28px 90px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:19px;margin:52px 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .num{font-family:var(--mono);font-size:12px;color:#04121a;background:linear-gradient(90deg,var(--brand-cy),var(--brand-vi));border-radius:6px;padding:2px 8px;font-weight:700}
+  h3{font-size:15px;margin:28px 0 8px;color:var(--brand-cy)}
+  p.lead{color:var(--dim);margin:6px 0 10px;max-width:82ch}
+  p.lead b, ul.clean b{color:var(--fg);font-weight:600}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
+  .grid{display:grid;gap:16px}
+  .cols2{grid-template-columns:1fr 1fr}
+  .cols3{grid-template-columns:repeat(3,1fr)}
+  @media(max-width:900px){.cols2,.cols3{grid-template-columns:1fr}}
+  .tag{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);color:var(--dim)}
+  .ok{color:var(--green)}.warn{color:var(--amber)}.err{color:var(--red)}
+  .note{font-size:13px;color:var(--dimmer)}
+
+  /* ---- tray icon tiles ---- */
+  .traygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:14px 0}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 10px 10px;text-align:center}
+  .tile .stage{display:flex;gap:16px;justify-content:center;align-items:flex-end;height:58px}
+  .tile .lbl{margin-top:9px;font-size:12.5px;color:var(--fg);font-weight:600}
+  .tile .sub{font-size:11px;color:var(--dimmer);font-family:var(--mono);margin-top:2px}
+  .iconwrap{position:relative;display:inline-block}
+  .iconwrap svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+  .led{position:absolute;right:-2px;bottom:-2px;border-radius:50%;border:2px solid rgba(6,10,21,.85)}
+
+  /* ---- OS menu mockups ---- */
+  .osframe{border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+  .osframe .bar{padding:8px 14px;font-family:var(--mono);font-size:11.5px;color:var(--dimmer);display:flex;gap:8px;align-items:center}
+  .osframe .dot{width:10px;height:10px;border-radius:50%}
+
+  /* Windows 11 context menu */
+  .win11{background:#1f1f1f;border-radius:10px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.55);min-width:280px;font-size:13.5px}
+  .win11 .mi{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:6px;color:#f3f3f3;white-space:nowrap}
+  .win11 .mi .glyph{width:16px;text-align:center;font-size:12px}
+  .win11 .mi.disabled{color:#7a7a7a}
+  .win11 .mi.default{font-weight:600}
+  .win11 .mi.default .label{color:#7cc7ff}
+  .win11 .sep{height:1px;background:#383838;margin:5px 10px}
+  .win11.light{background:#f3f3f3}
+  .win11.light .mi{color:#1b1b1b}
+  .win11.light .mi.disabled{color:#9a9a9a}
+  .win11.light .mi.default .label{color:#005fb8}
+  .win11.light .sep{background:#d9d9d9}
+
+  /* macOS menu bar dropdown */
+  .macos-menu{background:rgba(246,246,248,.97);border-radius:8px;padding:5px;box-shadow:0 12px 34px rgba(0,0,0,.35);min-width:250px;font-size:13.5px;color:#1d1d1f}
+  .macos-menu .mi{display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:5px;color:#1d1d1f}
+  .macos-menu .mi.disabled{color:#a1a1a6}
+  .macos-menu .mi.default{font-weight:600}
+  .macos-menu .sep{height:1px;background:#d8d8dc;margin:5px 12px}
+  .macos-menu .glyph{width:14px;text-align:center;font-size:11px}
+  .macos-bar{background:rgba(28,28,30,.9);display:flex;justify-content:flex-end;align-items:center;padding:3px 12px;gap:14px;color:#e8e8ea;font-size:13px}
+  .macos-bar svg{display:block}
+
+  /* Linux GNOME appindicator menu */
+  .linux-menu{background:#2d2d2d;border-radius:10px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.55);min-width:270px;font-size:13.5px}
+  .linux-menu .mi{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:7px;color:#ffffff}
+  .linux-menu .mi.disabled{color:#8f8f8f}
+  .linux-menu .mi.default{font-weight:600}
+  .linux-menu .sep{height:1px;background:#4a4a4a;margin:5px 10px}
+  .linux-menu .glyph{width:16px;text-align:center;font-size:12px}
+
+  .menuwrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .menuwrap .cap{font-size:12.5px;color:var(--dim)}
+
+  /* ---- notifications ---- */
+  .toast{border-radius:10px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 12px 34px rgba(0,0,0,.45);min-width:330px;max-width:400px}
+  .toast .t-icon{width:22px;height:22px;flex:none;margin-top:1px}
+  .toast .t-title{font-weight:600;font-size:13.5px;margin-bottom:3px}
+  .toast .t-body{font-size:13px;line-height:1.45}
+  .toast .t-actions{display:flex;gap:8px;margin-top:10px}
+  .toast .t-btn{font-size:12.5px;padding:5px 14px;border-radius:5px;border:1px solid rgba(255,255,255,.25)}
+  .toast .t-btn.primary{background:#4cc2ff;color:#000;border:none;font-weight:600}
+  .toast.win-dark{background:#202020;color:#f3f3f3;border:1px solid #3a3a3a}
+  .toast.win-light{background:#fff;color:#1b1b1b;border:1px solid #e0e0e0}
+  .toast.macos-n{background:rgba(246,246,248,.98);color:#1d1d1f}
+  .toast.linux-n{background:#2d2d2d;color:#fff}
+  .levelchip{font-family:var(--mono);font-size:10.5px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+
+  table.msg{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+  table.msg th{font-family:var(--mono);font-size:11px;color:var(--dimmer);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.06em}
+  table.msg td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--dim)}
+  table.msg td b{color:var(--fg)}
+  table.msg td.new{color:var(--fg)}
+  table.msg td .lvl{font-family:var(--mono);font-size:10.5px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <linearGradient id="accent" x1="180" y1="180" x2="860" y2="840" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+</svg>
+<div class="wrap">
+
+  <h1>ModelGlot — tray UX: LED di stato, menù e notifiche</h1>
+  <p class="lead">Proposte di redesign per il menù tray (<span class="tag">desktop_tray.py</span>) e le notifiche desktop, con mockup per <b>Windows</b>, <b>macOS</b> e <b>Linux</b>. Palette di brand: <span class="c">#22d3ee → #8b5cf6</span>; stati: verde <span class="ok">#3ddc97</span>, ambra <span class="warn">#f5b455</span>, rosso <span class="err">#f2708a</span>.</p>
+
+  <h2><span class="num">1</span> LED colorati: cosa è fattibile</h2>
+  <div class="card">
+    <p class="lead" style="margin-top:0"><b>Vincolo tecnico.</b> Il menù è costruito con <span class="tag">pystray</span>, che espone solo <b>voci di testo</b>: non esiste un'immagine per singola voce, e Windows non renderizza emoji a colori nei menù nativi. I glifi attuali (<span class="tag">● ◌ ○</span>) restano quindi monocromatici dentro il menù su tutte le piattaforme.</p>
+    <p class="lead"><b>Soluzione proposta.</b> Il LED colorato vive sull'<b>icona della tray</b>, che è un'immagine PIL che possiamo rigenerare: un badge circolare in basso a destra, ridisegnato a ogni cambio di stato (già esiste il watcher che rileva il cambio ogni 250&nbsp;ms). Risultato identico su Windows, macOS e Linux.</p>
+    <ul class="lead" style="margin-bottom:0">
+      <li><b>Verde</b> pieno — server running.</li>
+      <li><b>Ambra</b> — starting / stopping / restarting (2 frame alternati ogni 500 ms per l'effetto pulse).</li>
+      <li><b>Rosso</b> — stopped o errore di restart.</li>
+      <li><b>Grigio</b> — unknown; <b>nessun badge</b> prima del primo avvio del watcher.</li>
+      <li>Opzionale: <b>punto ciano</b> piccolo in alto a destra quando è disponibile un aggiornamento, finché non viene installato.</li>
+    </ul>
+  </div>
+
+  <h2><span class="num">2</span> Icona tray con badge di stato</h2>
+  <p class="lead">Il badge usa il colore pieno con bordo scuro (leggibile sia su tray chiare sia scure); a 16 px il LED è ancora distinguibile per colore, anche se il logo si riduce a sagoma.</p>
+  <div class="traygrid" id="traygrid"></div>
+  <p class="note">Da sinistra: running (verde), starting (ambra, frame 1/2 del pulse), stopped (rosso), unknown (grigio), running + aggiornamento disponibile (dot ciano in alto a destra). Le due dimensioni mostrano la resa a 32 px e a 16 px.</p>
+
+  <h2><span class="num">3</span> Menù: attuale vs proposte</h2>
+
+  <h3>Diagnosi del menù attuale</h3>
+  <div class="card">
+    <ul class="lead" style="margin:0">
+      <li>La <b>versione completa dev</b> (<span class="tag">v8.0.2.dev0+g80cbe26fb.d20261207</span>) occupa una riga intera ed è rumore per l'utente.</li>
+      <li><span class="tag">Refresh Server Status</span> è ridondante: il watcher aggiorna già lo stato da solo ogni 250 ms; la voce serve solo come "verifica manuale + notifica".</li>
+      <li><span class="tag">○ Not checked</span> è ambiguo (non si capisce se parla di stato server o aggiornamenti) e resta visibile anche quando non serve.</li>
+      <li>Lo <b>stato è sepolto</b> tra il brand e la versione; la voce d'azione principale (<b>Open Admin</b>) arriva dopo tre righe non cliccabili.</li>
+      <li>Mancano punti d'accesso utili in caso di problemi: <b>log</b> e diagnostica.</li>
+    </ul>
+  </div>
+
+  <h3>Proposta A — consigliata: stato in cima, azioni raggruppate</h3>
+  <p class="lead">Riga di stato subito sotto il brand, versione accorciata accanto al brand, aggiornamenti in un blocco proprio con esito condizionale, e una nuova voce <b>Open Logs</b> (apre <span class="tag">%USERPROFILE%\.modelglot\logs</span>). <b>Open Admin</b> resta la voce predefinita (grassetto/doppio clic).</p>
+  <div class="grid cols2">
+    <div class="menuwrap">
+      <div class="osframe" style="background:#0a1120">
+        <div class="bar"><span class="dot" style="background:#22d3ee"></span>Proposta A — Windows 11 · dark</div>
+        <div style="padding:14px;display:flex;justify-content:center">
+          <div class="win11">
+            <div class="mi disabled"><span class="glyph">◆</span><span class="label">ModelGlot <span style="color:#9a9a9a">v8.0.2</span></span></div>
+            <div class="mi disabled"><span class="glyph" style="color:#3ddc97">●</span><span class="label">Server running</span></div>
+            <div class="sep"></div>
+            <div class="mi default"><span class="glyph">⌂</span><span class="label">Open Admin</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">⟳</span><span class="label">Check Server Status</span></div>
+            <div class="mi"><span class="glyph">⇄</span><span class="label">Restart Server</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">↓</span><span class="label">Check for Updates</span></div>
+            <div class="mi disabled"><span class="glyph" style="visibility:hidden">·</span><span class="label">Up to date: 8.0.2</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">≡</span><span class="label">Open Logs</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">⏻</span><span class="label">Quit</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">La riga aggiornamenti appare solo dopo il primo check; <span class="tag">Up to date</span> / <span class="tag">Update available: 8.0.2 → 8.1.0</span> / errore.</div>
+    </div>
+    <div class="menuwrap">
+      <div class="osframe" style="background:#e8e8ec">
+        <div class="bar" style="color:#666"><span class="dot" style="background:#8b5cf6"></span>Proposta A — Windows 11 · light</div>
+        <div style="padding:14px;display:flex;justify-content:center">
+          <div class="win11 light">
+            <div class="mi disabled"><span class="glyph">◆</span><span class="label">ModelGlot v8.0.2</span></div>
+            <div class="mi disabled"><span class="glyph" style="color:#0e9f6e">●</span><span class="label">Server running</span></div>
+            <div class="sep"></div>
+            <div class="mi default"><span class="glyph">⌂</span><span class="label">Open Admin</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">⟳</span><span class="label">Check Server Status</span></div>
+            <div class="mi"><span class="glyph">⇄</span><span class="label">Restart Server</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">↓</span><span class="label">Check for Updates</span></div>
+            <div class="mi disabled"><span class="glyph" style="visibility:hidden">·</span><span class="label">Up to date: 8.0.2</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">≡</span><span class="label">Open Logs</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">⏻</span><span class="label">Quit</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">I glifi di stato restano monocromatici nei menù (vincolo pystray): il colore vero è sull'icona tray.</div>
+    </div>
+  </div>
+
+  <div class="grid cols2" style="margin-top:16px">
+    <div class="menuwrap">
+      <div class="osframe" style="background:#0a1120">
+        <div class="bar"><span class="dot" style="background:#22d3ee"></span>Proposta A — macOS menu bar</div>
+        <div class="macos-bar">
+          <span style="color:#a1a1a6">⌘</span><span style="color:#a1a1a6">◧</span><span style="color:#a1a1a6">🔋</span>
+          <span class="iconwrap" style="position:relative">
+            <svg width="17" height="17" viewBox="0 0 1024 1024"><rect x="64" y="64" width="896" height="896" rx="220" fill="#f5f5f7"/><g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="56"><path d="M220 300h170c24 0 38 9 52 28l130 162c12 15 22 22 46 22h48"/><path d="M220 512h446"/><path d="M220 724h170c24 0 38-9 52-28l130-162c12-15 22-22 46-22h48"/><rect x="648" y="390" width="244" height="244" rx="54"/></g><g fill="#22d3ee"><circle cx="220" cy="300" r="62"/><circle cx="220" cy="512" r="62"/><circle cx="220" cy="724" r="62"/></g><path d="M704 578V446l66 88 66-88v132" fill="none" stroke="#0f172a" stroke-linecap="round" stroke-linejoin="round" stroke-width="44"/></svg>
+            <span class="led" style="width:7px;height:7px;background:#3ddc97"></span>
+          </span>
+        </div>
+        <div style="padding:12px;display:flex;justify-content:center;background:#0a1120">
+          <div class="macos-menu">
+            <div class="mi disabled"><span class="glyph">◆</span><span class="label">ModelGlot v8.0.2</span></div>
+            <div class="mi disabled"><span class="glyph" style="color:#0e9f6e">●</span><span class="label">Server running</span></div>
+            <div class="sep"></div>
+            <div class="mi default"><span class="label" style="flex:1">Open Admin</span><span style="color:#a1a1a6;font-size:11px">⌘O</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="label">Check Server Status</span></div>
+            <div class="mi"><span class="label">Restart Server</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="label">Check for Updates</span></div>
+            <div class="mi disabled"><span class="label">Up to date: 8.0.2</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="label">Open Logs</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="label">Quit ModelGlot</span><span style="color:#a1a1a6;font-size:11px;margin-left:auto">⌘Q</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">Su macOS il template chiaro scuro automatico; scorciatoie visibili (⌘O, ⌘Q) solo se implementate come app bundle.</div>
+    </div>
+    <div class="menuwrap">
+      <div class="osframe" style="background:#0a1120">
+        <div class="bar"><span class="dot" style="background:#8b5cf6"></span>Proposta A — Linux (AppIndicator / GNOME)</div>
+        <div style="padding:16px;display:flex;justify-content:center">
+          <div class="linux-menu">
+            <div class="mi disabled"><span class="glyph">◆</span><span class="label">ModelGlot v8.0.2</span></div>
+            <div class="mi disabled"><span class="glyph" style="color:#3ddc97">●</span><span class="label">Server running</span></div>
+            <div class="sep"></div>
+            <div class="mi default"><span class="glyph">⌂</span><span class="label">Open Admin</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">⟳</span><span class="label">Check Server Status</span></div>
+            <div class="mi"><span class="glyph">⇄</span><span class="label">Restart Server</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">↓</span><span class="label">Check for Updates</span></div>
+            <div class="mi disabled"><span class="glyph" style="visibility:hidden">·</span><span class="label">Up to date: 8.0.2</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">≡</span><span class="label">Open Logs</span></div>
+            <div class="sep"></div>
+            <div class="mi"><span class="glyph">⏻</span><span class="label">Quit</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">GNOME richiede un'estensione AppIndicator: la struttura resta identica, cambia solo la resa.</div>
+    </div>
+  </div>
+
+  <h3>Proposta B — minimale: stessa struttura, etichette corrette</h3>
+  <div class="card">
+    <p class="lead" style="margin-top:0">Se non si vogliono aggiungere voci, i guadagni principali restano ottenibili con soli rinomine e riordino:</p>
+    <ul class="lead" style="margin-bottom:0">
+      <li>Unire brand e versione: <b>ModelGlot v8.0.2</b> (una riga invece di due).</li>
+      <li>Rinominare <span class="tag">Refresh Server Status</span> → <b>Check Server Status</b> (la parola "Refresh" suggerisce un refresh visuale, non una verifica).</li>
+      <li>Spostare la riga di stato <b>dopo</b> il separatore, come prima riga informativa, o mantenerla sotto il brand ma senza la versione dev completa.</li>
+      <li>Etichettare la riga aggiornamenti: <b>Updates: not checked</b> / <b>Updates: up to date</b> / <b>Update available: 8.0.2 → 8.1.0</b>.</li>
+      <li>Ordine finale: <b>Open Admin → Check Server Status → Check for Updates (+esito) → Restart Server → Quit</b>, con Restart più vicino alle altre azioni server.</li>
+    </ul>
+  </div>
+
+  <h2><span class="num">4</span> Notifiche: messaggi unificati</h2>
+  <p class="lead">Regole: titolo sempre <b>ModelGlot</b>, suffisso di gravità solo quando serve (già implementato: <span class="tag">— Success / Warning / Error</span>), messaggio che apre con l'<b>esito</b> e chiude con il <b>prossimo passo</b> quando serve agire.</p>
+  <table class="msg">
+    <tr><th>Evento</th><th>Oggi</th><th>Proposto</th><th>Livello</th></tr>
+    <tr><td><b>Verifica stato</b></td><td>"ModelGlot server is running."</td><td class="new">"Server running — Admin on http://127.0.0.1:8000"</td><td class="lvl ok">SUCCESS</td></tr>
+    <tr><td><b>Aggiornamento disponibile</b></td><td>testo del check, senza azione</td><td class="new">"ModelGlot 8.1.0 available." + pulsanti <b>Update now</b> / <b>Later</b> (solo Windows toast)</td><td class="lvl">INFO</td></tr>
+    <tr><td><b>Aggiornamento installato</b></td><td>"ModelGlot was updated. All managed components are current."</td><td class="new">"Updated to 8.1.0 — all components current."</td><td class="lvl ok">SUCCESS</td></tr>
+    <tr><td><b>Restart completato</b></td><td>"Server restarted."</td><td class="new">"Server restarted — back on http://127.0.0.1:8000."</td><td class="lvl ok">SUCCESS</td></tr>
+    <tr><td><b>Restart fallito</b></td><td>"Could not restart the ModelGlot server."</td><td class="new">"Restart failed — open logs for details." + pulsante <b>Open Logs</b></td><td class="lvl err">ERROR</td></tr>
+    <tr><td><b>Check aggiornamenti fallito</b></td><td>"Could not check for ModelGlot updates. Please retry."</td><td class="new">"Update check failed — retry from the tray menu."</td><td class="lvl err">ERROR</td></tr>
+  </table>
+
+  <div class="grid cols3" style="margin-top:16px">
+    <div class="menuwrap">
+      <div class="osframe" style="background:#0a1120">
+        <div class="bar"><span class="dot" style="background:#22d3ee"></span>Windows 11 · toast (dark)</div>
+        <div style="padding:16px;display:flex;justify-content:center">
+          <div class="toast win-dark">
+            <svg class="t-icon" viewBox="0 0 1024 1024"><rect x="64" y="64" width="896" height="896" rx="220" fill="#2b2b2b"/><g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="56"><path d="M220 300h170c24 0 38 9 52 28l130 162c12 15 22 22 46 22h48"/><path d="M220 512h446"/><path d="M220 724h170c24 0 38-9 52-28l130-162c12-15 22-22 46-22h48"/><rect x="648" y="390" width="244" height="244" rx="54"/></g><g fill="#22d3ee"><circle cx="220" cy="300" r="62"/><circle cx="220" cy="512" r="62"/><circle cx="220" cy="724" r="62"/></g><path d="M704 578V446l66 88 66-88v132" fill="none" stroke="#f8fafc" stroke-linecap="round" stroke-linejoin="round" stroke-width="44"/></svg>
+            <div>
+              <div class="t-title">ModelGlot</div>
+              <div class="t-body">ModelGlot 8.1.0 available.</div>
+              <div class="t-actions"><span class="t-btn primary">Update now</span><span class="t-btn">Later</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">WinRT toast: già brandizzata; l'aggiunta è il copia aggiornamento con azioni dirette.</div>
+    </div>
+    <div class="menuwrap">
+      <div class="osframe" style="background:#0a1120">
+        <div class="bar"><span class="dot" style="background:#8b5cf6"></span>macOS · banner</div>
+        <div style="padding:16px;display:flex;justify-content:center">
+          <div class="toast macos-n">
+            <svg class="t-icon" viewBox="0 0 1024 1024"><rect x="64" y="64" width="896" height="896" rx="220" fill="#0f172a"/><g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="56"><path d="M220 300h170c24 0 38 9 52 28l130 162c12 15 22 22 46 22h48"/><path d="M220 512h446"/><path d="M220 724h170c24 0 38-9 52-28l130-162c12-15 22-22 46-22h48"/><rect x="648" y="390" width="244" height="244" rx="54"/></g><g fill="#22d3ee"><circle cx="220" cy="300" r="62"/><circle cx="220" cy="512" r="62"/><circle cx="220" cy="724" r="62"/></g><path d="M704 578V446l66 88 66-88v132" fill="none" stroke="#f8fafc" stroke-linecap="round" stroke-linejoin="round" stroke-width="44"/></svg>
+            <div>
+              <div class="t-title">ModelGlot — Success</div>
+              <div class="t-body">Server restarted — back on http://127.0.0.1:8000.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">macOS: fallback pystray attuale; il passo successivo documentato è UNUserNotificationCenter con brand del bundle.</div>
+    </div>
+    <div class="menuwrap">
+      <div class="osframe" style="background:#0a1120">
+        <div class="bar"><span class="dot" style="background:#22d3ee"></span>Linux · notifica desktop</div>
+        <div style="padding:16px;display:flex;justify-content:center">
+          <div class="toast linux-n">
+            <svg class="t-icon" viewBox="0 0 1024 1024"><rect x="64" y="64" width="896" height="896" rx="220" fill="#3d3d3d"/><g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="56"><path d="M220 300h170c24 0 38 9 52 28l130 162c12 15 22 22 46 22h48"/><path d="M220 512h446"/><path d="M220 724h170c24 0 38-9 52-28l130-162c12-15 22-22 46-22h48"/><rect x="648" y="390" width="244" height="244" rx="54"/></g><g fill="#22d3ee"><circle cx="220" cy="300" r="62"/><circle cx="220" cy="512" r="62"/><circle cx="220" cy="724" r="62"/></g><path d="M704 578V446l66 88 66-88v132" fill="none" stroke="#f8fafc" stroke-linecap="round" stroke-linejoin="round" stroke-width="44"/></svg>
+            <div>
+              <div class="t-title">ModelGlot — Warning</div>
+              <div class="t-body">Update check failed — retry from the tray menu.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">Linux: notifica via pystray/GTK; testo identico alle altre piattaforme.</div>
+    </div>
+  </div>
+
+  <h2><span class="num">5</span> Riepilogo e prossimi passi</h2>
+  <div class="card">
+    <ul class="lead" style="margin:0">
+      <li><b>Fase 1</b> (patch, solo <span class="tag">desktop_tray.py</span>): badge LED sull'icona tray con 4 stati + pulse ambra; rinomine menù; versione accorciata; riga aggiornamenti etichettata. Test: <span class="tag">tests/cli/test_desktop_tray.py</span>.</li>
+      <li><b>Fase 2</b> (minor): voce <b>Open Logs</b>; messaggi notifica unificati; badge ciano "update available".</li>
+      <li><b>Fase 3</b> (minor, facoltativa): toast Windows con pulsanti <b>Update now / Later</b> e <b>Open Logs</b>; backend macOS UNUserNotificationCenter già analizzato in <span class="tag">docs/desktop-branded-notifications-analysis.md</span>.</li>
+    </ul>
+  </div>
+
+  <h2><span class="num">6</span> Stato di implementazione</h2>
+  <div class="card">
+    <ul class="lead" style="margin:0">
+      <li><b>Fase 1 — implementata.</b> Badge LED su <span class="tag">src/modelglot/cli/desktop_tray_icon.py</span>, righe del menù come in Proposta A, versione compatta, riga aggiornamenti etichettata.</li>
+      <li><b>Fase 2 — implementata.</b> Voce <b>Open Logs</b>, messaggi unificati secondo la tabella qui sopra, dot ciano di aggiornamento disponibile.</li>
+      <li><b>Fase 3 — implementata.</b> Toast Windows con pulsanti <b>Update now / Later</b> e <b>Open Logs</b> (<span class="tag">windows_desktop_notifications.py</span>), inoltro cross-process tramite protocollo <span class="tag">modelglot://</span> e mailbox in <span class="tag">desktop_actions.py</span>, backend macOS <span class="tag">UNUserNotificationCenter</span> (<span class="tag">macos_desktop_notifications.py</span>) con richiesta di autorizzazione in contesto.</li>
+      <li><b>Limite noto:</b> i pulsanti nativi restano disponibili solo su Windows; su macOS l'offerta di aggiornamento passa dal dialog modale nativo.</li>
+      <li><b>Tema del menù.</b> Il menù è nativo, quindi segue il tema chiaro/scuro del sistema operativo e non il tema dark di ModelGlot: su Windows <span class="tag">windows_desktop_theme.py</span> abilita la modalità app scura (ordinale 135 di <span class="tag">uxtheme</span>) e marca la finestra del tray come theme-aware, su macOS segue l'aspetto di sistema. Il tema dark di ModelGlot resta su icona, Admin UI e notifiche.</li>
+    </ul>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  var LOGO = '<svg width="{S}" height="{S}" viewBox="0 0 1024 1024"><rect x="64" y="64" width="896" height="896" rx="220" fill="#0f172a"/><g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="56"><path d="M220 300h170c24 0 38 9 52 28l130 162c12 15 22 22 46 22h48"/><path d="M220 512h446"/><path d="M220 724h170c24 0 38-9 52-28l130-162c12-15 22-22 46-22h48"/><rect x="648" y="390" width="244" height="244" rx="54"/></g><g fill="#22d3ee"><circle cx="220" cy="300" r="62"/><circle cx="220" cy="512" r="62"/><circle cx="220" cy="724" r="62"/></g><path d="M704 578V446l66 88 66-88v132" fill="none" stroke="#f8fafc" stroke-linecap="round" stroke-linejoin="round" stroke-width="44"/></svg>';
+
+  var states = [
+    {lbl:"Running",      sub:"verde #3ddc97",           led:{bg:"#3ddc97"}, size:32},
+    {lbl:"Starting (1/2)",sub:"ambra pieno",            led:{bg:"#f5b455"}, size:32},
+    {lbl:"Starting (2/2)",sub:"ambra ad anello (pulse)", led:{ring:true, bg:"#f5b455"}, size:32},
+    {lbl:"Stopped",      sub:"rosso #f2708a",           led:{bg:"#f2708a"}, size:32},
+    {lbl:"Unknown",      sub:"grigio #8ea0c0",          led:{bg:"#8ea0c0"}, size:32},
+    {lbl:"Running + update",sub:"dot ciano update",     led:{bg:"#3ddc97"}, updot:true, size:32},
+    {lbl:"Running a 16 px", sub:"LED ancora leggibile", led:{bg:"#3ddc97"}, size:16}
+  ];
+
+  var grid = document.getElementById("traygrid");
+  states.forEach(function(st){
+    var s = st.size;
+    var ledS = Math.max(9, Math.round(s * 0.34));
+    var html = '<div class="tile"><div class="stage">';
+    html += '<span class="iconwrap" style="width:'+(s+6)+'px">';
+    html += LOGO.replace(/\{S\}/g, s);
+    if (st.led) {
+      var style = "width:"+ledS+"px;height:"+ledS+"px;background:"+st.led.bg+";";
+      if (st.led.ring) style += "background:transparent;border:3px solid "+st.led.bg+";";
+      html += '<span class="led" style="'+style+'"></span>';
+    }
+    if (st.updot) {
+      var u = Math.max(7, Math.round(s*0.22));
+      html += '<span class="led" style="width:'+u+'px;height:'+u+'px;background:#22d3ee;right:2px;top:2px;bottom:auto"></span>';
+    }
+    html += '</span></div>';
+    html += '<div class="lbl">'+st.lbl+'</div><div class="sub">'+st.sub+'</div></div>';
+    grid.insertAdjacentHTML("beforeend", html);
+  });
+})();
+</script>
+</body>
+</html>
