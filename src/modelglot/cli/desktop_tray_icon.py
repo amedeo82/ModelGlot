@@ -1,8 +1,9 @@
 """Status badge rendering for the ModelGlot tray icon.
 
-The tray menus of every supported platform render text only, so the colored
-status indicator lives in the tray image itself: a badge in the lower-right
-corner of the branded icon.
+The tray menus of every supported platform render text only, so the badge in
+the lower-right corner of the branded icon carries the exact status color. The
+menu row repeats the state with a colored circle glyph that the platform color
+emoji font paints.
 """
 
 from enum import StrEnum
@@ -39,6 +40,15 @@ _STATE_COLORS: dict[TrayIconState, str] = {
     TrayIconState.UNKNOWN: "#8ea0c0",
 }
 
+_STATE_INDICATORS: dict[TrayIconState, str] = {
+    TrayIconState.RUNNING: "\U0001f7e2",
+    TrayIconState.STARTING: "\U0001f7e1",
+    TrayIconState.STOPPING: "\U0001f7e1",
+    TrayIconState.RESTARTING: "\U0001f7e1",
+    TrayIconState.STOPPED: "\U0001f534",
+    TrayIconState.UNKNOWN: "\u26aa",
+}
+
 TRANSIENT_STATES = frozenset(
     {
         TrayIconState.STARTING,
@@ -52,6 +62,16 @@ def state_color(state: TrayIconState) -> str:
     """Return the brand color used for one tray state."""
 
     return _STATE_COLORS[state]
+
+
+def status_indicator(state: TrayIconState) -> str:
+    """Return the colored circle shown in front of the status row.
+
+    Native menus only render text, so the indicator is a color glyph that the
+    operating system paints with the platform color emoji font.
+    """
+
+    return _STATE_INDICATORS[state]
 
 
 def render_tray_icon(

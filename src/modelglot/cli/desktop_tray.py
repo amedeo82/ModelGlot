@@ -36,6 +36,7 @@ from modelglot.cli.desktop_tray_icon import (
 from modelglot.cli.desktop_tray_icon import (
     TrayIconState,
     render_tray_icon,
+    status_indicator,
 )
 from modelglot.cli.windows_desktop_theme import (
     enable_system_theme_menu,
@@ -171,7 +172,9 @@ class PystrayDesktopTray:
 
     def run(self, setup: Callable[[], None]) -> None:
         with self._update_lock:
-            self._server_status_label = "◌ Server starting…"
+            self._server_status_label = (
+                f"{status_indicator(TrayIconState.STARTING)} Server starting…"
+            )
             self._tray_state = TrayIconState.STARTING
         self._refresh_icon()
 
@@ -667,7 +670,9 @@ class PystrayDesktopTray:
             self._restart_active = True
             self._tray_state = TrayIconState.RESTARTING
             self._pulse_phase = _pulse_phase(TrayIconState.RESTARTING)
-        self._set_server_status("◌ Server restarting…")
+        self._set_server_status(
+            f"{status_indicator(TrayIconState.RESTARTING)} Server restarting…"
+        )
         self._refresh_icon()
         self._notify(
             "Restarting the ModelGlot server…",
@@ -678,7 +683,7 @@ class PystrayDesktopTray:
         except Exception:
             logger.exception("Could not restart the ModelGlot server")
             self._finish_restart(
-                "○ Server stopped",
+                f"{status_indicator(TrayIconState.STOPPED)} Server stopped",
                 "Restart failed — open logs for details.",
                 NotificationLevel.ERROR,
                 actions=(DesktopNotificationAction(OPEN_LOGS_ACTION, "Open Logs"),),
@@ -696,7 +701,7 @@ class PystrayDesktopTray:
         except RuntimeError as exc:
             logger.error("Could not start the ModelGlot restart watcher: {}", exc)
             self._finish_restart(
-                "○ Server stopped",
+                f"{status_indicator(TrayIconState.STOPPED)} Server stopped",
                 "Restart failed — open logs for details.",
                 NotificationLevel.ERROR,
                 actions=(DesktopNotificationAction(OPEN_LOGS_ACTION, "Open Logs"),),
@@ -744,7 +749,7 @@ class PystrayDesktopTray:
                 return
             time.sleep(0.25)
         self._finish_restart(
-            "◌ Server status unknown",
+            f"{status_indicator(TrayIconState.UNKNOWN)} Server status unknown",
             "The ModelGlot server did not restart in time.",
             NotificationLevel.WARNING,
         )
@@ -780,15 +785,16 @@ def _update_status_text(result: UpdateCheckResult) -> str:
 
 
 def _server_status_text(status: ServerStatus) -> str:
+    indicator = status_indicator(_tray_icon_state(status))
     if status is ServerStatus.RUNNING:
-        return "● Server running"
+        return f"{indicator} Server running"
     if status is ServerStatus.STARTING:
-        return "◌ Server starting…"
+        return f"{indicator} Server starting…"
     if status is ServerStatus.STOPPING:
-        return "◌ Server stopping…"
+        return f"{indicator} Server stopping…"
     if status is ServerStatus.STOPPED:
-        return "○ Server stopped"
-    return "◌ Server status unknown"
+        return f"{indicator} Server stopped"
+    return f"{indicator} Server status unknown"
 
 
 def _server_status_message(status: ServerStatus, admin_url: str | None) -> str:

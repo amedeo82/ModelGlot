@@ -6,6 +6,7 @@ from modelglot.cli.desktop_tray_icon import (
     TrayIconState,
     render_tray_icon,
     state_color,
+    status_indicator,
 )
 
 _RUNNING_COLOR = (61, 220, 151)
@@ -35,6 +36,15 @@ def test_every_state_uses_its_brand_color() -> None:
     assert state_color(TrayIconState.RESTARTING) == "#f5b455"
     assert state_color(TrayIconState.STOPPED) == "#f2708a"
     assert state_color(TrayIconState.UNKNOWN) == "#8ea0c0"
+
+
+def test_every_state_uses_a_colored_menu_indicator() -> None:
+    assert status_indicator(TrayIconState.RUNNING) == "🟢"
+    assert status_indicator(TrayIconState.STARTING) == "🟡"
+    assert status_indicator(TrayIconState.STOPPING) == "🟡"
+    assert status_indicator(TrayIconState.RESTARTING) == "🟡"
+    assert status_indicator(TrayIconState.STOPPED) == "🔴"
+    assert status_indicator(TrayIconState.UNKNOWN) == "⚪"
 
 
 def test_running_state_renders_a_green_badge() -> None:

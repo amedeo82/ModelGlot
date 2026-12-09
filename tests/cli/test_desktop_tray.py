@@ -188,7 +188,7 @@ def test_server_status_uses_native_success_style(tray: TrayFixture) -> None:
     instance._check_status(instance._icon, instance._server_status_item)
 
     assert icon.notification_details[0].level is desktop_tray.NotificationLevel.SUCCESS
-    assert instance._server_status_item.text == "● Server running"
+    assert instance._server_status_item.text == "🟢 Server running"
     assert not instance._server_status_item.enabled
 
 
@@ -292,7 +292,7 @@ def test_status_menu_action_updates_visible_status_row(tray: TrayFixture) -> Non
 
     status_action(icon)
 
-    assert instance._server_status_item.text == "● Server running"
+    assert instance._server_status_item.text == "🟢 Server running"
     assert not instance._server_status_item.enabled
     assert icon.notifications == [
         (f"Server running — Admin on {_ADMIN_URL}", "ModelGlot"),
@@ -302,10 +302,10 @@ def test_status_menu_action_updates_visible_status_row(tray: TrayFixture) -> Non
 @pytest.mark.parametrize(
     ("status", "expected"),
     [
-        (ServerStatus.RUNNING, "● Server running"),
-        (ServerStatus.STARTING, "◌ Server starting…"),
-        (ServerStatus.STOPPING, "◌ Server stopping…"),
-        (ServerStatus.STOPPED, "○ Server stopped"),
+        (ServerStatus.RUNNING, "🟢 Server running"),
+        (ServerStatus.STARTING, "🟡 Server starting…"),
+        (ServerStatus.STOPPING, "🟡 Server stopping…"),
+        (ServerStatus.STOPPED, "🔴 Server stopped"),
     ],
 )
 def test_server_status_text_reflects_each_lifecycle_state(
@@ -325,12 +325,12 @@ def test_status_sync_updates_visible_status_row_when_state_changes(
     instance._controller = cast(desktop_tray.DesktopController, controller)
 
     instance._sync_server_status()
-    assert instance._server_status_item.text == "○ Server stopped"
+    assert instance._server_status_item.text == "🔴 Server stopped"
 
     controller.status = ServerStatus.RUNNING
     instance._sync_server_status()
 
-    assert instance._server_status_item.text == "● Server running"
+    assert instance._server_status_item.text == "🟢 Server running"
     assert icon.update_count == 2
 
 
@@ -380,12 +380,12 @@ def test_run_starts_status_watcher_and_reports_live_server_state(
 
     deadline = time.monotonic() + 2
     while (
-        instance._server_status_item.text != "● Server running"
+        instance._server_status_item.text != "🟢 Server running"
         and time.monotonic() < deadline
     ):
         time.sleep(0.01)
 
-    assert instance._server_status_item.text == "● Server running"
+    assert instance._server_status_item.text == "🟢 Server running"
     assert icon.visible is True
     assert instance._status_thread is not None
 
@@ -403,7 +403,7 @@ def test_restart_menu_action_updates_visible_status_row(tray: TrayFixture) -> No
     assert instance._restart_thread is not None
     instance._restart_thread.join(2)
 
-    assert instance._server_status_item.text == "● Server running"
+    assert instance._server_status_item.text == "🟢 Server running"
     assert cast(Mock, instance._controller.restart_server).call_count == 1
     assert icon.notifications == [
         ("Restarting the ModelGlot server…", "ModelGlot"),
@@ -1121,7 +1121,7 @@ def test_tray_menu_exposes_compact_branded_status_and_actions(
 
     assert labels == [
         instance._brand_item.text,
-        "● Server running",
+        "🟢 Server running",
         "- - - -",
         "⌂ Open Admin",
         "- - - -",

@@ -203,7 +203,9 @@ menu-bar icon to open Admin, check the server status, restart the server, check
 for project updates, open the logs folder, or quit. The tray icon carries a
 colored status badge: green while the server runs, amber while it starts,
 stops, or restarts, red when it is stopped, and gray when the state is
-unknown. A small cyan dot marks a pending update. **Check for Updates** runs the
+unknown. The status row of the menu repeats the state with a colored circle:
+green, amber, red, or white for an unknown state. A small cyan dot marks a
+pending update. **Check for Updates** runs the
 release check in the background and shows the installed and latest stable
 versions in a native notification and in the tray menu. If an update is
 available, ModelGlot asks for confirmation before closing, installing it, and

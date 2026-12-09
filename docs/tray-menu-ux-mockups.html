@@ -119,8 +119,9 @@
 
   <h2><span class="num">1</span> LED colorati: cosa è fattibile</h2>
   <div class="card">
-    <p class="lead" style="margin-top:0"><b>Vincolo tecnico.</b> Il menù è costruito con <span class="tag">pystray</span>, che espone solo <b>voci di testo</b>: non esiste un'immagine per singola voce, e Windows non renderizza emoji a colori nei menù nativi. I glifi attuali (<span class="tag">● ◌ ○</span>) restano quindi monocromatici dentro il menù su tutte le piattaforme.</p>
-    <p class="lead"><b>Soluzione proposta.</b> Il LED colorato vive sull'<b>icona della tray</b>, che è un'immagine PIL che possiamo rigenerare: un badge circolare in basso a destra, ridisegnato a ogni cambio di stato (già esiste il watcher che rileva il cambio ogni 250&nbsp;ms). Risultato identico su Windows, macOS e Linux.</p>
+    <p class="lead" style="margin-top:0"><b>Vincolo tecnico.</b> Il menù è costruito con <span class="tag">pystray</span>, che espone solo <b>voci di testo</b>: non esiste un'immagine per singola voce e non si può colorare il testo di una voce. I glifi geometrici (<span class="tag">● ◌ ○</span>) restano quindi monocromatici dentro il menù.</p>
+    <p class="lead"><b>Soluzione nel menu.</b> La riga di stato apre con un <b>glifo colorato Unicode</b> (<span class="tag">🟢 🟡 🔴 ⚪</span>): il motore testuale del sistema lo dipinge con il font emoji a colori, quindi il LED resta colorato dentro il menù nativo su Windows, macOS e Linux. Il glifo è un'approssimazione della palette di brand.</p>
+    <p class="lead"><b>Colore esatto sull'icona.</b> Il colore vero vive sull'<b>icona della tray</b>, che è un'immagine PIL che possiamo rigenerare: un badge circolare in basso a destra, ridisegnato a ogni cambio di stato (già esiste il watcher che rileva il cambio ogni 250&nbsp;ms).</p>
     <ul class="lead" style="margin-bottom:0">
       <li><b>Verde</b> pieno — server running.</li>
       <li><b>Ambra</b> — starting / stopping / restarting (2 frame alternati ogni 500 ms per l'effetto pulse).</li>
@@ -197,7 +198,7 @@
           </div>
         </div>
       </div>
-      <div class="cap">I glifi di stato restano monocromatici nei menù (vincolo pystray): il colore vero è sull'icona tray.</div>
+      <div class="cap">La riga di stato usa un glifo colorato (<span class="tag">🟢</span>), il colore esatto di brand resta sull'icona tray.</div>
     </div>
   </div>
 
