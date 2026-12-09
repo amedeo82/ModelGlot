@@ -27,6 +27,8 @@ FIREFOX_FAMILY = "firefox"
 
 _FOCUS_GRACE_SECONDS = 5.0
 _TERMINATE_TIMEOUT_SECONDS = 5.0
+_MAXIMIZE_TIMEOUT_SECONDS = 30.0
+_MAXIMIZE_POLL_SECONDS = 0.25
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _WINDOWS_URL_ASSOCIATION_KEY = (
     r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice"
@@ -42,11 +44,13 @@ class AdminBrowser(Protocol):
 
 
 class BrowserLauncher(Protocol):
-    """Start, focus and stop one dedicated browser instance."""
+    """Start, focus, maximize and stop one dedicated browser instance."""
 
     def launch(self, url: str, profile_dir: Path) -> subprocess.Popen[bytes]: ...
 
     def focus(self, pid: int) -> bool: ...
+
+    def maximize(self, pid: int) -> bool: ...
 
     def terminate(self, process: subprocess.Popen[bytes]) -> None: ...
 
@@ -98,6 +102,7 @@ class TrackedAdminBrowser:
             register_pid(self._process.pid)
             self._url = url
             self._started_at = time.monotonic()
+            self._maximize_when_ready(self._process)
             return True
 
     def close(self) -> None:
@@ -115,6 +120,33 @@ class TrackedAdminBrowser:
             logger.debug("Could not close the Admin browser window: {}", exc)
         finally:
             unregister_pid(process.pid)
+
+    def _maximize_when_ready(self, process: subprocess.Popen[bytes]) -> None:
+        """Fill the screen with the Admin window once the browser creates it."""
+
+        try:
+            worker = threading.Thread(
+                target=self._wait_for_window,
+                args=(process,),
+                name="modelglot-maximize-admin-window",
+                daemon=True,
+            )
+            worker.start()
+        except Exception as exc:
+            logger.debug("Could not maximize the Admin browser window: {}", exc)
+
+    def _wait_for_window(self, process: subprocess.Popen[bytes]) -> None:
+        deadline = time.monotonic() + _MAXIMIZE_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                return
+            try:
+                if self._launcher.maximize(process.pid):
+                    return
+            except Exception as exc:
+                logger.debug("Could not maximize the Admin browser window: {}", exc)
+                return
+            time.sleep(_MAXIMIZE_POLL_SECONDS)
 
 
 class _WindowsBrowserLauncher:
@@ -136,6 +168,9 @@ class _WindowsBrowserLauncher:
 
     def focus(self, pid: int) -> bool:
         return _windows_focus_window(pid)
+
+    def maximize(self, pid: int) -> bool:
+        return _windows_maximize_window(pid)
 
     def terminate(self, process: subprocess.Popen[bytes]) -> None:
         from modelglot.cli.process_registry import kill_pid_tree_best_effort
@@ -163,6 +198,9 @@ class _MacosBrowserLauncher:
 
     def focus(self, pid: int) -> bool:
         return _macos_focus_window(pid)
+
+    def maximize(self, pid: int) -> bool:
+        return _macos_maximize_window(pid)
 
     def terminate(self, process: subprocess.Popen[bytes]) -> None:
         _terminate_process_group(process)
@@ -320,14 +358,57 @@ def _executable_from_command(command: str) -> Path | None:
 def _windows_focus_window(pid: int) -> bool:
     """Bring the window owned by one browser process to the foreground."""
 
-    if sys.platform != "win32":
+    handles = _windows_window_handles(pid)
+    if not handles:
         return False
+    user32 = _windows_user32()
+    if user32 is None:
+        return False
+    for hwnd in handles:
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)
+        else:
+            user32.ShowWindow(hwnd, 5)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        return True
+    return False
+
+
+def _windows_maximize_window(pid: int) -> bool:
+    """Fill the screen with the window owned by one browser process."""
+
+    handles = _windows_window_handles(pid)
+    if not handles:
+        return False
+    user32 = _windows_user32()
+    if user32 is None:
+        return False
+    for hwnd in handles:
+        user32.ShowWindow(hwnd, 3)
+        return True
+    return False
+
+
+def _windows_user32() -> ctypes.WinDLL | None:
+    if sys.platform != "win32":
+        return None
+    try:
+        return ctypes.WinDLL("user32", use_last_error=True)
+    except AttributeError, OSError:
+        return None
+
+
+def _windows_window_handles(pid: int) -> list[int]:
+    """Return the visible top-level windows owned by one process."""
+
+    if sys.platform != "win32":
+        return []
     from ctypes import wintypes
 
-    try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-    except AttributeError, OSError:
-        return False
+    user32 = _windows_user32()
+    if user32 is None:
+        return []
     handles: list[int] = []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
@@ -339,12 +420,7 @@ def _windows_focus_window(pid: int) -> bool:
         return True
 
     user32.EnumWindows(collect, 0)
-    for hwnd in handles:
-        user32.ShowWindow(hwnd, 9)
-        user32.BringWindowToTop(hwnd)
-        user32.SetForegroundWindow(hwnd)
-        return True
-    return False
+    return handles
 
 
 @lru_cache(maxsize=1)
@@ -369,12 +445,32 @@ def _macos_browser() -> tuple[Path, str] | None:
 def _macos_focus_window(pid: int) -> bool:
     """Ask macOS to bring one browser process to the foreground."""
 
-    if sys.platform != "darwin":
-        return False
-    script = (
+    return _run_osascript(
         'tell application "System Events" to set frontmost of '
         f"(first process whose unix id is {pid}) to true"
     )
+
+
+def _macos_maximize_window(pid: int) -> bool:
+    """Ask macOS to fill the screen with the window of one browser process."""
+
+    script = f"""
+tell application "System Events"
+    set targetProcess to first process whose unix id is {pid}
+    set frontmost of targetProcess to true
+    try
+        set value of attribute "AXFullScreen" of window 1 of targetProcess to true
+    on error
+        click (first button of window 1 of targetProcess whose subrole is "AXZoomButton")
+    end try
+end tell
+"""
+    return _run_osascript(script)
+
+
+def _run_osascript(script: str) -> bool:
+    if sys.platform != "darwin":
+        return False
     try:
         completed = subprocess.run(
             ["osascript", "-e", script],

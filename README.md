@@ -232,9 +232,11 @@ permission.
 The desktop shell owns the Admin window: it starts one dedicated browser
 instance with a private profile in `~/.modelglot/browser-profile`, remembers its
 process id, and brings that same window back to the front on every **Open
-Admin** click instead of opening a new window each time. **Quit** closes that
-Admin window together with the server, so only the ModelGlot window is affected
-and your everyday browser stays untouched.
+Admin** click instead of opening a new window each time. The window opens
+maximized (fullscreen on macOS) so the Admin UI fills the screen, and keeps that
+size when it is brought back to the front. **Quit** closes that Admin window
+together with the server, so only the ModelGlot window is affected and your
+everyday browser stays untouched.
 
 > **Network exposure:** the current defaults bind the server to `0.0.0.0` and leave
 > Proxy Authentication disabled, so generation endpoints are reachable from other

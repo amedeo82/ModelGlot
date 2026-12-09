@@ -2,6 +2,8 @@
 
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -33,10 +35,12 @@ class FakeProcess:
 class FakeLauncher:
     """Record the browser calls a tracked Admin window makes."""
 
-    def __init__(self, *, focusable: bool = True) -> None:
+    def __init__(self, *, focusable: bool = True, maximizable: bool = True) -> None:
         self.focusable = focusable
+        self.maximizable = maximizable
         self.launched: list[tuple[str, Path]] = []
         self.focused: list[int] = []
+        self.maximized: list[int] = []
         self.terminated: list[int] = []
         self.processes: list[FakeProcess] = []
 
@@ -50,8 +54,21 @@ class FakeLauncher:
         self.focused.append(pid)
         return self.focusable
 
+    def maximize(self, pid: int) -> bool:
+        self.maximized.append(pid)
+        return self.maximizable
+
     def terminate(self, process: subprocess.Popen[bytes]) -> None:
         self.terminated.append(process.pid)
+
+
+def _wait_for(condition: Callable[[], bool], timeout: float = 5.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return condition()
 
 
 def test_tracked_browser_reuses_the_owned_window_instead_of_reopening_it(
@@ -123,6 +140,26 @@ def test_tracked_browser_close_terminates_the_owned_window(tmp_path: Path) -> No
 
     assert launcher.terminated == [1001]
     assert browser.pid is None
+
+
+def test_tracked_browser_maximizes_the_window_it_opens(tmp_path: Path) -> None:
+    launcher = FakeLauncher()
+    browser = TrackedAdminBrowser(launcher, tmp_path / "profile")
+
+    browser.open("http://127.0.0.1:16969/admin")
+
+    assert _wait_for(lambda: launcher.maximized == [1001])
+    assert launcher.maximized == [1001]
+
+
+def test_tracked_browser_keeps_trying_until_the_window_exists(tmp_path: Path) -> None:
+    launcher = FakeLauncher(maximizable=False)
+    browser = TrackedAdminBrowser(launcher, tmp_path / "profile")
+
+    browser.open("http://127.0.0.1:16969/admin")
+
+    assert _wait_for(lambda: bool(launcher.maximized))
+    assert launcher.maximized[0] == 1001
 
 
 def test_tracked_browser_close_without_an_open_window_is_harmless(
