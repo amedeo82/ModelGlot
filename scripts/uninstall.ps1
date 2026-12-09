@@ -2,6 +2,7 @@ param(
     [switch] $DryRun,
     [switch] $KeepIntegrations,
     [switch] $KeepOptimizers,
+    [switch] $KeepComponents,
     [switch] $Help,
     [Parameter(ValueFromRemainingArguments = $true)]
     [object[]] $RemainingArgs = @()
@@ -57,8 +58,8 @@ $ModelGlotCommands = @(
     "modelglot-agy",
     "modelglot-doctor",
     "modelglot-optimizers",
-    "modelglot-update",
-    "modelglot-init"
+    "modelglot-cleanup",
+    "modelglot-update"
 )
 $script:UvPath = ""
 $script:UvToolBin = ""
@@ -68,11 +69,13 @@ function Show-Usage {
 Usage: uninstall.ps1 [options]
 
 Removes the ModelGlot uv tools, then deletes ~/.modelglot/ after removal is verified.
+Removes the coding agents, npm globals, the aider uv tool, uv and the PATH entries ModelGlot added.
+Keeps user data, pre-existing installations and shared PATH directories (~\.local\bin, the npm prefix).
 Removes RTK, Headroom and Cua Driver only when ModelGlot installed them; external installations are preserved.
-Does not remove uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, Antigravity CLI, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
   -DryRun                Print commands without running them.
+  -KeepComponents        Keep the components ModelGlot installed.
   -KeepIntegrations      Leave editor/app integrations unchanged.
   -KeepOptimizers        Keep ModelGlot-managed RTK, Headroom and Cua Driver installed.
   -Help                  Show this help text.
@@ -178,12 +181,16 @@ function Write-UiHeader {
 function Write-UiImpactPanel {
     Write-UiText -Text "  will be removed" -Tone "fail"
     Write-UiText -Text "  $($script:UiMiddleDot) uv tools: modelglot-desktop, modelglot-server, modelglot-claude ... modelglot-agy (17 commands)" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) the coding agents, npm globals and the aider uv tool ModelGlot installed" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) uv, when ModelGlot installed it" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) the PATH entries ModelGlot added" -Tone "dim"
     Write-UiText -Text "  $($script:UiMiddleDot) ModelGlot-managed RTK, Headroom and Cua Driver components" -Tone "dim"
     Write-UiText -Text "  $($script:UiMiddleDot) $env:USERPROFILE\$ModelGlotHomeDirname\  (logs, cache, local SQLite state)" -Tone "dim"
     Write-Host ""
     Write-UiText -Text "  will be kept" -Tone "ok"
-    Write-UiText -Text "  $($script:UiMiddleDot) uv | managed Python | Claude Code | Codex | Pi | OpenCode | Cline" -Tone "dim"
-    Write-UiText -Text "  $($script:UiMiddleDot) Hermes | DSH | Grok | Muse | Aider | Antigravity | shared PATH entries" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) your data: agent sessions, credentials and project state" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) pre-existing installations ModelGlot found and reused" -Tone "dim"
+    Write-UiText -Text "  $($script:UiMiddleDot) shared PATH directories: $env:USERPROFILE\.local\bin and the npm prefix" -Tone "dim"
     Write-Host ""
 }
 
@@ -499,6 +506,153 @@ function Remove-ManagedComponents {
     }
 }
 
+function Remove-RecordedComponents {
+    if ($KeepComponents) {
+        Write-Host "Keeping the components ModelGlot installed."
+        return
+    }
+    $cleanup = $null
+    if (-not [string]::IsNullOrWhiteSpace($script:UvToolBin)) {
+        foreach ($extension in @(".exe", ".cmd", ".bat", "")) {
+            $candidate = Join-Path $script:UvToolBin "modelglot-cleanup$extension"
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $cleanup = $candidate
+                break
+            }
+        }
+    }
+    if (-not $cleanup) {
+        Write-Host "The ModelGlot cleanup command is unavailable; the recorded components could not be removed."
+        return
+    }
+    Write-UiCommand "+ $(Format-Command -FilePath $cleanup -Arguments @("run", "--defer", "uv"))"
+    if ($DryRun) {
+        return
+    }
+    $cleanupError = $null
+    $cleanupOutput = & $cleanup run --defer uv 2>&1
+    $cleanupExitCode = $LASTEXITCODE
+    if ($cleanupOutput) {
+        $cleanupOutput | ForEach-Object { Write-Host $_ }
+    }
+    if ($cleanupExitCode -ne 0) {
+        $cleanupError = "exit code $cleanupExitCode"
+    }
+    if ($cleanupError) {
+        throw "Component cleanup failed ($cleanupError). ~/.modelglot was not deleted. Correct the reported problem and rerun the uninstaller."
+    }
+}
+
+function Remove-TeardownPath {
+    param([string] $Target)
+
+    if (-not (Test-Path -LiteralPath $Target)) {
+        return
+    }
+    $item = Get-Item -LiteralPath $Target -Force
+    $isReparsePoint = ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+    if ($isReparsePoint) {
+        Write-UiCommand "+ cmd /c rmdir $(Format-Argument $Target)"
+        cmd /d /c rmdir "$Target"
+        return
+    }
+    Write-UiCommand "+ Remove-Item -LiteralPath $(Format-Argument $Target) -Recurse -Force"
+    Remove-Item -LiteralPath $Target -Recurse -Force
+}
+
+function Remove-TeardownPathEntry {
+    param([string] $Directory)
+
+    $separator = [IO.Path]::PathSeparator
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not [string]::IsNullOrEmpty($userPath)) {
+        $entries = @($userPath -split [regex]::Escape([string] $separator))
+        $kept = @($entries | Where-Object {
+            -not (Test-EquivalentPath -Left $_ -Right $Directory)
+        })
+        if ($kept.Count -ne $entries.Count) {
+            Write-UiCommand "+ remove $(Format-Argument $Directory) from the user PATH"
+            [Environment]::SetEnvironmentVariable("Path", ($kept -join $separator), "User")
+        }
+    }
+    if (-not [string]::IsNullOrEmpty($env:Path)) {
+        $processEntries = @($env:Path -split [regex]::Escape([string] $separator))
+        $keptProcess = @($processEntries | Where-Object {
+            -not (Test-EquivalentPath -Left $_ -Right $Directory)
+        })
+        if ($keptProcess.Count -ne $processEntries.Count) {
+            $env:Path = $keptProcess -join $separator
+        }
+    }
+}
+
+function Apply-DeferredTeardown {
+    $planPath = Join-Path (Join-Path $env:USERPROFILE $ModelGlotHomeDirname) "teardown.txt"
+    if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) {
+        Write-Host "No deferred teardown plan found; skipping deferred component removal."
+        return
+    }
+    Write-Host "Applying the deferred teardown plan at $planPath."
+    $lines = @(Get-Content -LiteralPath $planPath)
+    foreach ($line in $lines) {
+        if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith("#")) {
+            continue
+        }
+        $parts = $line -split "`t", 2
+        if ($parts.Count -ne 2) {
+            continue
+        }
+        $kind = $parts[0].Trim()
+        $target = $parts[1]
+        if ([string]::IsNullOrWhiteSpace($target)) {
+            continue
+        }
+        switch ($kind) {
+            "delete-path" {
+                if ($DryRun) {
+                    Write-UiCommand "+ remove $(Format-Argument $target)"
+                    continue
+                }
+                Remove-TeardownPath -Target $target
+            }
+            "path-entry" {
+                if ($DryRun) {
+                    Write-UiCommand "+ remove the PATH entry $(Format-Argument $target)"
+                    continue
+                }
+                Remove-TeardownPathEntry -Directory $target
+            }
+            "npm-global" {
+                $npm = Get-ApplicationCommand "npm"
+                if (-not $npm) {
+                    Write-Host "npm is not available; the global package $target was not removed."
+                    continue
+                }
+                Write-UiCommand "+ npm uninstall -g $(Format-Argument $target)"
+                if ($DryRun) {
+                    continue
+                }
+                & $npm.Source uninstall -g $target 2>&1 | Out-Null
+            }
+            "uv-tool" {
+                $uv = Get-ApplicationCommand "uv"
+                if (-not $uv) {
+                    Write-Host "Skipping the uv tool $target; uv is not available."
+                    continue
+                }
+                Write-UiCommand "+ uv tool uninstall $(Format-Argument $target)"
+                if ($DryRun) {
+                    continue
+                }
+                & $uv.Source tool uninstall $target 2>&1 | Out-Null
+            }
+            default {
+                Write-Host "Unknown deferred teardown step `"$kind`"; skipping $target."
+            }
+        }
+    }
+}
+
 function Purge-ModelGlotHome {
     $modelglotHome = Join-Path $env:USERPROFILE $ModelGlotHomeDirname
     if (-not (Test-Path -LiteralPath $modelglotHome)) {
@@ -551,8 +705,14 @@ Disconnect-ModelGlotIntegrations
 Write-Step "Removing ModelGlot-managed components"
 Remove-ManagedComponents
 
+Write-Step "Removing the components ModelGlot installed"
+Remove-RecordedComponents
+
 Write-Step "Removing ModelGlot uv tools"
 Uninstall-ModelGlot
+
+Write-Step "Applying the deferred teardown plan"
+Apply-DeferredTeardown
 
 Write-Step "Verifying ModelGlot entry points were removed"
 Confirm-ModelGlotCommandsRemoved
@@ -571,7 +731,7 @@ if ($DryRun) {
     Write-UiText -Text "Dry run complete. No changes were made." -Tone "warn"
 }
 else {
-    Write-UiText -Text "$($script:UiHeavyCheck) MODELGLOT has been uninstalled.  Your agents stay installed." -Tone "ok"
-    Write-UiText -Text "ModelGlot-managed RTK, Headroom and Cua Driver components were removed; external installations were left in place." -Tone "dim"
-    Write-UiText -Text "uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, the uv-managed Python runtime, and shared PATH entries were left installed." -Tone "dim"
+    Write-UiText -Text "$($script:UiHeavyCheck) MODELGLOT has been uninstalled." -Tone "ok"
+    Write-UiText -Text "The components ModelGlot installed were removed again; pre-existing installations were left in place." -Tone "dim"
+    Write-UiText -Text "Your data, Node.js, npm, Python and shared PATH entries (~\.local\bin, the npm prefix) were kept." -Tone "dim"
 }

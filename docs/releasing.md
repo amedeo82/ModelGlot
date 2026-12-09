@@ -471,6 +471,28 @@ Optional components follow an ownership-aware lifecycle recorded in
   (`MODELGLOT_INSTALLER_CORE_ONLY=1`), then apply release-owned pins to
   managed components. Component flags are rejected in core-only mode.
 
+## Install manifest and teardown
+
+The installers record every component they touch in
+`~/.modelglot/install-manifest.txt`, a tab-separated file with one removal step
+per line, and `modelglot-cleanup` replays that plan during the uninstall:
+
+- **Ownership** distinguishes `modelglot-managed` from `external`, with the
+  same vocabulary the component lifecycle uses. An in-place upgrade of an
+  existing installation stays `external`.
+- **Removal kinds** are `delete-path`, `npm-global`, `uv-tool`, and
+  `path-entry`. User data is never recorded, and shared directories such as
+  `~/.local/bin` and the npm prefix are never removed from PATH.
+- **Ordering** follows the setup order recorded in
+  `src/modelglot/cli/install_manifest.py` (`COMPONENT_ORDER`); the uninstaller
+  replays it in reverse. `modelglot-cleanup run --defer uv` defers the uv
+  component to `~/.modelglot/teardown.txt` so that uv can remove the
+  `modelglot` tool first.
+- **Preserved components** are reported instead of removed: a drifted
+  installation and an artifact whose ownership record is missing are both
+  preserved and listed by the uninstaller.
+- **Docs** for the user-visible behaviour live in `docs/uninstall.md`.
+
 ## Release changes to the pipeline
 
 Changes to the release system require focused contract tests and the complete

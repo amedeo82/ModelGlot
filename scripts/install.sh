@@ -24,7 +24,7 @@ MODELGLOT_REPOSITORY="https://github.com/amedeo82/ModelGlot"
 MODELGLOT_RAW_BASE="https://raw.githubusercontent.com/amedeo82/ModelGlot"
 MODELGLOT_GIT_BASE="$MODELGLOT_REPOSITORY.git"
 MODELGLOT_MINIMUM_RELEASE="7.0.0"
-MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-update modelglot-init"
+MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-cleanup modelglot-update"
 UI_WORDMARK_1="█   █  ███  ████  █████ █      ████ █      ███  █████"
 UI_WORDMARK_2="██ ██ █   █ █   █ █     █     █     █     █   █   █  "
 UI_WORDMARK_3="█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  "
@@ -846,6 +846,73 @@ run() {
     fail "Command failed with exit code $status: $1"
 }
 
+record_install_component() {
+    component_id=$1
+    component_ownership=$2
+    component_method=$3
+    component_kind=$4
+    component_target=$5
+    if [ -z "${HOME:-}" ]; then
+        fail "HOME is required to record the ModelGlot install manifest."
+    fi
+    manifest_file="$HOME/.modelglot/install-manifest.txt"
+    if [ "$dry_run" -eq 1 ]; then
+        printf '+ record install manifest: %s	%s	%s	%s	%s\n' \
+            "$component_id" "$component_ownership" "$component_method" \
+            "$component_kind" "$component_target"
+        return 0
+    fi
+    if [ ! -d "$HOME/.modelglot" ]; then
+        run mkdir -p "$HOME/.modelglot"
+        run chmod 700 "$HOME/.modelglot"
+    fi
+    if [ ! -f "$manifest_file" ]; then
+        printf '# modelglot install manifest v1\n' >> "$manifest_file"
+    fi
+    printf '%s	%s	%s	%s	%s\n' \
+        "$component_id" "$component_ownership" "$component_method" \
+        "$component_kind" "$component_target" >> "$manifest_file"
+}
+
+record_installed_command_component() {
+    component_id=$1
+    component_method=$2
+    component_command=$3
+    component_display_name=$4
+    if [ "$dry_run" -eq 1 ]; then
+        record_install_component "$component_id" modelglot-managed "$component_method" \
+            delete-path "<path-to-$component_command>"
+        return 0
+    fi
+    component_command_path=$(command -v "$component_command" 2>/dev/null || true)
+    [ -n "$component_command_path" ] ||
+        fail "$component_display_name is not available on PATH after installation."
+    record_install_component "$component_id" modelglot-managed "$component_method" \
+        delete-path "$component_command_path"
+}
+
+record_uv_component() {
+    uv_component_ownership=$1
+    if [ "$uv_component_ownership" = external ]; then
+        record_install_component uv external standalone-installer - -
+        return 0
+    fi
+    uv_component_bin=$(uv_install_bin_directory) ||
+        fail "Could not determine the uv install bin directory."
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/uv"
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/uvx"
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/env"
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/env.fish"
+    uv_component_receipt=""
+    if [ -n "${XDG_DATA_HOME:-}" ] && [ -f "$XDG_DATA_HOME/uv/uv-receipt.json" ]; then
+        uv_component_receipt="$XDG_DATA_HOME/uv/uv-receipt.json"
+    elif [ -n "${HOME:-}" ] && [ -f "$HOME/.local/share/uv/uv-receipt.json" ]; then
+        uv_component_receipt="$HOME/.local/share/uv/uv-receipt.json"
+    fi
+    [ -z "$uv_component_receipt" ] ||
+        record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_receipt"
+}
+
 cleanup() {
     if [ -n "$temporary_file" ] && [ -e "$temporary_file" ]; then
         rm -f "$temporary_file"
@@ -1397,21 +1464,35 @@ ensure_claude() {
     if command -v claude >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Claude Code already found on PATH; verifying it.\n'
+        record_install_component claude-code external vendor-installer - -
     else
         download_and_run "$CLAUDE_INSTALL_URL" bash "Claude Code"
         add_known_bin_directories
+        record_installed_command_component claude-code vendor-installer claude "Claude Code"
     fi
 
     verify_command claude "Claude Code"
 }
 
 ensure_codex() {
+    codex_standalone_dir=""
+    codex_standalone_preexisting=0
+    if [ -n "${HOME:-}" ]; then
+        codex_standalone_dir="$HOME/.codex/packages/standalone"
+        [ ! -e "$codex_standalone_dir" ] || codex_standalone_preexisting=1
+    fi
     if command -v codex >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Codex already found on PATH; verifying it.\n'
+        record_install_component codex external vendor-installer - -
     else
         download_and_run "$CODEX_INSTALL_URL" sh "Codex" 1
         add_known_bin_directories
+        record_installed_command_component codex vendor-installer codex "Codex"
+        if [ -n "$codex_standalone_dir" ] && [ "$codex_standalone_preexisting" -eq 0 ] &&
+            [ -e "$codex_standalone_dir" ]; then
+            record_install_component codex modelglot-managed vendor-installer delete-path "$codex_standalone_dir"
+        fi
     fi
 
     verify_command codex "Codex"
@@ -1419,15 +1500,27 @@ ensure_codex() {
 
 ensure_pi() {
     pi_available=0
+    pi_installed=0
     add_npm_bin_directories
     existing_pi_path=$(command -v pi 2>/dev/null || true)
-
+    pi_node_dir=""
+    pi_node_preexisting=0
+    pi_agent_dir=""
+    pi_agent_preexisting=0
+    if [ -n "${HOME:-}" ]; then
+        pi_node_dir="${XDG_DATA_HOME:-$HOME/.local/share}/pi-node"
+        [ ! -e "$pi_node_dir" ] || pi_node_preexisting=1
+        pi_agent_dir="$HOME/.pi/agent"
+        [ ! -e "$pi_agent_dir" ] || pi_agent_preexisting=1
+    fi
     if [ "$dry_run" -eq 1 ] && command -v pi >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Pi already found on PATH; verifying it.\n'
+        record_install_component pi external vendor-installer - -
     elif pi_command_is_compatible; then
         install_step_outcome=Reused
         printf 'Pi already found on PATH; verifying it.\n'
+        record_install_component pi external vendor-installer - -
     else
         if [ -n "$existing_pi_path" ]; then
             printf "The existing 'pi' command at %s is not Pi Coding Agent; installing Pi.\n" "$existing_pi_path"
@@ -1446,10 +1539,26 @@ ensure_pi() {
                 return 0
             fi
         fi
+        pi_installed=1
     fi
 
     verify_pi_command
     pi_available=1
+
+    if [ "$pi_installed" -eq 1 ]; then
+        record_installed_command_component pi vendor-installer pi "Pi"
+        if [ -n "$pi_node_dir" ] && [ "$pi_node_preexisting" -eq 0 ] &&
+            [ -e "$pi_node_dir" ]; then
+            record_install_component pi modelglot-managed vendor-installer delete-path "$pi_node_dir"
+        fi
+        if [ -n "$pi_agent_dir" ] && [ "$pi_agent_preexisting" -eq 0 ]; then
+            for pi_program_path in "$pi_agent_dir/install" "$pi_agent_dir/bin"; do
+                [ -e "$pi_program_path" ] || continue
+                record_install_component pi modelglot-managed vendor-installer \
+                    delete-path "$pi_program_path"
+            done
+        fi
+    fi
 }
 
 opencode_version() {
@@ -1575,6 +1684,10 @@ ensure_opencode() {
         printf 'Check and back up the recognized old OpenCode RTK plugin if present.\n'
         if [ -z "$opencode_path" ]; then
             download_and_run "$OPENCODE_INSTALL_URL" bash "OpenCode"
+            record_install_component opencode modelglot-managed vendor-installer delete-path "$HOME/.opencode/bin"
+            record_install_component opencode modelglot-managed vendor-installer path-entry "$HOME/.opencode/bin"
+        else
+            record_install_component opencode external vendor-installer - -
         fi
         return 0
     fi
@@ -1589,6 +1702,8 @@ ensure_opencode() {
             2.*) ;;
             *) fail "The OpenCode installer did not install stable OpenCode 2. See https://opencode.ai/v2/docs/" ;;
         esac
+        record_install_component opencode modelglot-managed vendor-installer delete-path "$HOME/.opencode/bin"
+        record_install_component opencode modelglot-managed vendor-installer path-entry "$HOME/.opencode/bin"
     elif [ "$opencode_action" = upgrade ]; then
         if ! stable_version_is_supported "$opencode_current" "1.19.0"; then
             opencode_v1_target=$(latest_opencode_v1) || return $?
@@ -1604,6 +1719,9 @@ ensure_opencode() {
         case "$opencode_current" in
             1.*) run_opencode_upgrade --major ;;
         esac
+        record_install_component opencode external vendor-installer - -
+    else
+        record_install_component opencode external vendor-installer - -
     fi
     if [ "$opencode_action" = reuse ] && [ -z "$opencode_plugin" ]; then
         install_step_outcome=Reused
@@ -1637,10 +1755,12 @@ ensure_cline() {
     if command -v cline >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Cline already found on PATH; verifying it.\n'
+        record_install_component cline external npm-global - -
     else
         command -v npm >/dev/null 2>&1 || fail "Cline installation requires npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
         run npm install -g cline
         add_npm_bin_directories
+        record_install_component cline modelglot-managed npm-global npm-global cline
     fi
 
     verify_command cline "Cline"
@@ -1673,11 +1793,31 @@ install_hermes() {
 }
 
 ensure_hermes() {
+    hermes_program_dir=""
+    hermes_tools_dir=""
+    hermes_program_preexisting=0
+    if [ -n "${HOME:-}" ]; then
+        hermes_program_dir="$HOME/.hermes/hermes-agent"
+        hermes_tools_dir="$HOME/.hermes/tools"
+        if [ -e "$hermes_program_dir" ] || [ -e "$hermes_tools_dir" ]; then
+            hermes_program_preexisting=1
+        fi
+    fi
     if command -v hermes >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Hermes Agent already found on PATH; verifying it.\n'
+        record_install_component hermes external vendor-installer - -
     else
         install_hermes
+        record_installed_command_component hermes vendor-installer hermes "Hermes Agent"
+        if [ "$hermes_program_preexisting" -eq 0 ]; then
+            for hermes_program_path in "$hermes_program_dir" "$hermes_tools_dir"; do
+                [ -n "$hermes_program_path" ] || continue
+                [ -e "$hermes_program_path" ] || continue
+                record_install_component hermes modelglot-managed vendor-installer \
+                    delete-path "$hermes_program_path"
+            done
+        fi
     fi
 
     verify_command hermes "Hermes Agent"
@@ -1807,10 +1947,12 @@ ensure_dsh() {
         if command -v dsh >/dev/null 2>&1; then
             print_command dsh --version
             printf 'DeepSeek Harness >=%s will be preserved; an older version will be upgraded to latest.\n' "$MIN_DSH_VERSION"
+            record_install_component dsh external npm-global - -
         else
-            command -v node >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
-            command -v npm >/dev/null 2>&1 || fail "DeepSeek Harness requires npm. Install npm, then rerun the installer."
+            command -v node >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
+            command -v npm >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
             print_command npm install -g "$DSH_PACKAGE"
+            record_install_component dsh modelglot-managed npm-global npm-global "@deepseek-ai/dsh"
         fi
         verify_dsh_command
         return 0
@@ -1822,12 +1964,16 @@ ensure_dsh() {
         if dsh_version_is_supported "$version"; then
             install_step_outcome=Reused
             printf 'DeepSeek Harness %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_DSH_VERSION"
+            record_install_component dsh external npm-global - -
             return 0
         fi
         printf 'DeepSeek Harness requires >=%s; upgrading %s to latest.\n' "$MIN_DSH_VERSION" "$version"
+        record_install_component dsh external npm-global - -
+    else
+        install_dsh_package
+        record_install_component dsh modelglot-managed npm-global npm-global "@deepseek-ai/dsh"
     fi
 
-    install_dsh_package
     verify_dsh_command
 }
 
@@ -1837,11 +1983,30 @@ install_grok_build() {
 }
 
 ensure_grok() {
+    grok_bin_dir=""
+    grok_bin_preexisting=0
+    if [ -n "${GROK_BIN_DIR:-}" ]; then
+        grok_bin_dir=$GROK_BIN_DIR
+    elif [ -n "${HOME:-}" ]; then
+        grok_bin_dir="$HOME/.grok/bin"
+    fi
+    if [ -n "$grok_bin_dir" ] && [ -e "$grok_bin_dir" ]; then
+        grok_bin_preexisting=1
+    fi
+
     if command -v grok >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Grok Build already found on PATH; verifying it.\n'
+        record_install_component grok external vendor-installer - -
     else
         install_grok_build
+        record_installed_command_component grok vendor-installer grok "Grok Build"
+        if [ -n "$grok_bin_dir" ]; then
+            if [ "$grok_bin_preexisting" -eq 0 ] && [ -e "$grok_bin_dir" ]; then
+                record_install_component grok modelglot-managed vendor-installer delete-path "$grok_bin_dir"
+            fi
+            record_install_component grok modelglot-managed vendor-installer path-entry "$grok_bin_dir"
+        fi
     fi
 
     verify_command grok "Grok Build"
@@ -1860,8 +2025,10 @@ ensure_muse() {
     if command -v muse >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Muse Code already found on PATH; verifying it.\n'
+        record_install_component muse external vendor-installer - -
     else
         install_muse_code
+        record_installed_command_component muse vendor-installer muse "Muse Code"
     fi
 
     verify_command muse "Muse Code"
@@ -1879,8 +2046,10 @@ ensure_aider() {
     if command -v aider >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Aider already found on PATH; verifying it.\n'
+        record_install_component aider external uv-tool - -
     else
         install_aider_cli
+        record_install_component aider modelglot-managed uv-tool uv-tool aider-chat
     fi
 
     verify_command aider "Aider"
@@ -1898,13 +2067,17 @@ current_agy_version() {
 
 ensure_agy() {
     add_known_bin_directories
+    agy_preexisting=0
+    command -v agy >/dev/null 2>&1 && agy_preexisting=1
     if [ "$dry_run" -eq 1 ]; then
-        if command -v agy >/dev/null 2>&1; then
+        if [ "$agy_preexisting" -eq 1 ]; then
             print_command agy --version
             printf 'Antigravity CLI >=%s will be preserved; an older version will be upgraded with agy update.\n' "$MIN_AGY_VERSION"
+            record_install_component agy external vendor-installer - -
         else
             download_and_run "$AGY_INSTALL_URL" bash "Antigravity CLI"
             print_command agy --version
+            record_installed_command_component agy vendor-installer agy "Antigravity CLI"
         fi
         return 0
     fi
@@ -1913,15 +2086,18 @@ ensure_agy() {
         if stable_version_is_supported "$version" "$MIN_AGY_VERSION"; then
             install_step_outcome=Reused
             printf 'Antigravity CLI %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_AGY_VERSION"
+            record_install_component agy external vendor-installer - -
             return 0
         fi
     fi
     [ -z "$(modelglot_process_ids agy)" ] || fail "Close Antigravity CLI before replacing its executable, then rerun the installer."
     if command -v agy >/dev/null 2>&1; then
         run agy update
+        record_install_component agy external vendor-installer - -
     else
         download_and_run "$AGY_INSTALL_URL" bash "Antigravity CLI"
         add_known_bin_directories
+        record_installed_command_component agy vendor-installer agy "Antigravity CLI"
     fi
     command -v agy >/dev/null 2>&1 || fail "Antigravity CLI was installed, but 'agy' is not available on PATH."
     version=$(current_agy_version) || fail "Antigravity CLI did not return a stable semantic version after installation."
@@ -2102,9 +2278,11 @@ ensure_uv() {
         if command -v uv >/dev/null 2>&1; then
             print_command uv --version
             ui_paint dim "A compatible existing uv will be left unchanged; an obsolete one will be replaced by the standalone installer."
+            record_install_component uv external standalone-installer - -
         else
             ui_paint dim "uv is not installed; the current standalone uv would be installed."
             download_and_run "$UV_INSTALL_URL" sh "uv"
+            record_uv_component modelglot-managed
             verify_uv
         fi
         return 0
@@ -2115,6 +2293,7 @@ ensure_uv() {
         if stable_version_is_supported "$version" "$MIN_UV_VERSION"; then
             install_step_outcome=Reused
             printf 'uv %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_UV_VERSION"
+            record_install_component uv external standalone-installer - -
             return 0
         fi
         printf 'uv %s does not satisfy stable >=%s; installing the current standalone uv.\n' "$version" "$MIN_UV_VERSION"
@@ -2125,6 +2304,7 @@ ensure_uv() {
     download_and_run "$UV_INSTALL_URL" sh "uv"
     uv_bin=$(uv_install_bin_directory) || return $?
     prioritize_path_entry "$uv_bin"
+    record_uv_component modelglot-managed
     verify_uv
 }
 
@@ -2262,6 +2442,28 @@ configure_and_verify_modelglot() {
 
     run "$tool_bin/modelglot-server" --version
     modelglot_verified=1
+}
+
+initialize_optimizer_state() {
+    if [ "$dry_run" -eq 1 ]; then
+        print_command "<uv-tool-bin>/modelglot-optimizers" init
+        return 0
+    fi
+    if [ -z "$tool_bin" ]; then
+        add_uv_tool_bin_directory
+    fi
+    optimizers_manager="$tool_bin/modelglot-optimizers"
+    if [ ! -x "$optimizers_manager" ]; then
+        printf 'warning: The ModelGlot component manager is unavailable; the optimizer ownership record was not created.\n'
+        return 0
+    fi
+    print_command "$optimizers_manager" init
+    optimizers_init_status=0
+    "$optimizers_manager" init || optimizers_init_status=$?
+    if [ "$optimizers_init_status" -ne 0 ]; then
+        printf 'warning: Could not create the ModelGlot optimizer ownership record (exit code %s). The installation continues.\n' "$optimizers_init_status"
+    fi
+    return 0
 }
 
 shell_quote() {
@@ -2605,6 +2807,8 @@ start_install_step "ModelGlot package" "Installing or updating ModelGlot"
 install_modelglot
 
 configure_and_verify_modelglot
+
+initialize_optimizer_state
 
 if [ "$(uname -s)" = "Darwin" ]; then
     start_install_step "Desktop integration" "Installing the ModelGlot desktop launcher"

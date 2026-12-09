@@ -492,6 +492,20 @@ class OptimizerManager:
             install_method=INSTALL_METHODS[tool],
         )
 
+    def initialize(self) -> JsonObject:
+        """Create an empty ownership record so removals never lose their state."""
+
+        with self._transition():
+            state = self.store.load()
+            created = not self.store.path.exists()
+            if created:
+                self.store.save(OptimizerState(enabled=False, tools={}))
+            return {
+                "created": created,
+                "state_path": str(self.store.path),
+                "enabled": state.enabled,
+            }
+
     def status(self) -> JsonObject:
         state = self.store.load()
         records = state.records()
@@ -702,14 +716,19 @@ class OptimizerManager:
         with self._transition():
             state = self.store.load()
             records = state.records()
+            state_missing = not self.store.path.exists()
             results: JsonObject = {}
             removed: list[str] = []
             failures: list[str] = []
+            unresolved: list[str] = []
             targets = tuple(selected) if selected is not None else TOOLS
             for tool in targets:
                 record = records.get(tool)
                 if record is None:
-                    results[tool] = {"action": "not-installed"}
+                    outcome = self._missing_record_outcome(tool, state_missing)
+                    results[tool] = outcome
+                    if outcome["action"] == "ownership-unknown":
+                        unresolved.append(tool)
                     continue
                 if record.ownership == "external":
                     results[tool] = {"action": "external-preserved"}
@@ -725,18 +744,40 @@ class OptimizerManager:
                 if not dry_run and action in {"removed", "already-absent"}:
                     del records[tool]
                     removed.append(tool)
+                elif action == "drifted-preserved":
+                    unresolved.append(tool)
             if not dry_run:
                 self.store.save(OptimizerState(enabled=state.enabled, tools=records))
             return {
                 "removed": removed,
                 "failed": failures,
+                "unresolved": unresolved,
                 "results": results,
                 "dry_run": dry_run,
             }
 
+    def _missing_record_outcome(
+        self, tool: ToolName, state_missing: bool
+    ) -> JsonObject:
+        if not state_missing:
+            return {"action": "not-installed"}
+        detected = self._untracked_state(tool)
+        if detected is None:
+            return {"action": "not-installed"}
+        return {
+            "action": "ownership-unknown",
+            "path": detected.path,
+            "message": (
+                "The component ownership record is missing; "
+                "the artifact was preserved because its owner is unknown."
+            ),
+        }
+
     def _remove_tool(
         self, tool: ToolName, record: ToolState, *, dry_run: bool
     ) -> JsonObject:
+        if not Path(record.path).exists():
+            return {"action": "already-absent", "version": record.version}
         executable = self._assert_managed_path(tool, record)
         if not executable.exists():
             return {"action": "already-absent", "version": record.version}
@@ -1156,6 +1197,10 @@ def build_parser() -> argparse.ArgumentParser:
         description="Inspect or update ModelGlot-managed RTK, Headroom and Cua Driver components.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser(
+        "init", help="Create an empty ownership record so removals never lose state."
+    )
+    init.add_argument("--json", action="store_true", dest="json_output")
     status = commands.add_parser(
         "status", help="Show installed and supported versions."
     )
@@ -1210,6 +1255,14 @@ def run(argv: Sequence[str] | None = None) -> int:
             else:
                 _print_status(payload)
             return 0
+        if args.command == "init":
+            payload = manager.initialize()
+            if json_output:
+                print(json.dumps(payload, indent=2, sort_keys=True))
+            else:
+                state = "created" if payload["created"] else "already present"
+                print(f"Component ownership record {state}: {payload['state_path']}")
+            return 0
         if args.command == "register":
             record = manager.register(
                 cast("ToolName", args.tool),
@@ -1236,6 +1289,14 @@ def run(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(payload, indent=2, sort_keys=True))
             else:
                 _print_results(payload)
+            unresolved = payload.get("unresolved")
+            if isinstance(unresolved, list):
+                names = [str(name) for name in unresolved]
+                if names:
+                    print(
+                        "Preserved without a verified owner: " + ", ".join(names),
+                        file=sys.stderr,
+                    )
             if payload["failed"]:
                 print(
                     "Component removal failed; rerun the uninstaller to retry.",

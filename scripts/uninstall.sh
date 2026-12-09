@@ -5,13 +5,14 @@ PACKAGE_NAME="modelglot"
 MODELGLOT_HOME_DIRNAME=".modelglot"
 MODELGLOT_MACOS_BUNDLE_ID="io.github.amedeo82.modelglot"
 MODELGLOT_MACOS_OWNER_FILE=".modelglot-owner"
-MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-update modelglot-init"
+MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-update modelglot-cleanup"
 UI_HEADER="⦿ MODELGLOT — UNINSTALL"
 UI_RULE="──────────────────────────────────────────────────────"
 
 dry_run=0
 keep_integrations=0
 keep_optimizers=0
+keep_components=0
 uv_tool_bin=""
 
 show_usage() {
@@ -19,11 +20,13 @@ show_usage() {
 Usage: uninstall.sh [options]
 
 Removes the ModelGlot uv tools, then deletes ~/.modelglot/ after removal is verified.
+Removes the coding agents, npm globals, the aider uv tool, uv and the PATH entries ModelGlot added.
+Keeps user data, pre-existing installations and shared PATH directories (~/.local/bin, the npm prefix).
 Removes RTK, Headroom and Cua Driver only when ModelGlot installed them; external installations are preserved.
-Does not remove uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, Antigravity CLI, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
   --dry-run                Print commands without running them.
+  --keep-components        Keep the components ModelGlot installed.
   --keep-integrations      Leave editor/app integrations unchanged.
   --keep-optimizers        Keep ModelGlot-managed RTK, Headroom and Cua Driver installed.
   --help                   Show this help text.
@@ -123,12 +126,16 @@ ui_header() {
 ui_impact_panel() {
     ui_paint fail "  will be removed"
     ui_paint dim "  · uv tools: modelglot-desktop, modelglot-server, modelglot-claude ... modelglot-agy (17 commands)"
+    ui_paint dim "  · the coding agents, npm globals and the aider uv tool ModelGlot installed"
+    ui_paint dim "  · uv, when ModelGlot installed it"
+    ui_paint dim "  · the PATH entries ModelGlot added"
     ui_paint dim "  · ModelGlot-managed RTK, Headroom and Cua Driver components"
     ui_paint dim "  · ${HOME:-~}/$MODELGLOT_HOME_DIRNAME/  (logs, cache, local SQLite state)"
     printf '\n'
     ui_paint ok "  will be kept"
-    ui_paint dim "  · uv · managed Python · Claude Code · Codex · Pi · OpenCode · Cline"
-    ui_paint dim "  · Hermes · DSH · Grok · Muse · Aider · Antigravity · shared PATH entries"
+    ui_paint dim "  · your data: agent sessions, credentials and project state"
+    ui_paint dim "  · pre-existing installations ModelGlot found and reused"
+    ui_paint dim "  · shared PATH directories: ${HOME:-~}/.local/bin and the npm prefix"
     printf '\n'
 }
 
@@ -394,6 +401,9 @@ parse_args() {
             --keep-optimizers)
                 keep_optimizers=1
                 ;;
+            --keep-components)
+                keep_components=1
+                ;;
             --help|-h)
                 show_usage
                 exit 0
@@ -429,6 +439,174 @@ remove_managed_components() {
     fail "Managed component removal failed (exit code $status). ~/.modelglot was not deleted. Correct the reported problem and retry, or rerun with --keep-optimizers to keep the components."
 }
 
+remove_recorded_components() {
+    if [ "$keep_components" -eq 1 ]; then
+        printf 'Keeping the components ModelGlot installed.\n'
+        return 0
+    fi
+    if [ "$dry_run" -eq 1 ]; then
+        print_command "<uv-tool-bin>/modelglot-cleanup" run --defer uv
+        return 0
+    fi
+    cleanup_manager="$uv_tool_bin/modelglot-cleanup"
+    if [ ! -x "$cleanup_manager" ]; then
+        ui_paint warn "The ModelGlot cleanup command is unavailable; the recorded components could not be removed."
+        return 0
+    fi
+    print_command "$cleanup_manager" run --defer uv
+    cleanup_status=0
+    "$cleanup_manager" run --defer uv || cleanup_status=$?
+    if [ "$cleanup_status" -ne 0 ]; then
+        fail "Component cleanup failed (exit code $cleanup_status). ~/.modelglot was not deleted. Correct the reported problem and rerun the uninstaller."
+    fi
+}
+
+apply_teardown_delete_path() {
+    teardown_delete_target=$1
+    if [ "$dry_run" -eq 1 ]; then
+        print_command rm -rf "$teardown_delete_target"
+        return 0
+    fi
+    if [ ! -e "$teardown_delete_target" ] && [ ! -L "$teardown_delete_target" ]; then
+        return 0
+    fi
+    run rm -rf "$teardown_delete_target"
+}
+
+remove_path_entry_from_profile() {
+    teardown_profile_file=$1
+    teardown_profile_entry=$2
+    [ -f "$teardown_profile_file" ] || return 0
+    grep -q -F -- "$teardown_profile_entry" "$teardown_profile_file" 2>/dev/null || return 0
+    if [ "$dry_run" -eq 1 ]; then
+        printf '+ remove the PATH entry %s from %s\n' "$teardown_profile_entry" "$teardown_profile_file"
+        return 0
+    fi
+    teardown_profile_temporary=$(mktemp "${TMPDIR:-/tmp}/modelglot-teardown.XXXXXX") || return 0
+    if awk -v entry="$teardown_profile_entry" '
+        function escape_regex(value,   result, position, character) {
+            result = ""
+            for (position = 1; position <= length(value); position++) {
+                character = substr(value, position, 1)
+                if (index(".[](*+?^$|\\", character) > 0) {
+                    result = result "\\" character
+                } else {
+                    result = result character
+                }
+            }
+            return result
+        }
+        {
+            line = $0
+            if (index(line, entry) > 0) {
+                pattern = "(^|[^A-Za-z0-9_./+-])" escape_regex(entry) "([^A-Za-z0-9_./+-]|$)"
+                gsub(pattern, "\\1\\2", line)
+                gsub(/::+/, ":", line)
+            }
+            print line
+        }
+    ' "$teardown_profile_file" > "$teardown_profile_temporary" 2>/dev/null; then
+        cat "$teardown_profile_temporary" > "$teardown_profile_file" 2>/dev/null || true
+    fi
+    rm -f "$teardown_profile_temporary"
+    return 0
+}
+
+remove_path_entry_from_process() {
+    teardown_process_entry=$1
+    teardown_process_path=""
+    teardown_process_ifs=$IFS
+    IFS=:
+    for teardown_process_element in $PATH; do
+        [ -n "$teardown_process_element" ] || continue
+        [ "$teardown_process_element" = "$teardown_process_entry" ] && continue
+        if [ -z "$teardown_process_path" ]; then
+            teardown_process_path=$teardown_process_element
+        else
+            teardown_process_path="$teardown_process_path:$teardown_process_element"
+        fi
+    done
+    IFS=$teardown_process_ifs
+    if [ -n "$teardown_process_path" ]; then
+        PATH=$teardown_process_path
+        export PATH
+    fi
+    return 0
+}
+
+apply_teardown_path_entry() {
+    teardown_path_directory=$1
+    if [ "$dry_run" -eq 1 ]; then
+        printf '+ remove the PATH entry %s from the shell startup files and the current PATH\n' "$teardown_path_directory"
+        return 0
+    fi
+    for teardown_profile in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc" \
+        "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.config/fish/config.fish"; do
+        remove_path_entry_from_profile "$teardown_profile" "$teardown_path_directory"
+    done
+    remove_path_entry_from_process "$teardown_path_directory"
+    return 0
+}
+
+apply_teardown_npm_global() {
+    teardown_npm_package=$1
+    if [ "$dry_run" -eq 1 ]; then
+        print_command npm uninstall -g "$teardown_npm_package"
+        return 0
+    fi
+    if ! command -v npm >/dev/null 2>&1; then
+        printf 'warning: npm is not available; the global package %s was not removed.\n' "$teardown_npm_package"
+        return 0
+    fi
+    run npm uninstall -g "$teardown_npm_package"
+}
+
+apply_teardown_uv_tool() {
+    teardown_uv_tool_name=$1
+    if [ "$dry_run" -eq 1 ]; then
+        print_command uv tool uninstall "$teardown_uv_tool_name"
+        return 0
+    fi
+    if ! command -v uv >/dev/null 2>&1; then
+        printf 'Skipping the uv tool %s; uv is not available.\n' "$teardown_uv_tool_name"
+        return 0
+    fi
+    run uv tool uninstall "$teardown_uv_tool_name"
+}
+
+apply_deferred_teardown() {
+    teardown_plan="$HOME/$MODELGLOT_HOME_DIRNAME/teardown.txt"
+    if [ ! -f "$teardown_plan" ]; then
+        printf 'No deferred teardown plan found; skipping deferred component removal.\n'
+        return 0
+    fi
+    printf 'Applying the deferred teardown plan at %s.\n' "$teardown_plan"
+    while IFS="$(printf '\t')" read -r teardown_kind teardown_target; do
+        case "$teardown_kind" in
+            ''|'#'*) continue ;;
+        esac
+        [ -n "$teardown_target" ] || continue
+        case "$teardown_kind" in
+            delete-path)
+                apply_teardown_delete_path "$teardown_target"
+                ;;
+            path-entry)
+                apply_teardown_path_entry "$teardown_target"
+                ;;
+            npm-global)
+                apply_teardown_npm_global "$teardown_target"
+                ;;
+            uv-tool)
+                apply_teardown_uv_tool "$teardown_target"
+                ;;
+            *)
+                printf 'warning: Unknown deferred teardown step "%s"; skipping %s.\n' "$teardown_kind" "$teardown_target"
+                ;;
+        esac
+    done < "$teardown_plan"
+    return 0
+}
+
 parse_args "$@"
 [ -n "${HOME:-}" ] || fail "HOME is not set; cannot locate ModelGlot data."
 
@@ -447,8 +625,14 @@ disconnect_integrations
 step "Removing ModelGlot-managed components"
 remove_managed_components
 
+step "Removing the components ModelGlot installed"
+remove_recorded_components
+
 step "Removing ModelGlot uv tools"
 uninstall_modelglot
+
+step "Applying the deferred teardown plan"
+apply_deferred_teardown
 
 step "Verifying ModelGlot entry points were removed"
 verify_modelglot_commands_removed
@@ -462,7 +646,7 @@ purge_modelglot_home
 if [ "$dry_run" -eq 1 ]; then
     ui_paint warn "Dry run complete. No changes were made."
 else
-    ui_paint ok "✔ MODELGLOT has been uninstalled.  Your agents stay installed."
-    ui_paint dim "ModelGlot-managed RTK, Headroom and Cua Driver components were removed; external installations were left in place."
-    ui_paint dim "uv, Claude Code, Codex, Pi, OpenCode, Cline, Hermes Agent, DeepSeek Harness, Grok Build, Muse Code, Aider, the uv-managed Python runtime, and shared PATH entries were left installed."
+    ui_paint ok "✔ MODELGLOT has been uninstalled."
+    ui_paint dim "The components ModelGlot installed were removed again; pre-existing installations were left in place."
+    ui_paint dim "Your data, Node.js, npm, Python and shared PATH entries (~/.local/bin, the npm prefix) were kept."
 fi

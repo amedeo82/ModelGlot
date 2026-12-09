@@ -134,6 +134,7 @@ def test_packaging_exposes_only_modelglot_update_scripts() -> None:
         "modelglot-server",
         "modelglot-doctor",
         "modelglot-optimizers",
+        "modelglot-cleanup",
         "modelglot-claude",
         "modelglot-codex",
         "modelglot-pi",

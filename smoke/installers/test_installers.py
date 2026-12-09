@@ -46,8 +46,9 @@ MODELGLOT_COMMANDS = (
     "modelglot-aider",
     "modelglot-agy",
     "modelglot-doctor",
+    "modelglot-optimizers",
+    "modelglot-cleanup",
     "modelglot-update",
-    "modelglot-init",
 )
 
 UPSTREAM_COMMANDS = (
