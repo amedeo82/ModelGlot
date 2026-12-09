@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModelGlot — mockup terminale con brand ufficiale</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#0f1626; --panel2:#131c30; --line:#233150;
+    --fg:#dbe4f5; --dim:#8ea0c0; --dimmer:#5c6f92;
+    --brand-cy:#22d3ee; --brand-vi:#8b5cf6; --brand-bg:#0f172a; --brand-fg:#f8fafc;
+    --green:#3ddc97; --amber:#f5b455; --red:#f2708a;
+    --mono:"Cascadia Mono","JetBrains Mono","Fira Code",Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.55}
+  .wrap{max-width:1060px;margin:0 auto;padding:36px 28px 80px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:19px;margin:46px 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .num{font-family:var(--mono);font-size:12px;color:var(--bg);background:var(--brand-cy);border-radius:6px;padding:2px 8px;font-weight:700}
+  p.lead{color:var(--dim);margin:0 0 8px;max-width:76ch}
+  .swatches{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 8px}
+  .sw{border:1px solid var(--line);border-radius:10px;overflow:hidden;width:150px}
+  .sw .chip{height:52px}
+  .sw .lbl{font-family:var(--mono);font-size:11px;padding:6px 10px;color:var(--dim);background:var(--panel)}
+  .grid{display:grid;gap:14px}
+  .cols2{grid-template-columns:1fr 1fr}
+  @media(max-width:860px){.cols2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+  .card h4{margin:0 0 6px;font-size:13.5px;color:var(--brand-cy)}
+  ul.clean{margin:6px 0;padding-left:18px;color:var(--dim)}
+  ul.clean li{margin:4px 0}
+  ul.clean b{color:var(--fg);font-weight:600}
+  .term{background:#060a15;border:1px solid #1b2740;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);margin:14px 0 10px}
+  .term .bar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#0a1120;border-bottom:1px solid #1b2740}
+  .term .bar .dot{width:10px;height:10px;border-radius:50%}
+  .term .bar .title{margin-left:8px;font-family:var(--mono);font-size:11.5px;color:var(--dimmer)}
+  .term pre{margin:0;padding:18px 22px;font-family:var(--mono);font-size:12.8px;line-height:1.5;color:#c9d6ef;white-space:pre;overflow-x:auto}
+  .term pre b{font-weight:700}
+  .caption{font-size:13px;color:var(--dim);margin:0 0 30px}
+  .caption b{color:var(--fg)}
+  .c-cy{color:#22d3ee}.c-vi{color:#a78bfa}.c-blu{color:#7aa2ff}.c-grn{color:#3ddc97}
+  .c-amb{color:#f5b455}.c-red{color:#f2708a}.c-dim{color:#5c6f92}.c-dmr{color:#3d4d6e}.c-wh{color:#f8fafc}
+  .g1{color:#22d3ee}.g2{color:#38b6f2}.g3{color:#6a9df5}.g4{color:#8b5cf6}.g5{color:#7c4ded}
+  .tag{font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:5px;border:1px solid var(--line);background:var(--panel2)}
+  .rule{font-family:var(--mono);font-size:11.5px;color:var(--dimmer);border-left:2px solid var(--line);padding-left:10px;margin:2px 0 26px}
+  .std{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;color:#04121a;background:linear-gradient(90deg,#22d3ee,#8b5cf6);border-radius:99px;padding:2px 10px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>ModelGlot — mockup terminale con brand ufficiale</h1>
+  <p class="lead">Standard di grafica terminale del progetto: wordmark <b>MODELGLOT</b> in maiuscolo (stile W1) sempre seguito dal sottotitolo ufficiale <b>“Open-source local control plane for coding agents and AI clients.”</b>, con il gradiente del logo SVG (#22d3ee → #8b5cf6).</p>
+  <div style="margin:12px 0 4px">
+    <span class="std">STANDARD: W1 · MAIUSCOLO · SOTTOTITOLO</span>
+  </div>
+
+  <h2><span class="num">1</span> Palette e materiali ufficiali</h2>
+  <div class="swatches">
+    <div class="sw"><div class="chip" style="background:linear-gradient(90deg,#22d3ee,#8b5cf6)"></div><div class="lbl">gradiente logo</div></div>
+    <div class="sw"><div class="chip" style="background:#0f172a"></div><div class="lbl">#0f172a sfondo</div></div>
+    <div class="sw"><div class="chip" style="background:#22d3ee"></div><div class="lbl">#22d3ee ciano</div></div>
+    <div class="sw"><div class="chip" style="background:#8b5cf6"></div><div class="lbl">#8b5cf6 viola</div></div>
+    <div class="sw"><div class="chip" style="background:#f8fafc"></div><div class="lbl">#f8fafc testo</div></div>
+  </div>
+  <p class="lead"><b>Concept del marchio:</b> tre linee con nodi (i canali/provider) che convergono in un box con la «M» (il control plane). Nel terminale il glifo fa da <i>icona</i>, il wordmark <b>MODELGLOT</b> fa da <i>testo</i>: mai uno al posto dell’altro.</p>
+
+  <h2><span class="num">2</span> Il banner MODELGLOT</h2>
+  <p class="lead">Tre varianti, tutte in maiuscolo e tutte con il sottotitolo. W1 è lo standard; W2 e W3 sono solo adattamenti per terminali più stretti o font senza blocchi unicode.</p>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="dot" style="background:#8b5cf6"></span><span class="title">W1 — STANDARD · MODELGLOT blocchi 5 righe (53 col)</span></div>
+    <pre><span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>
+<span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span>
+
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span>
+<span class="c-dim">Four API protocols · 61 providers · resilient routing ·
+browser sessions · messaging</span></pre>
+  </div>
+
+  <div class="grid cols2">
+    <div class="term">
+      <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="title">W2 — compatto 3 righe (53 col) · terminali 60–70 col</span></div>
+      <pre><span class="g1">█   █  ███      █  ███   █     ████  █     ███  █████</span>
+<span class="g3">██ ██ █   █  ██ █ █   █  █    █   █  █    █   █  █    </span>
+<span class="g5">█   █  ███   ████  ████  ███   ███   ███   ███   ███ </span>
+
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span></pre>
+    </div>
+    <div class="term">
+      <div class="bar"><span class="dot" style="background:#8b5cf6"></span><span class="title">W3 — font ASCII classico maiuscolo (72 col) · senza blocchi unicode</span></div>
+      <pre><span class="c-cy"> __  __           ___     _____   _        ___    _               _____</span>
+<span class="c-cy">|  \/  |   ___   |   \   | ____| | |      / __|  | |       ___   |_   _|</span>
+<span class="c-vi">| |\/| |  / _ \  | |) |  |  _|   | |     | /  |  | |      / _ \    | |</span>
+<span class="c-vi">| |  | | | (_) | |    \  | |___  | |___  | \__|  | |___  | (_) |   | |</span>
+<span class="c-vi">|_|  |_|  \___/  |___/   |____|  |____|   \___|  |____|   \___/    |_|</span>
+
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span></pre>
+    </div>
+  </div>
+
+  <h3>Lockup: glifo del marchio + nome</h3>
+  <div class="grid cols2">
+    <div class="term">
+      <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="dot" style="background:#8b5cf6"></span><span class="title">L1 — glifo SVG (icona) — da solo, mai al posto del nome</span></div>
+      <pre><span class="g1">●━━━┓</span>
+<span class="g1">●━━━</span><span class="g2">╋━━━┓</span>  <span class="g3">┌─────────┐</span>
+<span class="g1">●━━━</span><span class="g2">┻━━━</span><span class="g3">┻━━┫ </span><span class="c-wh">█▀█▀█</span><span class="g3">   │</span>
+<span class="g3">           │ </span><span class="c-wh">█ ▀ █</span><span class="g3">   │</span>
+<span class="g3">           └─────────┘</span></pre>
+    </div>
+    <div class="term">
+      <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="title">L2 — lockup su una riga (≤ 60 col)</span></div>
+      <pre><span class="c-cy">⦿</span> <span class="c-wh">MODELGLOT</span> <span class="c-dim">· local control plane</span></pre>
+    </div>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="dot" style="background:#8b5cf6"></span><span class="title">L3 — lockup completo: glifo a sinistra, MODELGLOT a destra (78 col)</span></div>
+    <pre><span class="g1">●━━━┓</span>   <span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>
+<span class="g1">●━━━</span><span class="g2">╋━━━┓</span>  <span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g1">●━━━</span><span class="g2">┻━━━</span><span class="g3">┻━━┫ </span><span class="g3">┌─────────┐</span>  <span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g3">           │ </span><span class="g3">█ ▀ █</span><span class="g3">   │</span>  <span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g3">           └─────────┘</span>  <span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span></pre>
+  </div>
+  <div class="rule">Regola: ≥ 70 colonne → W1 · 40–69 → W2 · font senza blocchi unicode → W3 · < 40 → L2 · output non-TTY, NO_COLOR o TERM=dumb → testo semplice "MODELGLOT", nessuna grafica.</div>
+
+  <h2><span class="num">3</span> Schermate di sistema nello stile del progetto</h2>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">S1 — apertura installer: wordmark W1 + sottotitolo</span></div>
+    <pre><span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>
+<span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span>
+
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span>
+<span class="c-dim">Four API protocols · 61 providers · resilient routing ·
+browser sessions · messaging</span>
+
+<span class="c-dmr">──</span> <span class="c-cy">AGPL-3.0</span> <span class="c-dmr">·</span> <span class="c-cy">Python 3.14</span> <span class="c-dmr">·</span> <span class="c-cy">12 harnesses</span> <span class="c-dmr">·</span> <span class="c-cy">v1.4.2</span>
+<span class="c-dim">https://github.com/amedeo82/ModelGlot</span></pre>
+  </div>
+  <p class="caption">Sottotitolo e tagline presi verbatim dall’About del repository; metadati dai badge del README. Testo in inglese come il resto del progetto.</p>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="title">S2 — avvio di modelglot-server: lockup + stato</span></div>
+    <pre><span class="g1">●━━━┓</span>   <span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>
+<span class="g1">●━━━</span><span class="g2">╋━━━┓</span>  <span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g1">●━━━</span><span class="g2">┻━━━</span><span class="g3">┻━━┫ </span><span class="g3">┌─────────┐</span>  <span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g3">           │ </span><span class="g3">█ ▀ █</span><span class="g3">   │</span>  <span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g3">           └─────────┘</span>  <span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span>
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span>
+<span class="c-dim">1.4.2+build.9f3a2c1</span>
+
+<span class="c-grn">✓</span> Server ready          <span class="c-dim">listening on 0.0.0.0:16969</span>
+<span class="c-cy">▸</span> <span class="c-wh">Admin UI</span>               <span class="c-blu">http://127.0.0.1:16969/admin</span>
+<span class="c-cy">▸</span> <span class="c-wh">Proxy API</span>              <span class="c-dim">Anthropic Messages · OpenAI Chat Completions
+                          · OpenAI Responses · Gemini</span>
+<span class="c-grn">✓</span> Providers             <span class="c-dim">3 configured · 61 in catalog</span>
+<span class="c-grn">✓</span> Tray                  <span class="c-dim">icon active — open Admin, check updates, quit</span>
+
+<span class="c-dim">Hint: on a shared network set MODELGLOT_HOST=127.0.0.1 or enable
+Proxy Authentication in Admin.  Ctrl+C keeps the proxy running.</span></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#22d3ee"></span><span class="title">S3 — modelglot-doctor con stati tipografici</span></div>
+    <pre><span class="c-cy">⦿ MODELGLOT DOCTOR</span> <span class="c-dim">1.4.2 · 2026-12-03 12:40 UTC</span>
+<span class="c-dmr">──────────────────────────────────────────────────────</span>
+
+<span class="c-grn">✓</span> <span class="c-wh">Server</span>              <span class="c-dim">running · port 16969 · uptime 3h 12m</span>
+<span class="c-grn">✓</span> <span class="c-wh">Provider keys</span>       <span class="c-dim">NVIDIA NIM · OpenRouter · Ollama (local)</span>
+<span class="c-grn">✓</span> <span class="c-wh">Claude Code</span>         <span class="c-dim">modelglot-claude ready</span>
+<span class="c-grn">✓</span> <span class="c-wh">OpenCode</span>            <span class="c-dim">stable v2.4.1 at ~/.opencode/bin/opencode</span>
+<span class="c-amb">!</span> <span class="c-wh">Model catalog</span>       <span class="c-dim">cache stale (31 h) — run modelglot-update</span>
+<span class="c-red">✗</span> <span class="c-wh">Codex</span>               <span class="c-dim">not found — npm install -g @openai/codex</span>
+
+<span class="c-dmr">──────────────────────────────────────────────────────</span>
+<span class="c-grn">5 passed</span>  <span class="c-amb">1 warning</span>  <span class="c-red">1 failed</span>   <span class="c-dim">log: ~/.modelglot/logs/doctor.log</span></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#8b5cf6"></span><span class="title">S4 — aggiornamento con conferma (stile tray/desktop)</span></div>
+    <pre><span class="c-vi">◉ Update available</span>
+
+<span class="c-wh">MODELGLOT</span>  <span class="c-dim">1.4.2 →</span> <span class="c-grn">1.5.0</span>
+<span class="c-dim">The proxy will close, the stable release will be installed,
+and ModelGlot will reopen automatically.</span>
+
+  Update now? <span class="c-cy">[Y/n]</span>
+
+<span class="c-grn">✓</span> Release downloaded and verified
+<span class="c-grn">✓</span> Installed 1.5.0 · reopening…</pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="title">S5 — disinstallazione con impatto e conferma fortificata</span></div>
+    <pre><span class="c-red">⦿ MODELGLOT — UNINSTALL</span>
+<span class="c-dmr">──────────────────────────────────────────────────────</span>
+
+<span class="c-red">  will be removed</span>
+<span class="c-dim">  · uv tools: modelglot-desktop, modelglot-server,
+    modelglot-claude … modelglot-agy (16 commands)</span>
+<span class="c-dim">  · ~/.modelglot/  (logs, cache, local SQLite state)</span>
+
+<span class="c-grn">  will be kept</span>
+<span class="c-dim">  · uv · managed Python · Claude Code · Codex · Pi ·
+    OpenCode · Cline · Hermes · DSH · Grok · Muse ·
+    Aider · Antigravity · shared PATH entries</span>
+
+<span class="c-cy">  Remove editor/app integrations?</span> <span class="c-cy">[y/N]</span> n
+<span class="c-red">  Type 'yes' to confirm removal:</span> <b>yes</b>
+
+<span class="c-grn">✓</span> uv tools removed <span class="c-dim">(16/16)</span>
+<span class="c-grn">✓</span> ~/.modelglot/ removed
+<span class="c-grn">✔ MODELGLOT has been uninstalled.</span> <span class="c-dim">Your agents stay installed.</span></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f5b455"></span><span class="title">S6 — avvio di un harness (modelglot-claude)</span></div>
+    <pre><span class="c-cy">⦿ MODELGLOT</span> <span class="c-dim">→ Claude Code</span>
+
+<span class="c-grn">✓</span> proxy ready            <span class="c-dim">http://127.0.0.1:16969</span>
+<span class="c-grn">✓</span> model                  <span class="c-wh">Nemotron 3 Ultra 550B A55B</span> <span class="c-dim">via NVIDIA NIM</span>
+<span class="c-grn">✓</span> fallbacks              <span class="c-dim">openrouter/free · ollama/qwen3-coder</span>
+
+<span class="c-dim">starting Claude Code…</span></pre>
+  </div>
+
+  <h2><span class="num">4</span> Note di coerenza con il progetto</h2>
+  <div class="grid cols2">
+    <div class="card">
+      <h4>Regole di brand applicate</h4>
+      <ul class="clean">
+        <li><b>MODELGLOT sempre maiuscolo</b>, stile W1, con il sottotitolo ufficiale subito sotto</li>
+        <li><b>Glifo solo come icona</b>: non sostituisce mai il nome per esteso</li>
+        <li><b>Gradiente ciano→viola</b> sul wordmark; altrove ciano per azioni/URL, verde per successo, ambra per avvisi, rosso per distruzione</li>
+        <li><b>Tagline e metadati</b> presi dall’About e dai badge README, non inventati</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Compatibilità</h4>
+      <ul class="clean">
+        <li>sh: <code>\033[…m</code> per il gradiente (una riga = un colore, 5 righe = 5 escape)</li>
+        <li>PS 5.1: <b>16 colori base</b> via <code>Write-Host -ForegroundColor</code>; il gradiente degrada a ciano/viola pieni</li>
+        <li>Blocchi <b>█</b> presenti in Cascadia/Consolas; W3 (ASCII classico) per conhost/font legacy</li>
+        <li>Pipe, CI, <b>NO_COLOR</b>, <b>TERM=dumb</b> → banner assente, marker testuali invariati</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

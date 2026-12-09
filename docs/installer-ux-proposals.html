@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModelGlot — Installer UX: analisi e proposte</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#0f1626; --panel2:#131c30; --line:#233150;
+    --fg:#dbe4f5; --dim:#8ea0c0; --dimmer:#5c6f92;
+    --cyan:#4cc9f0; --blue:#5b8def; --green:#3ddc97; --amber:#f5b455; --red:#f2708a;
+    --violet:#a78bfa;
+    --mono:"Cascadia Mono","JetBrains Mono","Fira Code",Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+    font-size:15px; line-height:1.55;
+  }
+  .wrap{max-width:1060px;margin:0 auto;padding:36px 28px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.2px}
+  h2{font-size:19px;margin:46px 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .num{font-family:var(--mono);font-size:12px;color:var(--bg);background:var(--cyan);border-radius:6px;padding:2px 8px;font-weight:700}
+  h3{font-size:14px;margin:26px 0 8px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+  p.lead{color:var(--dim);margin:0 0 8px;max-width:72ch}
+  .badge{display:inline-block;font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--dim);margin-right:6px}
+  .grid{display:grid;gap:14px}
+  .cols2{grid-template-columns:1fr 1fr}
+  @media(max-width:860px){.cols2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h4{margin:0 0 8px;font-size:13.5px;color:var(--cyan)}
+  ul.clean{margin:6px 0;padding-left:18px;color:var(--dim)}
+  ul.clean li{margin:4px 0}
+  ul.clean b{color:var(--fg);font-weight:600}
+  .ok{color:var(--green)} .bad{color:var(--red)} .warn{color:var(--amber)} .cy{color:var(--cyan)}
+
+  /* terminal mockups */
+  .term{
+    background:#05080f; border:1px solid #1b2740; border-radius:12px; overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,.45); margin:14px 0 26px;
+  }
+  .term .bar{
+    display:flex;align-items:center;gap:8px;padding:9px 14px;background:#0a1120;border-bottom:1px solid #1b2740;
+  }
+  .term .bar .dot{width:10px;height:10px;border-radius:50%}
+  .term .bar .title{margin-left:8px;font-family:var(--mono);font-size:11.5px;color:var(--dimmer)}
+  .term pre{
+    margin:0;padding:18px 20px;font-family:var(--mono);font-size:12.6px;line-height:1.5;
+    color:#c9d6ef;white-space:pre;overflow-x:auto;
+  }
+  .term pre b{font-weight:700}
+  .c-cy{color:var(--cyan)} .c-blu{color:var(--blue)} .c-grn{color:var(--green)}
+  .c-amb{color:var(--amber)} .c-red{color:var(--red)} .c-dim{color:#5c6f92}
+  .c-dmr{color:#3d4d6e} .c-vio{color:var(--vio,#a78bfa)} .c-vio{color:#a78bfa}
+  .c-wh{color:#eef4ff} .c-pk{color:#f28ec2}
+  .logo-l1{color:#4cc9f0}.logo-l2{color:#5b8def}.logo-l3{color:#a78bfa}
+  .g1{color:#22d3ee}.g2{color:#38b6f2}.g3{color:#6a9df5}.g4{color:#8b5cf6}.g5{color:#7c4ded}
+  .caption{font-size:13px;color:var(--dim);margin:-14px 0 30px}
+  .caption b{color:var(--fg)}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+  th{background:var(--panel2);color:var(--dim);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}
+  td{color:var(--dim)} td b{color:var(--fg)}
+  .tag{font-family:var(--mono);font-size:11px;padding:1px 8px;border-radius:5px;border:1px solid var(--line);color:var(--dim)}
+  .tag.rec{color:var(--green);border-color:rgba(61,220,151,.4)}
+  .pill-A{color:#4cc9f0;border-color:rgba(76,201,240,.4)}
+  .pill-B{color:#a78bfa;border-color:rgba(167,139,250,.4)}
+  .pill-C{color:#3ddc97;border-color:rgba(61,220,151,.4)}
+  .rec-card{border-color:rgba(61,220,151,.35);background:linear-gradient(180deg,rgba(61,220,151,.06),rgba(61,220,151,0))}
+  .kbd{font-family:var(--mono);font-size:11.5px;background:#0a1120;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--fg)}
+  .note{border-left:3px solid var(--amber);background:rgba(245,180,85,.07);padding:10px 14px;border-radius:0 8px 8px 0;color:var(--dim);font-size:13.5px;margin:10px 0}
+  .note b{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>ModelGlot — esperienza di installazione grafica</h1>
+  <p class="lead">Analisi degli attuali <span class="tag">install.sh</span><span class="tag">install.ps1</span><span class="tag">uninstall.*</span> e tre proposte di redesign, con mockup fedeli a ciò che un terminale può realmente mostrare.</p>
+  <div style="margin:14px 0 4px">
+    <span class="badge">POSIX sh (dash)</span><span class="badge">PowerShell 5.1</span><span class="badge">macOS · Linux · WSL · Windows</span><span class="badge">curl | sh safe</span><span class="badge">CI / non-TTY safe</span>
+  </div>
+
+  <!-- ============ 1. ANALISI ============ -->
+  <h2><span class="num">1</span> Analisi dello stato attuale</h2>
+  <p class="lead">Gli installer sono solidi e molto ben strutturati (log, report a step, retry, dry-run), ma l'output è monocolore e testuale puro. Punti specifici emersi leggendo il codice:</p>
+  <div class="grid cols2" style="margin-top:14px">
+    <div class="card">
+      <h4>Cosa funziona già bene</h4>
+      <ul class="clean">
+        <li><b>Piano installazione</b> esplicito prima di partire (<code>install.sh:1980</code>)</li>
+        <li><b>Step numerati</b> <code>[3/14]</code> con esiti Completed / Reused / Skipped</li>
+        <li><b>Report finale</b> su fallimento + comando di retry + percorso log</li>
+        <li><b>Preflight</b> processi attivi, toolchain, permessi — eccellente</li>
+        <li>Selezione agenti guidata y/n con loop di validazione</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Gap di esperienza</h4>
+      <ul class="clean">
+        <li><span class="bad">✗</span> Nessuna identità visiva: nessun logo, zero colore, zero feedback visivo</li>
+        <li><span class="bad">✗</span> <code>==&gt;</code> e <code>[n/m]</code> si perdono nel flusso di testo</li>
+        <li><span class="bad">✗</span> Nessun feedback durante i comandi lunghi (uv, npm, download)</li>
+        <li><span class="bad">✗</span> Selezione agenti: 11 domande y/n sequenziali, faticosa e non riassunta</li>
+        <li><span class="bad">✗</span> Riepilogo finale privo di gerarchia visiva</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Vincoli tecnici reali (cosa è ottenibile su ogni piattaforma)</h3>
+  <table>
+    <tr><th>Vincolo</th><th>POSIX sh (macOS / Linux / WSL)</th><th>PowerShell 5.1 (Windows)</th></tr>
+    <tr><td><b>Colori</b></td><td>ANSI 256 color / truecolor via <code>\033[…m</code>, sempre disponibili in TTY</td><td><code>Write-Host -ForegroundColor</code> (16 colori sicuri ovunque) oppure VT abilitato via <code>SetConsoleMode</code> — nessuna dipendenza da <code>$PSStyle</code> (solo PS 7.2+)</td></tr>
+    <tr><td><b>Box / bordi unicode</b></td><td>Sì (<code>╭─╮│</code>), con fallback ASCII <code>+-|</code></td><td>Sì in Windows Terminal; fallback ASCII in conhost legacy con font non-unicode</td></tr>
+    <tr><td><b>Interattività (frecce/spinner)</b></td><td><code>/dev/tty</code> già usato per i prompt; spinner/checkbox possibili con sequenze di controllo</td><td><code>Read-Host</code> per testo; tasti freccia richiedono P/Invoke — meglio selezione numerica + conferma</td></tr>
+    <tr><td><b>Piped (curl | sh / iex)</b></td><td>stdout non-TTY → grafica disattivata automaticamente, output normale</td><td>stesso comportamento: <code>[Console]::IsOutputRedirected</code></td></tr>
+    <tr><td><b>Accessibilità / CI</b></td><td colspan="2">Rispetto di <code>NO_COLOR</code>, <code>TERM=dumb</code>, flag <code>--plain</code> opzionale. I marker testuali esistenti (<code>==&gt;</code>, <code>[n/m]</code>, esiti) restano negli stessi punti per non rompere i test e la lettura con screen reader.</td></tr>
+  </table>
+  <div class="note"><b>Nota sui test:</b> gli installer hanno suite dedicate. La strategia consigliata è "strato di presentazione separato": una piccola libreria UI (<code>ui_*</code> in sh, <code>Write-Ui*</code> in PS) che produce oggi gli stessi prefissi testuali — così i mockup sotto sono implementabili senza riscrivere la logica né rompere le asserzioni sui contenuti.</div>
+
+  <!-- ============ 2. LOGO ============ -->
+  <h2><span class="num">2</span> Il logo ASCII ModelGlot</h2>
+  <p class="lead">Il nome <b>ModelGlot</b> è scritto per esteso in blocchi, generato da bitmap 5×5 per lettera: ogni lettera è disegnata riga per riga, quindi il wordmark resta leggibile anche in un terminale stretto. Il gradiente ufficiale del logo SVG (#22d3ee → #8b5cf6) è applicato alle righe. Ingombro: 53 colonne × 5 righe.</p>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">banner — wordmark MODELGLOT con gradiente di brand</span></div>
+    <pre><span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>
+<span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span>
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span>
+<span class="c-dim">  local control plane for coding agents and AI clients    v1.4.2</span></pre>
+  </div>
+  <p class="caption">Versione compatta per terminali stretti: <b>⦿ ModelGlot</b> su una riga. Senza caratteri blocco (font legacy, conhost): wordmark in caratteri ASCII classici. Sotto i 40 colonne, il banner resta solo testo.</p>
+
+  <!-- ============ 3. PROPOSTA A ============ -->
+  <h2><span class="num">3</span> Proposta A — <span class="tag pill-A">Refined Classic</span></h2>
+  <p class="lead">Evoluzione minima del flusso attuale: stesso ordine delle schermate, stessi marker testuali, ma con banner, colori sui risultati, step evidenti e riepilogo a tabella. Intervento più piccolo, rischio nullo sui test, si implementa in un giorno su entrambi gli script.</p>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">A1 — benvenuto + selezione agenti</span></div>
+    <pre><span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>   <span class="c-dim">Installer</span>
+<span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span>
+
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span>
+<span class="c-dim">Four API protocols · 61 providers · resilient routing · browser sessions · messaging</span>
+<span class="c-dim">Repository: https://github.com/amedeo82/ModelGlot · Versione: 1.4.2</span>
+
+<span class="c-cy">❯ Selezione agenti</span> <span class="c-dim">(già installati: solo verifica)</span>
+
+  <span class="c-grn">✓</span> Claude Code         <span class="c-dim">già installato — verrà verificato</span>
+  <span class="c-grn">✓</span> OpenCode             <span class="c-dim">già installato — verrà verificato</span>
+  <span class="c-dmr">·</span> Codex                <span class="c-dim">non trovato</span>
+  <span class="c-dmr">·</span> Pi                   <span class="c-dim">non trovato</span>
+  <span class="c-dmr">·</span> Hermes Agent         <span class="c-dim">non trovato</span>
+
+  Install Codex for modelglot-codex? <span class="c-cy">[y/N]</span> <b>y</b>
+  Install Pi for modelglot-pi?       <span class="c-cy">[y/N]</span> <b>y</b>
+  Install Hermes Agent for modelglot-hermes? <span class="c-cy">[y/N]</span> <b>n</b></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">A2 — esecuzione con step colorati</span></div>
+    <pre><span class="c-cy">── Piano installazione ──────────────────────────────────────</span>
+  <span class="c-wh">Installa o aggiorna ModelGlot.</span>
+  <span class="c-wh">Verifica o installa:</span> Codex, Pi
+<span class="c-dim">  Ctrl+C per annullare; puoi rilanciare l'installer dopo.</span>
+
+<span class="c-grn">[1/9]</span> <span class="c-wh">Preflight</span>
+<span class="c-dim">      ✓ Nessun processo ModelGlot attivo · prerequisiti ok</span>
+
+<span class="c-grn">[2/9]</span> <span class="c-wh">uv ≥ 0.9.5</span>
+<span class="c-dim">      + uv --version</span>
+<span class="c-grn">      ✓ uv 0.9.7 già compatibile — lasciato invariato</span>
+
+<span class="c-amb">[3/9]</span> <span class="c-wh">Codex</span>
+<span class="c-dim">      + curl -fsSL https://chatgpt.com/codex/install.sh -o /tmp/…</span>
+<span class="c-dim">      ↳ download in corso… <span class="c-cy">◐</span></span>
+<span class="c-grn">      ✓ Codex verificato (v0.55.0)</span></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">A3 — riepilogo finale</span></div>
+    <pre><span class="c-grn">─────────────────────────────────────────────────────────────</span>
+  <span class="c-grn">✔ ModelGlot 1.4.2 installato e verificato</span>
+<span class="c-grn">─────────────────────────────────────────────────────────────</span>
+
+  <span class="c-cy">Componente</span>              <span class="c-cy">Esito</span>
+  ModelGlot               <span class="c-grn">✓ installato</span>
+  Claude Code             <span class="c-grn">✓ già presente, verificato</span>
+  OpenCode                <span class="c-grn">✓ già presente, verificato</span>
+  Codex                   <span class="c-grn">✓ installato</span>
+  Pi                      <span class="c-grn">✓ installato</span>
+  Log                     <span class="c-dim">~/.modelglot/logs/install-20261203-0912.log</span>
+
+  <span class="c-cy">Prossimi passi</span>
+  <span class="c-wh">·</span> Avvia il proxy:            <span class="c-blu">modelglot-server</span>
+  <span class="c-wh">·</span> Claude Code via proxy:     <span class="c-blu">modelglot-claude</span>
+  <span class="c-wh">·</span> Diagnostica:               <span class="c-blu">modelglot-doctor</span></pre>
+  </div>
+  <p class="caption"><b>Effort:</b> basso (≈1 giorno). <b>Rischio test:</b> nullo se i marker <code>==&gt;</code> / <code>[n/m]</code> vengono mantenuti accanto ai colori. <b>Copre</b>: logo, colore, feedback ✓/✗, riepilogo.</p>
+
+  <!-- ============ 4. PROPOSTA B ============ -->
+  <h2><span class="num">4</span> Proposta B — <span class="tag pill-B">Interactive Wizard</span></h2>
+  <p class="lead">Ridisegna la selezione agenti (oggi 11 domande y/N) in un pannello multi-selezione numerico, aggiunge una barra di avanzamento con pannello di stato live e un report finale tipo dashboard. È l'esperienza più "moderna" senza ricorrere a TUI complete: tutto ottenibile con sequenze ANSI semplici, con fallback a y/n su terminali ridiretti.</p>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">B1 — selezione multipla numerica (redesigned)</span></div>
+    <pre><span class="c-cy">╭──────────────────────────────────────────────────────────────╮</span>
+<span class="c-cy">│</span>  <span class="c-wh">Quali agenti vuoi usare con ModelGlot?</span>                      <span class="c-cy">│</span>
+<span class="c-cy">│</span>  <span class="c-dim">digita i numeri separati da spazio, poi Invio</span>                <span class="c-cy">│</span>
+<span class="c-cy">│</span>                                                              <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">1</span>  Claude Code         <span class="c-grn">● già installato</span>                     <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">2</span>  Codex               <span class="c-dim">○ verrà installato</span>                   <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">3</span>  Pi                  <span class="c-dim">○ verrà installato</span>                   <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">4</span>  OpenCode           <span class="c-grn">● già installato</span>                     <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">5</span>  Hermes Agent       <span class="c-dim">○ disponibile</span>                        <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">6</span>  DeepSeek Harness   <span class="c-dim">○ richiede Node ≥ 22.19</span>               <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">7</span>  Grok Build         <span class="c-dim">○ disponibile</span>                        <span class="c-cy">│</span>
+<span class="c-cy">│</span>   <span class="c-dim">8</span>  …                  <span class="c-dim">Muse, Aider, Antigravity</span>              <span class="c-cy">│</span>
+<span class="c-cy">│</span>                                                              <span class="c-cy">│</span>
+<span class="c-cy">│</span>  selezione: <b>1 2 3 4</b>                                          <span class="c-cy">│</span>
+<span class="c-cy">╰──────────────────────────────────────────────────────────────╯</span>
+
+<span class="c-cy">  Abilitare RTK + Headroom per l'ottimizzazione token?</span> <span class="c-cy">[y/N]</span> n
+
+<span class="c-dim">  Piano: ModelGlot · uv · Codex · Pi · PATH · verifica   <span class="c-wh">(7 step)</span></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">B2 — dashboard di avanzamento (righe già stampate, in-place update)</span></div>
+    <pre><span class="c-blu">  Installazione ModelGlot 1.4.2</span>
+  <span class="c-cy">███████████████████░░░░░░░░░░</span>  <span class="c-wh">7/12 step</span>  <span class="c-dim">(02:14)</span>
+
+  <span class="c-grn">✓</span> Preflight
+  <span class="c-grn">✓</span> uv 0.9.7              <span class="c-dim">riusato</span>
+  <span class="c-grn">✓</span> Claude Code           <span class="c-dim">verificato</span>
+  <span class="c-grn">✓</span> OpenCode              <span class="c-dim">verificato</span>
+  <span class="c-grn">✓</span> Codex                 <span class="c-dim">installato</span>
+  <span class="c-grn">✓</span> Pi                    <span class="c-dim">installato</span>
+  <span class="c-cy">▸ ModelGlot package</span>     <span class="c-dim">uv tool install --refresh-package modelglot…</span>
+  <span class="c-dmr">○ PATH configuration</span>
+  <span class="c-dmr">○ Verifica ModelGlot</span>
+
+  <span class="c-dim">log: ~/.modelglot/logs/install-20261203-0912.log</span></pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">B3 — fallimento con report strutturato</span></div>
+    <pre><span class="c-red">  ✗ Installazione interrotta allo step 7/12</span>
+
+  <span class="c-cy">Completati</span>   Preflight · uv · Claude Code · OpenCode · Codex · Pi
+  <span class="c-red">Fallito</span>      <span class="c-wh">ModelGlot package</span> <span class="c-dim">— exit code 2</span>
+  <span class="c-dim">Non tentati</span>  PATH configuration · Verifica ModelGlot
+
+  <span class="c-cy">Le modifiche completate sono state mantenute.</span>
+  <span class="c-cy">Rilancio:</span> <span class="c-dim">curl -fsSL https://raw.githubusercontent.com/…/install.sh | sh -s --</span>
+  <span class="c-dim">log:  ~/.modelglot/logs/install-20261203-0912.log</span>
+  <span class="c-dim">aiuto: modelglot-doctor</span></pre>
+  </div>
+  <p class="caption"><b>Effort:</b> medio (≈3 giorni). <b>Nuovo valore:</b> la selezione a pannello elimina 11 round-trip; la dashboard dà percezione di velocità e controllo. Il redraw in-place usa solo <code>\033[F</code>/clear-line, compatibile con Windows Terminal e iTerm; su conhost 5.1 si degrada a righe progressive (stampa nuova riga per step).</p>
+
+  <!-- ============ 5. PROPOSTA C ============ -->
+  <h2><span class="num">5</span> Proposta C — <span class="tag pill-C">Minimal Modern</span> + flusso di disinstallazione</h2>
+  <p class="lead">Estetica pulita senza box: tipografia, tag colorati e righe sottili. Include il mockup del flusso <b>uninstall</b> — oggi la parte più "asciutta" degli script — con conferma di pericolosità chiara (cosa viene rimosso e cosa no).</p>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">C1 — banner compatto + progresso minimale</span></div>
+    <pre><span class="g1">█   █  ███  ████  █████ █      ████ █      ███  █████</span>
+<span class="g2">██ ██ █   █ █   █ █     █     █     █     █   █   █  </span>
+<span class="g3">█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  </span>
+<span class="g4">█   █ █   █ █   █ █     █     █   █ █     █   █   █  </span>
+<span class="g5">█   █  ███  ████  █████ █████  ███  █████  ███    █  </span>
+<span class="c-wh">Open-source local control plane for coding agents and AI clients.</span>
+<span class="c-dim">v1.4.2 · local control plane per i tuoi agenti</span>
+
+<span class="c-grn">✓</span> preflight                    <span class="c-dim">nessun processo attivo</span>
+<span class="c-grn">✓</span> uv                           <span class="c-dim">0.9.7 riusato</span>
+<span class="c-amb">▸ codex</span>                        <span class="c-dim">installazione… <span class="c-cy">◐</span></span>
+<span class="c-dmr">·</span> pi
+<span class="c-dmr">·</span> modelglot</pre>
+  </div>
+
+  <div class="term">
+    <div class="bar"><span class="dot" style="background:#f2708a"></span><span class="dot" style="background:#f5b455"></span><span class="dot" style="background:#3ddc97"></span><span class="title">C2 — uninstall con conferma di impatto</span></div>
+    <pre><span class="c-red">  ModelGlot — Disinstallazione</span>
+  <span class="c-dim">─────────────────────────────────────────────────────────</span>
+
+  <span class="c-red">verrà rimosso</span>
+    <span class="c-wh">·</span> strumenti uv: modelglot-desktop, modelglot-server,
+      modelglot-claude, modelglot-codex, … <span class="c-dim">(16 comandi)</span>
+    <span class="c-wh">·</span> directory ~/.modelglot/ <span class="c-dim">(log, cache, stato)</span>
+
+  <span class="c-grn">non verrà rimosso</span>
+    <span class="c-dim">· uv · Python gestito da uv · Claude Code · Codex · Pi ·
+      OpenCode · Cline · Hermes · DSH · Grok · Muse · Aider ·
+      Antigravity · voci PATH condivise</span>
+
+  <span class="c-cy">Integrazioni editor/app: rimuoverle?</span> <span class="c-cy">[y/N]</span> n
+
+  Procedere con la disinstallazione? <span class="c-red">digita 'sì' per confermare</span> <b>sì</b>
+
+  <span class="c-grn">✓</span> rimossi gli strumenti uv <span class="c-dim">(16/16)</span>
+  <span class="c-grn">✓</span> rimossa ~/.modelglot/
+  <span class="c-grn">✔ ModelGlot è stato disinstallato.</span> <span class="c-dim">Gli agenti restano installati.</span></pre>
+  </div>
+  <p class="caption"><b>Effort:</b> basso-medio (≈2 giorni). La conferma "digita sì" per la cancellazione di <code>~/.modelglot</code> è il miglioramento UX più importante in assoluto: oggi un semplice <code>y</code> involontario cancella dati reali.</p>
+
+  <!-- ============ 6. CONFRONTO ============ -->
+  <h2><span class="num">6</span> Confronto e raccomandazione</h2>
+  <table>
+    <tr><th></th><th><span class="tag pill-A">A · Refined Classic</span></th><th><span class="tag pill-B">B · Interactive Wizard</span></th><th><span class="tag pill-C">C · Minimal Modern</span></th></tr>
+    <tr><td><b>Logo + colori</b></td><td class="ok">Sì</td><td class="ok">Sì</td><td class="ok">Sì</td></tr>
+    <tr><td><b>Selezione agenti repensata</b></td><td class="warn">parziale</td><td class="ok">multi-select numerico</td><td class="warn">come oggi</td></tr>
+    <tr><td><b>Avanzamento visivo</b></td><td class="warn">step + ✓</td><td class="ok">barra + dashboard live</td><td class="warn">righe ✓/▸</td></tr>
+    <tr><td><b>Conferma uninstall fortificata</b></td><td class="warn">no</td><td class="warn">no</td><td class="ok">sì</td></tr>
+    <tr><td><b>Rischio sui test esistenti</b></td><td class="ok">minimo</td><td class="warn">medio</td><td class="ok">basso</td></tr>
+    <tr><td><b>Effort</b></td><td>≈1 giorno</td><td>≈3 giorni</td><td>≈2 giorni</td></tr>
+  </table>
+
+  <div class="grid cols2" style="margin-top:16px">
+    <div class="card rec-card">
+      <h4>Raccomandazione: A + C2</h4>
+      <ul class="clean">
+        <li>Partire dalla <b>Proposta A</b> come strato di presentazione su tutti e quattro gli script (install/uninstall × sh/ps1)</li>
+        <li>Aggiungere subito la <b>conferma fortificata C2</b> all'uninstall: costo minimo, protezione reale</li>
+        <li>La selezione wizard (B1) e la dashboard (B2) restano una seconda fase opzionale, perché il fallback y/n deve restare per i terminali ridiretti</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Principi comuni a tutte le proposte</h4>
+      <ul class="clean">
+        <li><b>Degrado elegante:</b> NO_COLOR / TERM=dumb / pipe → output plain, identico ai marker attuali</li>
+        <li><b>Zero dipendenze:</b> solo printf/escape ANSI (sh) e ConsoleColor (PS 5.1) — niente curl di asset grafici</li>
+        <li><b>Un solo strato UI</b> condiviso tra i due linguaggi, così sh e ps1 restano visivamente identici</li>
+        <li><b>Mai grafica sui canali non-TTY</b> (CI, curl | sh): l'automazione legge testo</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
