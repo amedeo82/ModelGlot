@@ -37,15 +37,18 @@ fail() {
 
 step() {
     if ui_supports_color; then
-        printf '\n\033[36m==> %s\033[0m\n' "$1"
+        printf '\n%s==> %s\033[0m\n' "$(ui_tone_color accent)" "$1"
     else
         printf '\n==> %s\n' "$1"
     fi
 }
 
 ui_supports_color() {
-    [ -t 1 ] || return 1
     [ -z "${NO_COLOR:-}" ] || return 1
+    if [ "${MODELGLOT_FORCE_COLOR:-}" = "1" ]; then
+        return 0
+    fi
+    [ -t 1 ] || return 1
     case "${TERM:-}" in
         dumb) return 1 ;;
     esac
@@ -69,6 +72,9 @@ ui_tone_color() {
             ;;
         violet)
             if ui_supports_truecolor; then printf '\033[38;2;139;92;246m'; else printf '\033[35m'; fi
+            ;;
+        blue)
+            if ui_supports_truecolor; then printf '\033[38;2;122;162;255m'; else printf '\033[94m'; fi
             ;;
         dim)
             if ui_supports_truecolor; then printf '\033[38;2;140;160;192m'; else printf '\033[90m'; fi

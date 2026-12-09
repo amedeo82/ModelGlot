@@ -1,5 +1,6 @@
 @echo off
 setlocal
+echo MODELGLOT UPDATE
 set "MODELGLOT_UPDATE_DRY_RUN="
 if /i "%~1"=="--dry-run" set "MODELGLOT_UPDATE_DRY_RUN=--dry-run"
 set "MODELGLOT_INSTALL_REF="

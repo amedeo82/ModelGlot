@@ -30,15 +30,27 @@ UI_WORDMARK_2="██ ██ █   █ █   █ █     █     █     █    
 UI_WORDMARK_3="█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  "
 UI_WORDMARK_4="█   █ █   █ █   █ █     █     █   █ █     █   █   █  "
 UI_WORDMARK_5="█   █  ███  ████  █████ █████  ███  █████  ███    █  "
+UI_WORDMARK_COMPACT_1="█   █  ███      █  ███   █     ████  █     ███  █████"
+UI_WORDMARK_COMPACT_2="██ ██ █   █  ██ █ █   █  █    █   █  █    █   █  █    "
+UI_WORDMARK_COMPACT_3="█   █  ███   ████  ████  ███   ███   ███   ███   ███ "
+UI_WORDMARK_ASCII_1=" __  __           ___     _____   _        ___    _               _____"
+UI_WORDMARK_ASCII_2="|  \\/  |   ___   |   \\   | ____| | |      / __|  | |       ___   |_   _|"
+UI_WORDMARK_ASCII_3="| |\\/| |  / _ \\  | |) |  |  _|   | |     | /  |  | |      / _ \\    | |"
+UI_WORDMARK_ASCII_4="| |  | | | (_) | |    \\  | |___  | |___  | \\__|  | |___  | (_) |   | |"
+UI_WORDMARK_ASCII_5="|_|  |_|  \\___/  |___/   |____|  |____|   \\___|  |____|   \\___/    |_|"
+UI_LOCKUP_LINE="⦿ MODELGLOT · local control plane"
 UI_SUBTITLE="Open-source local control plane for coding agents and AI clients."
 UI_TAGLINE="Four API protocols · 61 providers · resilient routing · browser sessions · messaging"
 UI_METADATA_1="AGPL-3.0"
 UI_METADATA_2="Python 3.14"
 UI_METADATA_3="12 harnesses"
 UI_URL="https://github.com/amedeo82/ModelGlot"
+WIZARD_AGENT_LIST="claude|Claude Code|modelglot-claude||;codex|Codex|modelglot-codex||;pi|Pi|modelglot-pi||;opencode|OpenCode|modelglot-opencode||;cline|Cline CLI|modelglot-cline|richiede npm|richiede npm;hermes|Hermes Agent|modelglot-hermes||;dsh|DeepSeek Harness|modelglot-dsh|richiede Node >= 22.19|Node >= 22.19;grok|Grok Build|modelglot-grok||;muse|Muse Code|modelglot-muse|solo macOS/Linux/WSL|macOS/Linux;aider|Aider|modelglot-aider||;agy|Antigravity CLI|modelglot-agy|richiede CLI >= 1.5.9|CLI >= 1.5.9"
 
 dry_run=0
 update_only=0
+wizard_mode=0
+modelglot_only=0
 voice_local=0
 modelglot_install_version=${MODELGLOT_INSTALL_VERSION:-}
 if [ -n "$modelglot_install_version" ] && [ -z "${MODELGLOT_INSTALL_REF+x}" ]; then
@@ -102,6 +114,7 @@ Options:
   --cua-driver             Install the recommended Cua Driver computer use component.
   --update                 Skip when ModelGlot is already this release or newer.
   --dry-run                Print commands without running them.
+  --wizard                 Use the guided multi-select panel for coding agents.
   --help                   Show this help text.
 USAGE
 }
@@ -113,12 +126,51 @@ fail() {
 }
 
 ui_supports_color() {
-    [ -t 1 ] || return 1
     [ -z "${NO_COLOR:-}" ] || return 1
+    if [ "${MODELGLOT_FORCE_COLOR:-}" = "1" ]; then
+        return 0
+    fi
+    [ -t 1 ] || return 1
     case "${TERM:-}" in
         dumb) return 1 ;;
     esac
     return 0
+}
+
+ui_terminal_width() {
+    if [ -n "${COLUMNS:-}" ]; then
+        printf '%s' "$COLUMNS"
+        return 0
+    fi
+    width=$(tput cols 2>/dev/null || true)
+    case "$width" in
+        ''|*[!0-9]*) width=80 ;;
+    esac
+    printf '%s' "$width"
+}
+
+ui_supports_block_glyphs() {
+    case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+        *UTF-8*|*utf8*|*UTF8*) return 0 ;;
+    esac
+    return 1
+}
+
+ui_banner_variant() {
+    width=$1
+    if [ "$width" -lt 40 ]; then
+        printf 'lockup'
+        return 0
+    fi
+    if ! ui_supports_block_glyphs; then
+        printf 'ascii'
+        return 0
+    fi
+    if [ "$width" -lt 70 ]; then
+        printf 'compact'
+        return 0
+    fi
+    printf 'wordmark'
 }
 
 ui_supports_truecolor() {
@@ -138,6 +190,9 @@ ui_tone_color() {
             ;;
         violet)
             if ui_supports_truecolor; then printf '\033[38;2;139;92;246m'; else printf '\033[35m'; fi
+            ;;
+        blue)
+            if ui_supports_truecolor; then printf '\033[38;2;122;162;255m'; else printf '\033[94m'; fi
             ;;
         dim)
             if ui_supports_truecolor; then printf '\033[38;2;140;160;192m'; else printf '\033[90m'; fi
@@ -178,13 +233,14 @@ ui_metadata_line() {
     if ui_supports_color; then
         dim=$(ui_tone_color dim)
         accent=$(ui_tone_color accent)
-        printf '%s──\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m\n' \
+        printf '%s──\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m\n' \
             "$dim" \
             "$accent" "$UI_METADATA_1" \
             "$dim" \
             "$accent" "$UI_METADATA_2" \
             "$dim" \
             "$accent" "$UI_METADATA_3" \
+            "$dim" \
             "$accent" "$version_label"
     else
         printf '── %s · %s · %s · %s\n' \
@@ -200,7 +256,28 @@ ui_version_label() {
     fi
 }
 
-ui_banner() {
+ui_banner_art() {
+    variant=$1
+    case "$variant" in
+        lockup)
+            ui_paint accent "$UI_LOCKUP_LINE"
+            return 0
+            ;;
+        ascii)
+            ui_paint accent "$UI_WORDMARK_ASCII_1"
+            ui_paint accent "$UI_WORDMARK_ASCII_2"
+            ui_paint violet "$UI_WORDMARK_ASCII_3"
+            ui_paint violet "$UI_WORDMARK_ASCII_4"
+            ui_paint violet "$UI_WORDMARK_ASCII_5"
+            return 0
+            ;;
+        compact)
+            ui_paint accent "$UI_WORDMARK_COMPACT_1"
+            ui_paint blue "$UI_WORDMARK_COMPACT_2"
+            ui_paint violet "$UI_WORDMARK_COMPACT_3"
+            return 0
+            ;;
+    esac
     if ui_supports_color && ui_supports_truecolor; then
         printf '\033[38;2;34;211;238m%s\033[0m\n' "$UI_WORDMARK_1"
         printf '\033[38;2;56;182;242m%s\033[0m\n' "$UI_WORDMARK_2"
@@ -216,6 +293,10 @@ ui_banner() {
     else
         printf '%s\n%s\n%s\n%s\n%s\n' "$UI_WORDMARK_1" "$UI_WORDMARK_2" "$UI_WORDMARK_3" "$UI_WORDMARK_4" "$UI_WORDMARK_5"
     fi
+}
+
+ui_banner() {
+    ui_banner_art "$(ui_banner_variant "$(ui_terminal_width)")"
     printf '\n'
     ui_paint white "$UI_SUBTITLE"
     ui_paint dim "$UI_TAGLINE"
@@ -441,6 +522,188 @@ select_coding_agent() {
     prompt_yes_no "Install $2 for $3?"
 }
 
+wizard_agent_is_installed() {
+    find_installed_coding_agent "$1" >/dev/null 2>&1
+}
+
+ui_write() {
+    # $1: tone, $2: text without a trailing newline
+    if ui_supports_color; then
+        printf '%s%s\033[0m' "$(ui_tone_color "$1")" "$2"
+    else
+        printf '%s' "$2"
+    fi
+}
+
+wizard_panel_rule() {
+    # Structural rules stay ASCII so every terminal font keeps the columns aligned.
+    wizard_rule=""
+    wizard_index=0
+    while [ "$wizard_index" -lt "$1" ]; do
+        wizard_rule="${wizard_rule}-"
+        wizard_index=$((wizard_index + 1))
+    done
+    ui_write accent "$wizard_rule" >&4
+    printf '\n' >&4
+}
+
+wizard_select_coding_agents() {
+    agent_count=0
+    wizard_agents=""
+    wizard_installed_ids=""
+    if [ "$(ui_terminal_width)" -ge 56 ]; then
+        wizard_status_width=24
+        wizard_requirement_field=4
+    else
+        wizard_status_width=14
+        wizard_requirement_field=5
+    fi
+    wizard_panel_width=$((2 + 2 + 22 + 1 + wizard_status_width))
+    while IFS='|' read -r agent_id agent_label agent_command agent_requirement agent_requirement_short; do
+        [ -n "$agent_id" ] || continue
+        agent_count=$((agent_count + 1))
+        if wizard_agent_is_installed "$agent_id"; then
+            wizard_status="gia installato"
+            wizard_tone="ok"
+            wizard_installed_ids="$wizard_installed_ids $agent_id"
+        elif [ -n "$agent_requirement" ]; then
+            if [ "$wizard_requirement_field" = "4" ]; then
+                wizard_status="$agent_requirement"
+            else
+                wizard_status="$agent_requirement_short"
+            fi
+            wizard_tone="warn"
+        else
+            wizard_status="verra installato"
+            wizard_tone="dim"
+        fi
+        wizard_agents="$wizard_agents$agent_count|$agent_id|$agent_label|$agent_command|$wizard_status|$wizard_tone
+"
+    done <<EOF
+$(printf '%s' "$WIZARD_AGENT_LIST" | tr ';' '\n')
+EOF
+
+    while :; do
+        printf '\n' >&4
+        ui_write white "Quali agenti vuoi usare con ModelGlot?" >&4
+        printf '\n' >&4
+        ui_write dim "digita i numeri separati da spazio, poi Invio" >&4
+        printf '\n' >&4
+        ui_write dim "Invio senza numeri = solo ModelGlot (nessun coding agent)" >&4
+        printf '\n' >&4
+        wizard_panel_rule "$wizard_panel_width"
+        wizard_row=$(printf '%s' "$wizard_agents")
+        while IFS='|' read -r row_number row_id row_label row_command row_status row_tone; do
+            [ -n "$row_number" ] || continue
+            wizard_row_prefix=$(printf '%2s  %-22s ' "$row_number" "$row_label")
+            wizard_row_text=$(printf '%-*s' "$wizard_status_width" "$row_status")
+            ui_write white "$wizard_row_prefix" >&4
+            ui_write "$row_tone" "$wizard_row_text" >&4
+            printf '\n' >&4
+        done <<EOF
+$wizard_row
+EOF
+        wizard_panel_rule "$wizard_panel_width"
+        printf '\n' >&4
+
+        if ui_supports_color; then
+            printf '%sselezione:%s ' "$(ui_tone_color accent)" "$(ui_tone_color dim)" >&4
+        else
+            printf 'selezione: ' >&4
+        fi
+        if ! IFS= read -r wizard_answer <&3; then
+            fail "Could not read the installer selection."
+        fi
+
+        wizard_selection=""
+        wizard_invalid=""
+        wizard_all=0
+        wizard_tokens=$(printf '%s' "$wizard_answer" | tr ',' ' ' | tr ';' ' ' | tr -d '\r')
+        for wizard_token in $wizard_tokens; do
+            case "$wizard_token" in
+                '')
+                    ;;
+                [Aa]|[Aa][Ll][Ll])
+                    wizard_all=1
+                    ;;
+                *[!0-9]*)
+                    wizard_invalid="$wizard_token"
+                    ;;
+                *)
+                    if [ "$wizard_token" -lt 1 ] || [ "$wizard_token" -gt "$agent_count" ]; then
+                        wizard_invalid="$wizard_token"
+                    fi
+                    ;;
+            esac
+        done
+        if [ -n "$wizard_invalid" ]; then
+            ui_paint warn "Selezione non valida: $wizard_invalid. Usa numeri da 1 a $agent_count." >&4
+            continue
+        fi
+        if [ "$wizard_all" -eq 1 ]; then
+            wizard_selection=$(printf '%s' "$wizard_agents" | awk -F'|' '{ print $2 "|" $4 }')
+        else
+            wizard_selection=""
+            for wizard_token in $wizard_tokens; do
+                [ -n "$wizard_token" ] || continue
+                wizard_selection="$wizard_selection$(printf '%s' "$wizard_agents" | awk -F'|' -v n="$wizard_token" '$1 == n { print $2 "|" $4 }')
+"
+            done
+        fi
+        for wizard_id in $wizard_installed_ids; do
+            [ -n "$wizard_id" ] || continue
+            wizard_command=$(printf '%s' "$wizard_agents" | awk -F'|' -v id="$wizard_id" '$2 == id { print $4 }')
+            wizard_selection="$wizard_selection$wizard_id|$wizard_command
+"
+        done
+
+        wizard_chosen=""
+        while IFS='|' read -r chosen_id chosen_command; do
+            [ -n "$chosen_id" ] || continue
+            case " $wizard_chosen " in
+                *" $chosen_id "*) ;;
+                *) wizard_chosen="$wizard_chosen $chosen_id" ;;
+            esac
+        done <<EOF
+$wizard_selection
+EOF
+
+        if [ -z "$wizard_chosen" ]; then
+            modelglot_only=1
+            ui_paint dim "Nessun coding agent selezionato: installerai solo ModelGlot." >&4
+            printf '\n' >&4
+        fi
+
+        install_claude=0
+        install_codex=0
+        install_pi=0
+        install_opencode=0
+        install_cline=0
+        install_hermes=0
+        install_dsh=0
+        install_grok=0
+        install_muse=0
+        install_aider=0
+        install_agy=0
+        for wizard_id in $wizard_chosen; do
+            case "$wizard_id" in
+                claude) install_claude=1 ;;
+                codex) install_codex=1 ;;
+                pi) install_pi=1 ;;
+                opencode) install_opencode=1 ;;
+                cline) install_cline=1 ;;
+                hermes) install_hermes=1 ;;
+                dsh) install_dsh=1 ;;
+                grok) install_grok=1 ;;
+                muse) install_muse=1 ;;
+                aider) install_aider=1 ;;
+                agy) install_agy=1 ;;
+            esac
+        done
+        break
+    done
+}
+
 choose_coding_agents() {
     selection_input=$1
     selection_output=$2
@@ -448,6 +711,10 @@ choose_coding_agents() {
     exec 4>"$selection_output"
 
     while :; do
+        if [ "$wizard_mode" -eq 1 ]; then
+            wizard_select_coding_agents
+            break
+        fi
         if select_coding_agent claude "Claude Code" modelglot-claude; then
             install_claude=1
         else
@@ -518,13 +785,13 @@ choose_coding_agents() {
     done
 
     if [ "$enable_rtk_headroom" -eq 0 ]; then
-        if prompt_yes_no "Enable RTK + Headroom token optimization?" no; then
+        if prompt_yes_no "Enable RTK + Headroom token optimization? (recommended)" no; then
             enable_rtk_headroom=1
         fi
     fi
 
     if [ "$enable_cua_driver" -eq 0 ]; then
-        if prompt_yes_no "Install recommended Cua Driver computer use?" yes; then
+        if prompt_yes_no "Install recommended Cua Driver computer use? (recommended)" yes; then
             enable_cua_driver=1
         fi
     fi
@@ -535,7 +802,7 @@ choose_coding_agents() {
 
 step() {
     if ui_supports_color; then
-        printf '\n\033[36m==> %s\033[0m\n' "$1"
+        printf '\n%s==> %s\033[0m\n' "$(ui_tone_color accent)" "$1"
     else
         printf '\n==> %s\n' "$1"
     fi
@@ -1718,7 +1985,7 @@ ensure_selected_coding_agents() {
         ensure_agy
     fi
 
-    if [ "$install_claude" -eq 0 ] && [ "$install_codex" -eq 0 ] && [ "$pi_available" -eq 0 ] && [ "$install_opencode" -eq 0 ] && [ "$install_cline" -eq 0 ] && [ "$install_hermes" -eq 0 ] && [ "$install_dsh" -eq 0 ] && [ "$install_grok" -eq 0 ] && [ "$install_muse" -eq 0 ] && [ "$install_aider" -eq 0 ] && [ "$install_agy" -eq 0 ]; then
+    if [ "$modelglot_only" -eq 0 ] && [ "$install_claude" -eq 0 ] && [ "$install_codex" -eq 0 ] && [ "$pi_available" -eq 0 ] && [ "$install_opencode" -eq 0 ] && [ "$install_cline" -eq 0 ] && [ "$install_hermes" -eq 0 ] && [ "$install_dsh" -eq 0 ] && [ "$install_grok" -eq 0 ] && [ "$install_muse" -eq 0 ] && [ "$install_aider" -eq 0 ] && [ "$install_agy" -eq 0 ]; then
         fail "No selected coding agent was installed. Re-run the installer and choose at least one."
     fi
 }
@@ -1895,6 +2162,9 @@ parse_args() {
                 ;;
             --dry-run)
                 dry_run=1
+                ;;
+            --wizard)
+                wizard_mode=1
                 ;;
             --update)
                 update_only=1
@@ -2275,7 +2545,11 @@ selected_agents=$(printf '%s\n' "$pending_steps" | while IFS= read -r agent; do
     printf '%s' "$agent"
     separator=', '
 done)
-ui_paint dim "  Verify or install: $selected_agents"
+if [ -n "$selected_agents" ]; then
+    ui_paint dim "  Verify or install: $selected_agents"
+else
+    ui_paint dim "  Nessun coding agent: installerai solo ModelGlot."
+fi
 [ "$voice_local" -eq 0 ] || ui_paint dim "  Include local voice support."
 [ -z "$torch_backend" ] || ui_paint dim "  PyTorch backend: $torch_backend"
 [ "$enable_rtk_headroom" -eq 0 ] || ui_paint dim "  Run RTK + Headroom setup for supported selected agents."
@@ -2355,9 +2629,6 @@ fi
 complete_install_step
 
 if [ "$dry_run" -eq 1 ]; then
-    if ui_supports_color; then
-        printf '\n\033[38;2;245;180;85mDry run complete. No changes were made.\033[0m\n'
-    else
-        printf '\nDry run complete. No changes were made.\n'
-    fi
+    printf '\n'
+    ui_paint warn "Dry run complete. No changes were made."
 fi

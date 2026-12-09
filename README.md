@@ -134,6 +134,16 @@ When prompted, choose at least one coding agent and optionally enable
 [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom)
 token optimization for supported agents.
 
+Add `--wizard` or `-Wizard` to open a single multi-select panel instead of the
+one-question-per-agent prompts: type the agent numbers separated by spaces or
+commas, `all` to select every agent, then press Enter. Agents that are already
+installed stay selected automatically, and the panel shows the requirement of
+each agent that needs one (Node.js, npm, platform support, minimum CLI
+version). Pressing Enter without typing a number installs ModelGlot only, with
+no coding agent. The one-question-per-agent flow still requires at least one
+coding agent, so an accidental empty answer is rejected instead of silently
+installing nothing.
+
 The installer prints the ModelGlot banner and a colored step plan. Colors are
 skipped automatically when the output is redirected, `NO_COLOR` is set, or the
 terminal does not support them.
@@ -160,6 +170,7 @@ would run, without downloading or installing anything.
 | macOS/Linux | Windows | Effect |
 | --- | --- | --- |
 | `--ref REF` | `-Ref REF` | Install from a branch or tag. Without it, install the latest stable release. |
+| `--wizard` | `-Wizard` | Replace the per-agent questions with one multi-select panel. |
 | `--rtk-headroom` | `-RtkHeadroom` | Install and configure RTK + Headroom without the interactive prompt. |
 | `--cua-driver` | `-CuaDriver` | Install the recommended Cua Driver computer use component without the interactive prompt. |
 | `--voice-local` | `-VoiceLocal` | Install local Whisper transcription support. |
@@ -956,6 +967,21 @@ modelglot-doctor
 ## Maintainers
 
 See [MAINTAINERS.md](MAINTAINERS.md) for the project's maintainers and their areas of responsibility.
+
+### Review the terminal UI
+
+The installer, uninstaller, updater, and CLI screens follow the brand standard in
+[`docs/installer-ux-brand-mockups.html`](docs/installer-ux-brand-mockups.html).
+Capture the real screens with colors forced on and review them as one HTML
+contact sheet:
+
+```bash
+uv run --locked python tools/terminal_ui_capture.py --output build/terminal-ui-preview.html
+```
+
+The capture covers the POSIX and PowerShell installers, the uninstallers, the
+wizard panel, `modelglot-doctor`, the launcher header, and the updater header.
+`MODELGLOT_FORCE_COLOR=1` keeps the ANSI colors when the output is redirected.
 
 ## License
 

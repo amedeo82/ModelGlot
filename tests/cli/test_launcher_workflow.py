@@ -1,6 +1,7 @@
 """Regression tests for shared startup and native command ownership."""
 
 import importlib
+import sys
 import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -237,6 +238,29 @@ def test_codex_cli_catalog_is_private_and_does_not_replace_external_catalog(
     launch("codex", [])
     assert private_paths[0] != private_paths[1]
     assert all(not path.exists() for path in private_paths)
+
+
+def test_client_process_separates_the_start_note_from_the_application_output(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    from modelglot.cli.launchers.common import run_client_process
+
+    with pytest.raises(SystemExit) as exc:
+        run_client_process(
+            command=[sys.executable, "-c", "print('application output')"],
+            env={},
+            binary_name="claude",
+            display_name="Claude Code",
+            install_hint="Install Claude Code",
+        )
+    assert exc.value.code == 0
+    captured = capfd.readouterr()
+    assert captured.err.splitlines() == [
+        "⦿ MODELGLOT → Claude Code",
+        "starting Claude Code…",
+        "",
+    ]
+    assert captured.out.splitlines() == ["application output"]
 
 
 def test_aider_native_settings_resolve_bare_and_transport_names_without_rewriting_args() -> (

@@ -15,5 +15,6 @@ debug-*.log
 llama_cache
 .smoke-results
 /test-results/
+/build/
 .vscode
 /src/modelglot/assets/macos/modelglot-desktop-*

@@ -21,6 +21,7 @@ $script:UiHeavyCheck = [string][char]0x2714
 $script:UiRule = ([string][char]0x2500) * 54
 $script:UiToneRgb = @{
     accent = @(34, 211, 238)
+    blue   = @(122, 162, 255)
     violet = @(139, 92, 246)
     dim    = @(140, 160, 192)
     white  = @(248, 250, 252)
@@ -30,6 +31,7 @@ $script:UiToneRgb = @{
 }
 $script:UiToneConsole = @{
     accent = "Cyan"
+    blue   = "Blue"
     violet = "Magenta"
     dim    = "DarkGray"
     white  = "White"
@@ -86,6 +88,7 @@ function Write-Step {
 
 function Test-UiColorEnabled {
     if ($env:NO_COLOR) { return $false }
+    if ($env:MODELGLOT_FORCE_COLOR -eq "1") { return $true }
     if ($env:TERM -eq "dumb") { return $false }
     if ([Console]::IsOutputRedirected) { return $false }
     return $true
@@ -93,6 +96,10 @@ function Test-UiColorEnabled {
 
 function Initialize-UiVirtualTerminal {
     if ($null -ne $script:UiVirtualTerminal) { return $script:UiVirtualTerminal }
+    if ($env:MODELGLOT_FORCE_COLOR -eq "1") {
+        $script:UiVirtualTerminal = $true
+        return $script:UiVirtualTerminal
+    }
     $script:UiVirtualTerminal = $false
     try {
         if (-not ("ModelGlot.Ui.Vt" -as [type])) {
