@@ -25,8 +25,6 @@ from modelglot.config.paths import config_dir_path
 if TYPE_CHECKING:
     from winrt.windows.ui.notifications import ToastNotifier
 
-_IDENTITY_REPAIR_TIMEOUT_SECONDS = 30.0
-
 _NIM_MODIFY = 0x00000001
 _NIF_INFO = 0x00000010
 _NIIF_INFO = 0x00000001
@@ -72,7 +70,12 @@ class WindowsDesktopNotifier:
         with self._lock:
             if self._toast_notifier is not None:
                 try:
-                    self._wait_for_identity()
+                    if not self._identity_ready():
+                        logger.info(
+                            "Windows app identity repair is still running; using a balloon"
+                        )
+                        self._notify_branded(notification)
+                        return
                     if not self._toast_enabled():
                         logger.warning(
                             "Windows notifications are disabled for ModelGlot; using a balloon"
@@ -80,6 +83,7 @@ class WindowsDesktopNotifier:
                         self._toast_notifier = None
                     else:
                         self._notify_toast(notification)
+                        logger.info("Displayed a native Windows toast notification")
                         return
                 except Exception:
                     logger.warning(
@@ -88,6 +92,7 @@ class WindowsDesktopNotifier:
                     )
                     self._toast_notifier = None
             self._notify_branded(notification)
+            logger.info("Displayed a Windows notification through the balloon fallback")
 
     @property
     def supports_actions(self) -> bool:
@@ -132,11 +137,11 @@ class WindowsDesktopNotifier:
                 exc_info=True,
             )
 
-    def _wait_for_identity(self) -> None:
+    def _identity_ready(self) -> bool:
+        """Return whether identity repair finished without blocking the tray."""
+
         thread = self._identity_thread
-        if thread is None:
-            return
-        thread.join(_IDENTITY_REPAIR_TIMEOUT_SECONDS)
+        return thread is None or not thread.is_alive()
 
     def _toast_enabled(self) -> bool:
         try:

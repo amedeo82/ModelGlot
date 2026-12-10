@@ -203,9 +203,10 @@ menu-bar icon to open Admin, check the server status, restart the server, check
 for project updates, open the logs folder, or quit. The tray icon carries a
 colored status badge: green while the server runs, amber while it starts,
 stops, or restarts, red when it is stopped, and gray when the state is
-unknown. The status row of the menu repeats the state with a colored circle:
-green, amber, red, or white for an unknown state. A small cyan dot marks a
-pending update. **Check for Updates** runs the
+unknown. The status row of the menu repeats the state with a matching indicator.
+On Windows, native alpha-blended bitmap icons provide the colored status LED and
+branded action glyphs; other platforms use colored text indicators. A small cyan
+dot marks a pending update. **Check for Updates** runs the
 release check in the background and shows the installed and latest stable
 versions in a native notification and in the tray menu. If an update is
 available, ModelGlot asks for confirmation before closing, installing it, and
@@ -222,7 +223,10 @@ Admin UI, and the branded notifications.
 Notifications are branded on every platform: Windows uses a native toast with
 the ModelGlot logo, macOS uses the native `UNUserNotificationCenter` backend
 with the bundle identity, and the portable tray fallback keeps the same wording.
-On Windows the update notification carries **Update now** and **Later** buttons,
+On Windows, a pending app-identity repair never delays a notification: ModelGlot
+uses the branded balloon fallback immediately. Notification backends and failures
+are recorded in `~/.modelglot/logs/server.log`. On Windows the update notification
+carries **Update now** and **Later** buttons,
 and a failed restart notification carries **Open Logs**; the buttons reach the
 running ModelGlot instance through the per-user `modelglot://` protocol, which
 the desktop shell registers automatically. macOS asks for the notification

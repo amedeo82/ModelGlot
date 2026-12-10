@@ -7,6 +7,8 @@ from pathlib import Path
 
 from modelglot.cli.desktop_actions import KNOWN_ACTIONS, parse_action_uri, queue_action
 from modelglot.cli.desktop_assets import export_app_icon
+from modelglot.config.logging_config import configure_logging
+from modelglot.config.paths import server_log_path
 from modelglot.core.windows_dpi import enable_dpi_awareness
 
 _ACTION_ARGUMENT = "--toast-action"
@@ -43,6 +45,7 @@ def launch(argv: Sequence[str] | None = None) -> None:
         print("ModelGlot Desktop is supported on Windows and macOS.", file=sys.stderr)
         raise SystemExit(1)
 
+    configure_logging(server_log_path())
     enable_dpi_awareness()
 
     from modelglot.cli.desktop_tray import launch as launch_tray

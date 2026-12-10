@@ -65,10 +65,10 @@ def state_color(state: TrayIconState) -> str:
 
 
 def status_indicator(state: TrayIconState) -> str:
-    """Return the colored circle shown in front of the status row.
+    """Return the colored circle used when menu bitmaps are unavailable.
 
-    Native menus only render text, so the indicator is a color glyph that the
-    operating system paints with the platform color emoji font.
+    Windows attaches a native bitmap LED instead; other platforms paint this
+    glyph with the platform color emoji font.
     """
 
     return _STATE_INDICATORS[state]

@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import cache
 from typing import Protocol, cast
 
 from loguru import logger
@@ -36,7 +37,15 @@ from modelglot.cli.desktop_tray_icon import (
 from modelglot.cli.desktop_tray_icon import (
     TrayIconState,
     render_tray_icon,
+    state_color,
     status_indicator,
+)
+from modelglot.cli.windows_desktop_menu import (
+    MenuIcon,
+    MenuIconSpec,
+    apply_menu_icons,
+    menu_icon_size,
+    supports_menu_icons,
 )
 from modelglot.cli.windows_desktop_theme import (
     enable_system_theme_menu,
@@ -55,6 +64,17 @@ from modelglot.updater.desktop import confirm_update, launch_update
 
 _PULSE_INTERVAL_SECONDS = 0.5
 _ACTION_POLL_INTERVAL_SECONDS = 0.25
+_MENU_GLYPHS: dict[str, str] = {
+    "brand": "◆",
+    "open_admin": "⌂",
+    "check_status": "⟳",
+    "restart": "⇄",
+    "check_updates": "↓",
+    "open_logs": "≡",
+    "quit": "⏻",
+}
+_MENU_ICON_COLOR = "#ffffff"
+_MENU_ICON_DIM_COLOR = "#a6a6a6"
 
 
 class _MacOSOperationQueue(Protocol):
@@ -71,6 +91,51 @@ class _AppKit(Protocol):
 
 def _noop_action(_icon: Icon, _item: MenuItem) -> None:
     return None
+
+
+@cache
+def _use_menu_icons() -> bool:
+    """Return whether the native menu draws the branded icons itself."""
+
+    return supports_menu_icons()
+
+
+def _menu_text(key: str, text: str) -> str:
+    """Return the label of one menu entry, with its glyph when needed."""
+
+    if _use_menu_icons():
+        return text
+    return f"{_MENU_GLYPHS[key]} {text}"
+
+
+def _status_text(indicator: str, message: str) -> str:
+    """Return the status row, with its colored indicator when needed."""
+
+    if _use_menu_icons():
+        return message
+    return f"{indicator} {message}"
+
+
+def _menu_icon_specs(state: TrayIconState) -> tuple[MenuIconSpec, ...]:
+    """Return the icon rendered next to every tray menu entry."""
+
+    return (
+        MenuIconSpec(
+            "ModelGlot",
+            MenuIcon(glyph=_MENU_GLYPHS["brand"], color=_MENU_ICON_DIM_COLOR),
+        ),
+        MenuIconSpec("Server", MenuIcon(color=state_color(state), filled=True)),
+        MenuIconSpec("Open Admin", MenuIcon(glyph=_MENU_GLYPHS["open_admin"])),
+        MenuIconSpec(
+            "Check Server Status", MenuIcon(glyph=_MENU_GLYPHS["check_status"])
+        ),
+        MenuIconSpec("Restart", MenuIcon(glyph=_MENU_GLYPHS["restart"])),
+        MenuIconSpec(
+            "Check for Updates", MenuIcon(glyph=_MENU_GLYPHS["check_updates"])
+        ),
+        MenuIconSpec("Open Logs", MenuIcon(glyph=_MENU_GLYPHS["open_logs"])),
+        MenuIconSpec("Quit", MenuIcon(glyph=_MENU_GLYPHS["quit"])),
+    )
 
 
 class PystrayDesktopTray:
@@ -108,9 +173,8 @@ class PystrayDesktopTray:
             return self._update_check_completed or self._update_check_active
 
         def restart_text(_item: MenuItem) -> str:
-            return (
-                "⇄ Restarting Server…" if self._restart_active else "⇄ Restart Server"
-            )
+            label = "Restarting Server…" if self._restart_active else "Restart Server"
+            return _menu_text("restart", label)
 
         def update_check_enabled(_item: MenuItem) -> bool:
             return self._update_check_enabled
@@ -126,10 +190,10 @@ class PystrayDesktopTray:
         self._server_status_item = MenuItem(
             server_status_text,
             _noop_action,
-            enabled=False,
+            enabled=True,
         )
         self._update_check_item = MenuItem(
-            "↓ Check for Updates",
+            _menu_text("check_updates", "Check for Updates"),
             self._check_updates,
             enabled=update_check_enabled,
         )
@@ -150,6 +214,8 @@ class PystrayDesktopTray:
             "ModelGlot",
             self._build_menu(),
         )
+        self._update_native_menu: Callable[[], None] = self._icon.update_menu
+        self._icon.update_menu = self._update_menu_and_icons
         self._notifier = create_desktop_notifier(self._icon)
 
     def _build_menu(self) -> Menu:
@@ -157,17 +223,22 @@ class PystrayDesktopTray:
             self._brand_item,
             self._server_status_item,
             Menu.SEPARATOR,
-            MenuItem("⌂ Open Admin", self._open_admin, default=True),
+            MenuItem(
+                _menu_text("open_admin", "Open Admin"), self._open_admin, default=True
+            ),
             Menu.SEPARATOR,
-            MenuItem("⟳ Check Server Status", self._check_status),
+            MenuItem(
+                _menu_text("check_status", "Check Server Status"),
+                self._check_status,
+            ),
             self._restart_item,
             Menu.SEPARATOR,
             self._update_check_item,
             self._update_status_item,
             Menu.SEPARATOR,
-            MenuItem("≡ Open Logs", self._open_logs),
+            MenuItem(_menu_text("open_logs", "Open Logs"), self._open_logs),
             Menu.SEPARATOR,
-            MenuItem("⏻ Quit", self._quit),
+            MenuItem(_menu_text("quit", "Quit"), self._quit),
         )
 
     def run(self, setup: Callable[[], None]) -> None:
@@ -180,6 +251,7 @@ class PystrayDesktopTray:
 
         def ready(icon: Icon) -> None:
             self._apply_native_menu_theme(icon)
+            self._apply_menu_icons()
             icon.visible = True
             setup()
             self._report_last_update()
@@ -611,9 +683,29 @@ class PystrayDesktopTray:
                 )
             else:
                 self._icon.update_menu()
-                flush_menu_themes()
         except Exception:
             logger.exception("Could not refresh the ModelGlot tray menu")
+
+    def _update_menu_and_icons(self) -> None:
+        """Reapply the bitmaps after pystray recreates the native menu."""
+
+        self._update_native_menu()
+        flush_menu_themes()
+        self._apply_menu_icons()
+
+    def _apply_menu_icons(self) -> None:
+        """Render the colored status LED and the branded menu glyphs."""
+
+        if not _use_menu_icons():
+            return
+        with self._update_lock:
+            state = self._tray_state
+        try:
+            handle = _tray_menu_handle(self._icon)
+            size = menu_icon_size(handle or 0)
+            apply_menu_icons(self._icon, _menu_icon_specs(state), size)
+        except Exception:
+            logger.exception("Could not render the ModelGlot tray menu icons")
 
     def _update_menu_on_main_thread(self) -> None:
         with self._update_lock:
@@ -761,7 +853,7 @@ class PystrayDesktopTray:
 def _brand_label() -> str:
     """Return the compact brand row shown at the top of the tray menu."""
 
-    return f"◆ ModelGlot v{_display_version(package_version())}"
+    return _menu_text("brand", f"ModelGlot v{_display_version(package_version())}")
 
 
 def _display_version(version: str) -> str:
@@ -787,14 +879,14 @@ def _update_status_text(result: UpdateCheckResult) -> str:
 def _server_status_text(status: ServerStatus) -> str:
     indicator = status_indicator(_tray_icon_state(status))
     if status is ServerStatus.RUNNING:
-        return f"{indicator} Server running"
+        return _status_text(indicator, "Server running")
     if status is ServerStatus.STARTING:
-        return f"{indicator} Server starting…"
+        return _status_text(indicator, "Server starting…")
     if status is ServerStatus.STOPPING:
-        return f"{indicator} Server stopping…"
+        return _status_text(indicator, "Server stopping…")
     if status is ServerStatus.STOPPED:
-        return f"{indicator} Server stopped"
-    return f"{indicator} Server status unknown"
+        return _status_text(indicator, "Server stopped")
+    return _status_text(indicator, "Server status unknown")
 
 
 def _server_status_message(status: ServerStatus, admin_url: str | None) -> str:

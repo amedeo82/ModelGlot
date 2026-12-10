@@ -95,11 +95,20 @@ def test_macos_installer_mode_is_rejected_on_windows(
 
 
 @pytest.mark.parametrize("auto_started", [False, True])
-def test_desktop_sets_scaling_before_importing_native_tray(
+def test_desktop_configures_logging_and_scaling_before_importing_native_tray(
     monkeypatch: pytest.MonkeyPatch, auto_started: bool
 ) -> None:
     calls = []
     monkeypatch.setattr(desktop_entrypoint.sys, "platform", "win32")
+
+    def configure_logging(_path: Path) -> None:
+        calls.append("logging")
+
+    monkeypatch.setattr(
+        desktop_entrypoint,
+        "configure_logging",
+        configure_logging,
+    )
     monkeypatch.setattr(
         desktop_entrypoint,
         "enable_dpi_awareness",
@@ -115,7 +124,7 @@ def test_desktop_sets_scaling_before_importing_native_tray(
         level: int = 0,
     ):
         if name == "modelglot.cli.desktop_tray":
-            assert calls == ["scaling"]
+            assert calls == ["logging", "scaling"]
 
             def launch(**kwargs: object):
                 assert kwargs == {"auto_started": auto_started}
@@ -126,4 +135,4 @@ def test_desktop_sets_scaling_before_importing_native_tray(
 
     monkeypatch.setattr(builtins, "__import__", import_module)
     desktop_entrypoint.launch(["--auto-started"] if auto_started else [])
-    assert calls == ["scaling", "tray"]
+    assert calls == ["logging", "scaling", "tray"]

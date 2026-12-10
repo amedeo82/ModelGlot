@@ -13,6 +13,7 @@ from PIL import Image
 
 from modelglot.cli.commands import ServerStatus
 from modelglot.cli.desktop_notifications import DesktopIcon, DesktopNotifier
+from modelglot.cli.windows_desktop_menu import supports_menu_icons
 from modelglot.updater.check import UpdateCheckResult, UpdateStatus
 
 if TYPE_CHECKING:
@@ -21,6 +22,19 @@ else:
     desktop_tray = pytest.importorskip("modelglot.cli.desktop_tray")
 
 _ADMIN_URL = "http://127.0.0.1:8000/admin"
+_USE_MENU_ICONS = supports_menu_icons()
+
+
+def _menu_label(glyph: str, text: str) -> str:
+    """Return the menu label, with its glyph when the menu draws the icons."""
+
+    return text if _USE_MENU_ICONS else f"{glyph} {text}"
+
+
+def _status_label(indicator: str, text: str) -> str:
+    """Return the status row, with its indicator when the menu draws the icons."""
+
+    return text if _USE_MENU_ICONS else f"{indicator} {text}"
 
 
 class FakeIcon(DesktopIcon):
@@ -178,6 +192,25 @@ def test_tray_skips_the_system_theme_without_a_native_window(
     assert handles == []
 
 
+def test_every_native_menu_rebuild_reapplies_the_icons(
+    tray: TrayFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    instance, icon = tray
+    applied_after_updates: list[int] = []
+    monkeypatch.setattr(desktop_tray, "flush_menu_themes", lambda: None)
+    monkeypatch.setattr(
+        instance,
+        "_apply_menu_icons",
+        lambda: applied_after_updates.append(icon.update_count),
+    )
+
+    icon.update_menu()
+
+    assert icon.update_count == 1
+    assert applied_after_updates == [1]
+
+
 def test_server_status_uses_native_success_style(tray: TrayFixture) -> None:
     instance, icon = tray
     instance._controller = cast(
@@ -188,8 +221,8 @@ def test_server_status_uses_native_success_style(tray: TrayFixture) -> None:
     instance._check_status(instance._icon, instance._server_status_item)
 
     assert icon.notification_details[0].level is desktop_tray.NotificationLevel.SUCCESS
-    assert instance._server_status_item.text == "🟢 Server running"
-    assert not instance._server_status_item.enabled
+    assert instance._server_status_item.text == _status_label("🟢", "Server running")
+    assert instance._server_status_item.enabled
 
 
 def test_stopped_server_uses_native_warning_style(tray: TrayFixture) -> None:
@@ -207,7 +240,9 @@ def test_stopped_server_uses_native_warning_style(tray: TrayFixture) -> None:
 def test_open_admin_menu_action_opens_admin(tray: TrayFixture) -> None:
     instance, icon = tray
     menu = instance._build_menu()
-    admin_action = next(item for item in menu if item.text == "⌂ Open Admin")
+    admin_action = next(
+        item for item in menu if item.text == _menu_label("⌂", "Open Admin")
+    )
 
     admin_action(icon)
 
@@ -218,7 +253,7 @@ def test_open_admin_menu_action_opens_admin(tray: TrayFixture) -> None:
 def test_quit_menu_action_stops_desktop(tray: TrayFixture) -> None:
     instance, icon = tray
     menu = instance._build_menu()
-    quit_action = next(item for item in menu if item.text == "⏻ Quit")
+    quit_action = next(item for item in menu if item.text == _menu_label("⏻", "Quit"))
 
     quit_action(icon)
 
@@ -247,7 +282,9 @@ def test_open_logs_menu_action_opens_the_logs_folder(
         record,
     )
     menu = instance._build_menu()
-    logs_action = next(item for item in menu if item.text == "≡ Open Logs")
+    logs_action = next(
+        item for item in menu if item.text == _menu_label("≡", "Open Logs")
+    )
 
     logs_action(icon)
 
@@ -275,7 +312,9 @@ def test_open_logs_failure_reports_an_error(
 
     monkeypatch.setattr(desktop_tray, "open_in_file_manager", fail)
     menu = instance._build_menu()
-    logs_action = next(item for item in menu if item.text == "≡ Open Logs")
+    logs_action = next(
+        item for item in menu if item.text == _menu_label("≡", "Open Logs")
+    )
 
     logs_action(icon)
 
@@ -288,12 +327,14 @@ def test_open_logs_failure_reports_an_error(
 def test_status_menu_action_updates_visible_status_row(tray: TrayFixture) -> None:
     instance, icon = tray
     menu = instance._build_menu()
-    status_action = next(item for item in menu if item.text == "⟳ Check Server Status")
+    status_action = next(
+        item for item in menu if item.text == _menu_label("⟳", "Check Server Status")
+    )
 
     status_action(icon)
 
-    assert instance._server_status_item.text == "🟢 Server running"
-    assert not instance._server_status_item.enabled
+    assert instance._server_status_item.text == _status_label("🟢", "Server running")
+    assert instance._server_status_item.enabled
     assert icon.notifications == [
         (f"Server running — Admin on {_ADMIN_URL}", "ModelGlot"),
     ]
@@ -302,10 +343,10 @@ def test_status_menu_action_updates_visible_status_row(tray: TrayFixture) -> Non
 @pytest.mark.parametrize(
     ("status", "expected"),
     [
-        (ServerStatus.RUNNING, "🟢 Server running"),
-        (ServerStatus.STARTING, "🟡 Server starting…"),
-        (ServerStatus.STOPPING, "🟡 Server stopping…"),
-        (ServerStatus.STOPPED, "🔴 Server stopped"),
+        (ServerStatus.RUNNING, _status_label("🟢", "Server running")),
+        (ServerStatus.STARTING, _status_label("🟡", "Server starting…")),
+        (ServerStatus.STOPPING, _status_label("🟡", "Server stopping…")),
+        (ServerStatus.STOPPED, _status_label("🔴", "Server stopped")),
     ],
 )
 def test_server_status_text_reflects_each_lifecycle_state(
@@ -325,12 +366,12 @@ def test_status_sync_updates_visible_status_row_when_state_changes(
     instance._controller = cast(desktop_tray.DesktopController, controller)
 
     instance._sync_server_status()
-    assert instance._server_status_item.text == "🔴 Server stopped"
+    assert instance._server_status_item.text == _status_label("🔴", "Server stopped")
 
     controller.status = ServerStatus.RUNNING
     instance._sync_server_status()
 
-    assert instance._server_status_item.text == "🟢 Server running"
+    assert instance._server_status_item.text == _status_label("🟢", "Server running")
     assert icon.update_count == 2
 
 
@@ -380,12 +421,12 @@ def test_run_starts_status_watcher_and_reports_live_server_state(
 
     deadline = time.monotonic() + 2
     while (
-        instance._server_status_item.text != "🟢 Server running"
+        instance._server_status_item.text != _status_label("🟢", "Server running")
         and time.monotonic() < deadline
     ):
         time.sleep(0.01)
 
-    assert instance._server_status_item.text == "🟢 Server running"
+    assert instance._server_status_item.text == _status_label("🟢", "Server running")
     assert icon.visible is True
     assert instance._status_thread is not None
 
@@ -397,13 +438,15 @@ def test_run_starts_status_watcher_and_reports_live_server_state(
 def test_restart_menu_action_updates_visible_status_row(tray: TrayFixture) -> None:
     instance, icon = tray
     menu = instance._build_menu()
-    restart_action = next(item for item in menu if item.text == "⇄ Restart Server")
+    restart_action = next(
+        item for item in menu if item.text == _menu_label("⇄", "Restart Server")
+    )
 
     restart_action(icon)
     assert instance._restart_thread is not None
     instance._restart_thread.join(2)
 
-    assert instance._server_status_item.text == "🟢 Server running"
+    assert instance._server_status_item.text == _status_label("🟢", "Server running")
     assert cast(Mock, instance._controller.restart_server).call_count == 1
     assert icon.notifications == [
         ("Restarting the ModelGlot server…", "ModelGlot"),
@@ -456,7 +499,7 @@ def test_concurrent_restart_clicks_start_only_one_restart(
     assert entered.wait(1)
     instance._restart_server(instance._icon, instance._server_status_item)
 
-    assert instance._restart_item.text == "⇄ Restarting Server…"
+    assert instance._restart_item.text == _menu_label("⇄", "Restarting Server…")
     assert not instance._restart_item.enabled
     release.set()
     first.join(2)
@@ -1121,22 +1164,22 @@ def test_tray_menu_exposes_compact_branded_status_and_actions(
 
     assert labels == [
         instance._brand_item.text,
-        "🟢 Server running",
+        _status_label("🟢", "Server running"),
         "- - - -",
-        "⌂ Open Admin",
+        _menu_label("⌂", "Open Admin"),
         "- - - -",
-        "⟳ Check Server Status",
-        "⇄ Restart Server",
+        _menu_label("⟳", "Check Server Status"),
+        _menu_label("⇄", "Restart Server"),
         "- - - -",
-        "↓ Check for Updates",
+        _menu_label("↓", "Check for Updates"),
         "- - - -",
-        "≡ Open Logs",
+        _menu_label("≡", "Open Logs"),
         "- - - -",
-        "⏻ Quit",
+        _menu_label("⏻", "Quit"),
     ]
-    assert instance._brand_item.text.startswith("◆ ModelGlot v")
+    assert instance._brand_item.text.startswith(_menu_label("◆", "ModelGlot v"))
     assert not instance._brand_item.enabled
-    assert not instance._server_status_item.enabled
+    assert instance._server_status_item.enabled
     assert instance._update_check_item.enabled is True
     assert not instance._update_status_item.enabled
     assert instance._restart_item.enabled is True

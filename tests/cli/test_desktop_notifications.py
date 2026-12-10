@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 from typing import Protocol, cast, override
+from unittest.mock import Mock
 
 import pytest
 
@@ -186,6 +187,31 @@ def test_windows_notifier_falls_back_when_native_balloon_fails() -> None:
     )
 
     assert icon.notifications == [("Fallback.", "ModelGlot — Error")]
+
+
+def test_windows_notifier_does_not_wait_for_identity_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    icon = FakeWindowsIcon()
+    notifier = WindowsDesktopNotifier(icon, enable_toast=False)
+    identity_thread = Mock()
+    identity_thread.is_alive.return_value = True
+    identity_thread.join.side_effect = AssertionError(
+        "The tray callback must not wait for identity repair"
+    )
+    monkeypatch.setattr(notifier, "_identity_thread", identity_thread)
+    monkeypatch.setattr(notifier, "_toast_notifier", object())
+
+    notifier.notify(
+        DesktopNotification(
+            title="ModelGlot",
+            message="Server is running.",
+            level=NotificationLevel.SUCCESS,
+        )
+    )
+
+    assert icon.messages[0][2]["szInfo"] == "Server is running."
+    identity_thread.join.assert_not_called()
 
 
 @pytest.mark.skipif(

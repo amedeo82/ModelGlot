@@ -119,8 +119,8 @@
 
   <h2><span class="num">1</span> LED colorati: cosa è fattibile</h2>
   <div class="card">
-    <p class="lead" style="margin-top:0"><b>Vincolo tecnico.</b> Il menù è costruito con <span class="tag">pystray</span>, che espone solo <b>voci di testo</b>: non esiste un'immagine per singola voce e non si può colorare il testo di una voce. I glifi geometrici (<span class="tag">● ◌ ○</span>) restano quindi monocromatici dentro il menù.</p>
-    <p class="lead"><b>Soluzione nel menu.</b> La riga di stato apre con un <b>glifo colorato Unicode</b> (<span class="tag">🟢 🟡 🔴 ⚪</span>): il motore testuale del sistema lo dipinge con il font emoji a colori, quindi il LED resta colorato dentro il menù nativo su Windows, macOS e Linux. Il glifo è un'approssimazione della palette di brand.</p>
+    <p class="lead" style="margin-top:0"><b>Vincolo tecnico.</b> I descrittori del menù esposti da <span class="tag">pystray</span> contengono solo <b>testo</b> e non permettono di colorare una singola voce. Su Windows, però, l'<span class="tag">HMENU</span> nativo accetta una bitmap per voce tramite <span class="tag">SetMenuItemInfoW</span> e <span class="tag">hbmpItem</span>.</p>
+    <p class="lead"><b>Soluzione nel menu.</b> Su Windows <span class="tag">windows_desktop_menu.py</span> disegna il LED di stato e i glifi delle azioni come <b>DIB a 32 bit con alpha pre-moltiplicato</b>, usando i colori esatti della palette. Le bitmap vengono riapplicate dopo ogni <span class="tag">update_menu()</span>, perché pystray distrugge e ricrea l'<span class="tag">HMENU</span> anche dopo l'attivazione di una voce. Su macOS e Linux restano gli indicatori testuali Unicode (<span class="tag">🟢 🟡 🔴 ⚪</span>).</p>
     <p class="lead"><b>Colore esatto sull'icona.</b> Il colore vero vive sull'<b>icona della tray</b>, che è un'immagine PIL che possiamo rigenerare: un badge circolare in basso a destra, ridisegnato a ogni cambio di stato (già esiste il watcher che rileva il cambio ogni 250&nbsp;ms).</p>
     <ul class="lead" style="margin-bottom:0">
       <li><b>Verde</b> pieno — server running.</li>
@@ -198,7 +198,7 @@
           </div>
         </div>
       </div>
-      <div class="cap">La riga di stato usa un glifo colorato (<span class="tag">🟢</span>), il colore esatto di brand resta sull'icona tray.</div>
+      <div class="cap">Su Windows la riga di stato usa un LED bitmap con il colore esatto di brand; lo stesso colore resta sul badge dell'icona tray.</div>
     </div>
   </div>
 
@@ -350,6 +350,8 @@
       <li><b>Fase 3 — implementata.</b> Toast Windows con pulsanti <b>Update now / Later</b> e <b>Open Logs</b> (<span class="tag">windows_desktop_notifications.py</span>), inoltro cross-process tramite protocollo <span class="tag">modelglot://</span> e mailbox in <span class="tag">desktop_actions.py</span>, backend macOS <span class="tag">UNUserNotificationCenter</span> (<span class="tag">macos_desktop_notifications.py</span>) con richiesta di autorizzazione in contesto.</li>
       <li><b>Limite noto:</b> i pulsanti nativi restano disponibili solo su Windows; su macOS l'offerta di aggiornamento passa dal dialog modale nativo.</li>
       <li><b>Tema del menù.</b> Il menù è nativo, quindi segue il tema chiaro/scuro del sistema operativo e non il tema dark di ModelGlot: su Windows <span class="tag">windows_desktop_theme.py</span> abilita la modalità app scura (ordinale 135 di <span class="tag">uxtheme</span>) e marca la finestra del tray come theme-aware, su macOS segue l'aspetto di sistema. Il tema dark di ModelGlot resta su icona, Admin UI e notifiche.</li>
+      <li><b>Icone persistenti nel menù Windows.</b> <span class="tag">windows_desktop_menu.py</span> applica bitmap alpha-blended a tutte le voci e <span class="tag">desktop_tray.py</span> le ripristina dopo ogni rebuild automatico di pystray, inclusi quelli successivi ai click.</li>
+      <li><b>Feedback immediato delle azioni.</b> Le notifiche Windows non attendono il thread di riparazione dell'identità: se è ancora attivo usano subito il balloon brandizzato. Il backend scelto e gli errori vengono registrati nel log desktop, configurato prima dell'avvio del tray.</li>
     </ul>
   </div>
 
