@@ -91,6 +91,7 @@ def test_status_led_corners_stay_transparent() -> None:
     assert corner[3] == 0
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows menu icons")
 def test_glyph_icons_are_not_empty() -> None:
     image = render_menu_icon(MenuIcon(glyph="⏻"), 32)
 

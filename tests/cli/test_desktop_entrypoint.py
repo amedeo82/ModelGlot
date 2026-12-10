@@ -1,5 +1,7 @@
 """Forwarding of desktop notification actions to the running desktop shell."""
 
+import sys
+
 import pytest
 
 from modelglot.cli import desktop_entrypoint
@@ -45,10 +47,7 @@ def test_action_forwarding_never_starts_the_tray(
     queued: list[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(_auto_started: bool) -> None:
-        raise AssertionError("the tray must not start for a forwarded action")
-
-    monkeypatch.setattr("modelglot.cli.desktop_tray.launch", fail)
+    monkeypatch.setitem(sys.modules, "modelglot.cli.desktop_tray", None)
 
     desktop_entrypoint.launch(("modelglot://open-logs",))
 
