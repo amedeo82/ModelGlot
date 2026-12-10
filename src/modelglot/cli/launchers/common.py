@@ -432,6 +432,7 @@ def run_client_process(
 
     print_launch_header(display_name, stream=sys.stderr)
     print_note(f"starting {display_name}…", stream=sys.stderr)
+    print("", file=sys.stderr)
     process: subprocess.Popen[bytes] | None = None
     try:
         process = subprocess.Popen(command, env=dict(env))

@@ -18,6 +18,7 @@ SERVER_STARTUP_LOCK_FILENAME = "server.startup.lock"
 SERVER_OWNER_LOCK_FILENAME = "server.owner.lock"
 MODELGLOT_TEMP_DIRNAME = "tmp"
 LAUNCHER_TEMP_DIRNAME = "launchers"
+BROWSER_PROFILE_DIRNAME = "browser-profile"
 CODE_STATE_DIRNAME = "code"
 MODELGLOT_DATABASE_FILENAME = "modelglot.db"
 CODE_DATABASE_FILENAME = "code.db"
@@ -58,6 +59,12 @@ def launcher_temp_dir_path() -> Path:
     """Return the base directory for private native launcher configuration."""
 
     return config_dir_path() / MODELGLOT_TEMP_DIRNAME / LAUNCHER_TEMP_DIRNAME
+
+
+def browser_profile_dir_path() -> Path:
+    """Return the private browser profile used for the ModelGlot Admin window."""
+
+    return config_dir_path() / BROWSER_PROFILE_DIRNAME
 
 
 def modelglot_database_path() -> Path:

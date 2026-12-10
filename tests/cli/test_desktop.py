@@ -3,7 +3,7 @@
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -236,12 +236,13 @@ def test_second_desktop_launch_opens_existing_admin_without_new_server() -> None
             desktop, "ServerSupervisor", return_value=mock_supervisor
         ) as supervisor,
         patch.object(desktop, "DesktopController", return_value=controller) as shell,
+        patch.object(desktop, "create_admin_browser", return_value=MagicMock()),
     ):
         controller.run.side_effect = lambda: _start_desktop_from_mock(shell)
         desktop.launch_desktop(MagicMock())
 
     open_admin.assert_called_once_with(settings, stop_event=mock_supervisor.stop_event)
-    supervisor.assert_called_once_with(console_logging=False)
+    supervisor.assert_called_once_with(console_logging=False, admin_browser=ANY)
     mock_supervisor.run.assert_not_called()
     instance_lock.release.assert_not_called()
 
@@ -263,6 +264,7 @@ def test_automatically_started_duplicate_does_not_open_admin(
         patch.object(desktop, "open_admin_when_ready") as open_admin,
         patch.object(desktop, "ServerSupervisor", return_value=mock_supervisor),
         patch.object(desktop, "DesktopController", return_value=controller) as shell,
+        patch.object(desktop, "create_admin_browser", return_value=MagicMock()),
     ):
         controller.run.side_effect = lambda: _start_desktop_from_mock(shell)
         if loser == "existing_server":
@@ -301,6 +303,7 @@ def test_desktop_attaches_to_terminal_server_instead_of_binding_twice(
             desktop, "ServerSupervisor", return_value=mock_supervisor
         ) as supervisor,
         patch.object(desktop, "DesktopController", return_value=controller) as shell,
+        patch.object(desktop, "create_admin_browser", return_value=MagicMock()),
     ):
         controller.run.side_effect = lambda: _start_desktop_from_mock(shell)
 
@@ -313,7 +316,7 @@ def test_desktop_attaches_to_terminal_server_instead_of_binding_twice(
         desktop.launch_desktop(MagicMock())
 
     open_admin.assert_called_once_with(settings, stop_event=mock_supervisor.stop_event)
-    supervisor.assert_called_once_with(console_logging=False)
+    supervisor.assert_called_once_with(console_logging=False, admin_browser=ANY)
     mock_supervisor.run.assert_called_once()
     instance_lock.release.assert_called_once_with()
     controller.quit.assert_called_once_with()
@@ -333,12 +336,13 @@ def test_fresh_desktop_launch_uses_console_free_supervisor() -> None:
         patch.object(desktop, "InterprocessFileLock", return_value=instance_lock),
         patch.object(desktop, "ServerSupervisor", return_value=supervisor) as owner,
         patch.object(desktop, "DesktopController", return_value=controller) as shell,
+        patch.object(desktop, "create_admin_browser", return_value=MagicMock()),
     ):
         tray_factory = MagicMock()
         controller.run.side_effect = lambda: _start_desktop_from_mock(shell)
         desktop.launch_desktop(tray_factory)
 
-    owner.assert_called_once_with(console_logging=False)
+    owner.assert_called_once_with(console_logging=False, admin_browser=ANY)
     assert shell.call_args.args[:2] == (supervisor, tray_factory)
     controller.run.assert_called_once_with()
     instance_lock.release.assert_called_once_with()
@@ -356,11 +360,54 @@ def test_desktop_lock_failure_closes_tray_without_starting_server() -> None:
         patch.object(desktop, "InterprocessFileLock", return_value=instance_lock),
         patch.object(desktop, "ServerSupervisor", return_value=mock_supervisor),
         patch.object(desktop, "DesktopController", return_value=controller) as shell,
+        patch.object(desktop, "create_admin_browser", return_value=MagicMock()),
     ):
         controller.run.side_effect = lambda: _start_desktop_from_mock(shell)
         desktop.launch_desktop(MagicMock())
     controller.quit.assert_called_once()
     mock_supervisor.run.assert_not_called()
+
+
+def test_desktop_quit_closes_the_owned_admin_browser_window() -> None:
+    browser = MagicMock()
+    supervisor = MagicMock()
+    tray = MagicMock()
+
+    def tray_factory(controller: DesktopController) -> MagicMock:
+        return tray
+
+    controller = DesktopController(
+        supervisor, tray_factory, MagicMock(), admin_browser=browser
+    )
+
+    controller.quit()
+
+    supervisor.request_stop.assert_called_once_with()
+    browser.close.assert_called_once_with()
+    tray.stop.assert_called_once_with()
+
+
+def test_desktop_run_closes_the_owned_admin_browser_when_the_tray_stops() -> None:
+    browser = MagicMock()
+    supervisor = MagicMock()
+    tray = MagicMock()
+
+    def run_tray(setup: Callable[[], None]) -> None:
+        return None
+
+    tray.run.side_effect = run_tray
+
+    def tray_factory(controller: DesktopController) -> MagicMock:
+        return tray
+
+    controller = DesktopController(
+        supervisor, tray_factory, MagicMock(), admin_browser=browser
+    )
+
+    controller.run()
+
+    browser.close.assert_called_once_with()
+    tray.stop.assert_called_once_with()
 
 
 def test_version_text_reports_installed_package_version(

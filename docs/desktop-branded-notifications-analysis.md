@@ -1,18 +1,20 @@
 # Desktop Branded Notifications Analysis
 
-Status: partially implemented
-Date: 2026-11-15; aligned with `custom/main` on 2026-11-16
+Status: implemented for Windows and macOS
+Date: 2026-11-15; aligned with `custom/main` on 2026-11-16; completed on 2026-12-08
 Scope: `modelglot` on branch `custom/main`
 Audience: maintainers and contributors
 
 This document preserves the original analysis of desktop notification branding and records
-which parts are now implemented. The Windows path is implemented; the macOS-specific
-`UNUserNotificationCenter` backend and its authorization flow remain unimplemented.
+which parts are now implemented. The Windows path is implemented, including native toast
+action buttons; the macOS-specific `UNUserNotificationCenter` backend and its
+authorization flow are implemented as well.
 
-The Windows implementation now uses the shared semantic notifier contract, a WinRT toast
-backend with a branded Win32 balloon fallback, a stable application identity, and tray-owned
-notification state. macOS still uses the portable `pystray` fallback. The design and open
-decisions below therefore apply primarily to the remaining macOS work.
+The Windows implementation uses the shared semantic notifier contract, a WinRT toast backend
+with a branded Win32 balloon fallback, a stable application identity, and tray-owned
+notification state. macOS uses the native `UNUserNotificationCenter` backend with the
+bundle identity and falls back to the portable `pystray` notifier only when the native
+framework or the app bundle is unavailable.
 
 Related: [`../CONTRIBUTING.md`](../CONTRIBUTING.md) for the quality gate that any
 implementation of this analysis must satisfy.
@@ -30,22 +32,26 @@ The current Windows implementation no longer sends notifications directly throug
 `pystray.Icon.notify()`:
 
 - `src/modelglot/cli/desktop_notifications.py` defines the semantic
-  `DesktopNotifier` contract, notification levels, and the portable fallback;
+  `DesktopNotifier` contract, notification levels, optional native action buttons, and the
+  portable fallback;
 - `src/modelglot/cli/windows_desktop_notifications.py` implements WinRT toasts with
-  the branded logo, a Win32 balloon fallback with `hBalloonIcon` and native severity flags,
-  and registration of the stable application identity;
+  the branded logo, native action buttons, a Win32 balloon fallback with `hBalloonIcon` and
+  native severity flags, and registration of the stable application identity;
+- `src/modelglot/cli/macos_desktop_notifications.py` implements the native
+  `UNUserNotificationCenter` backend with explicit authorization handling;
+- `src/modelglot/cli/desktop_actions.py` routes notification actions to the running
+  desktop instance across processes;
 - `src/modelglot/cli/desktop_tray.py` owns notification state and maps server,
   version, update, and restart outcomes to semantic levels;
 - the Windows installer writes the stable application identity to both shortcuts.
 
-macOS still uses the portable `pystray` fallback. It does not yet use
-`UNUserNotificationCenter`, does not request notification authorization explicitly, and
-does not guarantee bundle-backed notification branding.
+macOS notifications now use `UNUserNotificationCenter`, request notification authorization
+explicitly and in context, and use the ModelGlot bundle identity. When PyObjC or the app
+bundle is unavailable, the portable `pystray` fallback keeps the same wording.
 
 The mutable-`MenuItem` issue reported in the original analysis is resolved: the tray reads
 dynamic text and enabled state through constructor callables and refreshes its modelglot-owned
-menu state. The remaining work is the macOS native backend and final platform-specific
-acceptance coverage.
+menu state. The remaining work is platform-specific acceptance coverage on real hardware.
 
 ---
 
@@ -175,11 +181,14 @@ by `_create_icon()` at `src/modelglot/cli/desktop_tray.py:337`.
 
 The menu currently contains:
 
+- a compact brand row with the installed version;
+- a dynamic server-status row;
 - Open Admin;
 - Check Server Status;
-- Check for Updates;
-- a dynamic update-status row;
 - Restart Server;
+- Check for Updates;
+- a dynamic update-status row, visible after the first update check;
+- Open Logs;
 - Quit.
 
 Menu changes are performed by changing modelglot-owned state and calling
@@ -187,6 +196,26 @@ Menu changes are performed by changing modelglot-owned state and calling
 queue at `src/modelglot/cli/desktop_tray.py:131`, which is required because
 `pystray` creates native AppKit menu state. The current implementation uses the semantic
 notifier contract and no longer calls `Icon.notify()` directly.
+
+Because every supported tray backend renders text-only menu items, the colored status
+indicator lives in the tray image itself. `src/modelglot/cli/desktop_tray_icon.py` renders
+the branded artwork with a status badge in the lower-right corner — green for running,
+amber for starting, stopping, and restarting, red for stopped, gray for unknown — and a
+cyan dot while an update is available. `PystrayDesktopTray` repaints the icon whenever
+the observed status changes, and the same macOS main-queue dispatch protects the icon
+update.
+
+The tray menu is a native menu drawn by the operating system, so it follows the system
+light or dark choice rather than the ModelGlot dark theme. On Windows the shell only
+draws a dark menu when the process selected the dark app mode and the window owning the
+menu is theme aware, so `src/modelglot/cli/windows_desktop_theme.py` opts the tray window
+in at startup and flushes the cached menu themes after every menu rebuild. Windows 11
+24H2 and later no longer export the `uxtheme` dark-mode entry points by name, so the
+module resolves them by their stable ordinals (`SetPreferredAppMode` 135,
+`AllowDarkModeForWindow` 133, `FlushMenuThemes` 136) and falls back to the documented
+`DWMWA_USE_IMMERSIVE_DARK_MODE` window attribute. On macOS the menu bar follows the
+system appearance natively. The ModelGlot dark theme therefore stays on the surfaces
+ModelGlot draws itself: the tray image, the Admin UI, and the branded notifications.
 
 ### 3.3 Original notification path
 
@@ -288,7 +317,7 @@ notification backend uses that same identity for `CreateToastNotifier(AUMID)` an
 `SetCurrentProcessExplicitAppUserModelID(AUMID)`. The identity is no longer dependent on
 the `uv` launcher path.
 
-### 4.4 macOS does not use the native notification framework
+### 4.4 macOS now uses the native notification framework — resolved
 
 The installed `pystray` 0.19.5 Darwin backend does implement `_notify()`. It shells out
 to `osascript -e 'display notification ...'`. Therefore, the claim that macOS calls
@@ -296,7 +325,7 @@ necessarily terminate with `NotImplementedError` is not correct for the installe
 dependency; the source contains a concrete `_notify()` implementation and no
 `NotImplementedError` in that backend.
 
-The real limitations of that path are different:
+The real limitations of that path were:
 
 - it is not `UNUserNotificationCenter`;
 - it does not use the ModelGlot bundle identity or bundle icon;
@@ -305,9 +334,12 @@ The real limitations of that path are different:
   notification content;
 - it does not provide modelglot-controlled authorization-state handling.
 
-Native macOS notifications remain the recommended implementation, but the migration
-rationale must be based on branding, identity, and control rather than on an incorrect
-`NotImplementedError` claim.
+`src/modelglot/cli/macos_desktop_notifications.py` resolves them. The backend requests
+`UNAuthorizationOptionAlert` only when the authorization state is still undetermined,
+adds a `UNMutableNotificationContent` request to the shared notification center, and
+uses the ModelGlot bundle identity and icon. A denied authorization is logged and
+skipped instead of being bypassed through AppleScript, and the portable fallback is
+used only when PyObjC or the app bundle is unavailable.
 
 ### 4.5 `pystray.MenuItem` is immutable
 
@@ -335,13 +367,13 @@ reported pre-notification failure.
 
 | Capability | Windows current path | Windows native option | macOS current path | macOS native option |
 | --- | --- | --- | --- | --- |
-| Branded notification icon | Yes: WinRT logo or `hBalloonIcon` | Yes | No reliable ModelGlot identity | Yes: bundle identity/icon |
+| Branded notification icon | Yes: WinRT logo or `hBalloonIcon` | Yes | Yes: bundle identity/icon | Yes: bundle identity/icon |
 | Stable application identity | Yes: explicit AUMID | Yes | Bundle only when launched from `.app` | Yes: bundle identifier |
-| Informative severity | Exact with Win32 balloon; approximate with WinRT toast | Yes | No | Application-level mapping |
-| Notification Center history | Yes through WinRT toast | Yes | Via `osascript` | Yes |
-| Permission/policy handling | OS-managed plus notifier state | Yes | Implicit | Explicit `UNAuthorizationStatus` |
-| Works without `pystray` | Yes for the notifier adapter | Yes | No for the portable fallback | Yes |
-| Additional runtime dependency | WinRT projections on Windows | WinRT projections on Windows | Existing `pystray` stack | `pyobjc-framework-UserNotifications` |
+| Informative severity | Exact with Win32 balloon; approximate with WinRT toast | Yes | Application-level mapping | Application-level mapping |
+| Notification Center history | Yes through WinRT toast | Yes | Yes through `UNUserNotificationCenter` | Yes |
+| Permission/policy handling | OS-managed plus notifier state | Yes | Explicit `UNAuthorizationStatus` | Explicit `UNAuthorizationStatus` |
+| Works without `pystray` | Yes for the notifier adapter | Yes | Yes for the native backend | Yes |
+| Additional runtime dependency | WinRT projections on Windows | WinRT projections on Windows | `pyobjc-framework-UserNotifications` | `pyobjc-framework-UserNotifications` |
 
 ### 5.1 Windows WinRT toast
 
@@ -356,6 +388,13 @@ A WinRT desktop toast can provide:
 The implementation uses the AUMID overload of `CreateToastNotifier`. The current
 process also sets its explicit AUMID with
 `SetCurrentProcessExplicitAppUserModelID` for consistent identity.
+
+Toast actions are rendered as `<action activationType="protocol">` buttons. The
+per-user `modelglot://` protocol is registered at runtime by
+`src/modelglot/cli/windows_desktop_protocol.py`, and Windows launches the
+installed `modelglot-desktop` command with the action URI. The entrypoint forwards
+the action to the running instance through the mailbox in
+`src/modelglot/cli/desktop_actions.py` and exits without starting a second tray.
 
 Microsoft's 2026 API guidance prefers `AppNotificationManager` for new unpackaged Win32
 applications. That API is delivered through the native Windows App SDK and is not a
@@ -391,14 +430,14 @@ Center behavior. It should be a compatibility path, not the primary branding mec
 5. adding the request to the center.
 
 Apple requires explicit user authorization for alerts, sound, or badge interactions. ModelGlot
-does not need badge behavior. It should request only `alert` and, if the product decision
-requires it, `sound`.
+does not need badge behavior. It requests only `alert`.
 
-The permission prompt should occur in context, such as when the user first selects
-“Check Server Status” or “Check for Updates”, rather than automatically at application
-startup. A denied or disabled notification setting must not break the tray action; the
-menu status should still update and the failure should be logged without exposing
-sensitive details.
+The permission prompt occurs in context, when the first notification is needed, rather
+than automatically at application startup. A denied or disabled notification setting does
+not break the tray action; the menu status still updates and the failure is logged without
+exposing sensitive details. The macOS backend does not use native action buttons: the
+`UNUserNotificationCenter` response delegate would have to own the AppKit run loop, so the
+action buttons remain a Windows-only capability.
 
 ---
 
@@ -409,21 +448,32 @@ sensitive details.
 The desktop CLI layer now owns this semantic notification contract:
 
 ```python
-class NotificationLevel(Enum):
+class NotificationLevel(StrEnum):
     INFO = "info"
     SUCCESS = "success"
     WARNING = "warning"
     ERROR = "error"
 
 
+class DesktopNotificationAction(NamedTuple):
+    id: str
+    label: str
+
+
+class DesktopNotification(NamedTuple):
+    title: str
+    message: str
+    level: NotificationLevel = NotificationLevel.INFO
+    actions: tuple[DesktopNotificationAction, ...] = ()
+
+
 class DesktopNotifier(Protocol):
-    def notify(
-        self,
-        title: str,
-        message: str,
-        *,
-        level: NotificationLevel = NotificationLevel.INFO,
-    ) -> None: ...
+    @property
+    def supports_actions(self) -> bool: ...
+
+    def notify(self, notification: DesktopNotification) -> None: ...
+
+    def close(self) -> None: ...
 ```
 
 The exact module layout should preserve import-boundary rules and avoid importing
@@ -435,15 +485,16 @@ Recommended responsibilities:
 | --- | --- |
 | `desktop_tray.py` | tray/menu lifecycle and update-check orchestration |
 | shared notification module | semantic levels, payloads, platform factory, fallback behavior |
-| Windows adapter | AUMID, WinRT toast, Win32 balloon fallback, icon lifetime |
+| Windows adapter | AUMID, WinRT toast, toast actions, Win32 balloon fallback, icon lifetime |
 | macOS adapter | authorization, `UNUserNotificationCenter`, bundle identity validation |
+| `desktop_actions.py` | action identifiers, action URIs, cross-process action mailbox |
 | `desktop_assets.py` | packaged asset access and stable exported asset paths |
 
-### 6.2 Keep `pystray` for the tray only — implemented for Windows
+### 6.2 Keep `pystray` for the tray only — implemented for Windows and macOS
 
-The current Windows path satisfies this contract:
+The current Windows and macOS paths satisfy this contract:
 
-- `Icon.notify()` is not called by production code;
+- `Icon.notify()` is not called by production code outside the portable fallback;
 - `Icon.HAS_NOTIFICATION` is not used as a platform capability gate;
 - the tray receives a notifier through constructor injection;
 - a no-op or logging-only notifier is used when native notifications cannot initialize;
@@ -572,10 +623,12 @@ The analysis is implemented successfully when:
 - `Get-StartApps` resolves the registered ModelGlot identity consistently;
 - Windows notifications display the ModelGlot icon through the primary native path;
 - the Win32 balloon fallback displays the ModelGlot icon and native severity flags;
+- Windows toast action buttons reach the running desktop instance through the
+  `modelglot://` protocol and the cross-process action mailbox;
 - macOS bundle notifications use `UNUserNotificationCenter` and the ModelGlot bundle identity;
 - macOS notification authorization is requested only in a user-visible context;
 - update and server-status notifications use semantic levels;
-- the tray never calls `pystray.Icon.notify()` directly;
+- the tray never calls `pystray.Icon.notify()` directly outside the portable fallback;
 - notification failures never terminate the tray or discard menu state;
 - `pystray.MenuItem` remains immutable in code and tests;
 - the focused tests, `ruff`, `ty`, and the complete local CI sequence pass.
@@ -584,15 +637,16 @@ The analysis is implemented successfully when:
 
 ## 10. Open Decisions
 
-The Windows decisions from the original analysis are implemented. The remaining maintainer
-decisions are:
+The Windows and macOS decisions from the original analysis are implemented. The remaining
+maintainer decisions are:
 
-1. **macOS request timing.** Request authorization on the first user-initiated
-   notification action, not at startup.
-2. **macOS sound.** Request alert and sound authorization, but keep the initial
-   implementation quiet unless audible update results are explicitly desired.
-3. **Non-bundle macOS execution.** Retain the existing `pystray`/`osascript` behavior as
-   an explicitly non-branded fallback only if tests show it remains reliable; otherwise
-   report native notifications as unavailable outside the bundle.
-4. **Executable version resources.** Do not modify the `uv` launcher; rely on AUMID,
+1. **macOS request timing.** The authorization request now happens on the first
+   notification that needs it, not at startup.
+2. **macOS sound.** Only `alert` authorization is requested, and notifications stay quiet.
+   Audible update results remain an explicit product decision.
+3. **Non-bundle macOS execution.** The portable `pystray`/`osascript` behavior is retained
+   as an explicitly non-branded fallback when PyObjC or the bundle is unavailable.
+4. **macOS action buttons.** Native macOS action buttons are not implemented: they would
+   require a `UNUserNotificationCenter` response delegate inside the AppKit run loop.
+5. **Executable version resources.** Do not modify the `uv` launcher; rely on AUMID,
    shortcut branding, and notification-owned icon data instead.

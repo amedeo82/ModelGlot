@@ -19,12 +19,21 @@ class NotificationLevel(StrEnum):
 
 
 @dataclass(frozen=True)
+class DesktopNotificationAction:
+    """A native action button attached to a desktop notification."""
+
+    id: str
+    label: str
+
+
+@dataclass(frozen=True)
 class DesktopNotification:
     """Native notification content independent of its platform backend."""
 
     title: str
     message: str
     level: NotificationLevel = NotificationLevel.INFO
+    actions: tuple[DesktopNotificationAction, ...] = ()
 
 
 class DesktopIcon(Protocol):
@@ -50,12 +59,19 @@ class WindowsBalloonIcon(Protocol):
 class DesktopNotifier(Protocol):
     """Display notifications without exposing platform-specific APIs."""
 
+    @property
+    def supports_actions(self) -> bool:
+        """Return whether this backend can render native action buttons."""
+
     def notify(self, notification: DesktopNotification) -> None: ...
 
     def close(self) -> None: ...
 
 
 class _WindowsDesktopNotifier(Protocol):
+    @property
+    def supports_actions(self) -> bool: ...
+
     def notify(self, notification: DesktopNotification) -> None: ...
 
     def close(self) -> None: ...
@@ -67,6 +83,23 @@ class _WindowsDesktopNotifierFactory(Protocol):
 
 class _WindowsDesktopNotificationsModule(Protocol):
     WindowsDesktopNotifier: _WindowsDesktopNotifierFactory
+
+
+class _MacOSDesktopNotifier(Protocol):
+    @property
+    def supports_actions(self) -> bool: ...
+
+    def notify(self, notification: DesktopNotification) -> None: ...
+
+    def close(self) -> None: ...
+
+
+class _MacOSDesktopNotifierFactory(Protocol):
+    def __call__(self, icon: DesktopIcon) -> _MacOSDesktopNotifier: ...
+
+
+class _MacOSDesktopNotificationsModule(Protocol):
+    MacOSDesktopNotifier: _MacOSDesktopNotifierFactory
 
 
 def notification_title(notification: DesktopNotification) -> str:
@@ -89,6 +122,10 @@ class PystrayDesktopNotifier:
     def __init__(self, icon: DesktopIcon) -> None:
         self._icon = icon
 
+    @property
+    def supports_actions(self) -> bool:
+        return False
+
     def notify(self, notification: DesktopNotification) -> None:
         self._icon.notify(notification.message, notification_title(notification))
 
@@ -105,4 +142,10 @@ def create_desktop_notifier(icon: DesktopIcon) -> DesktopNotifier:
             importlib.import_module("modelglot.cli.windows_desktop_notifications"),
         )
         return module.WindowsDesktopNotifier(icon)
+    if sys.platform == "darwin":
+        module = cast(
+            _MacOSDesktopNotificationsModule,
+            importlib.import_module("modelglot.cli.macos_desktop_notifications"),
+        )
+        return module.MacOSDesktopNotifier(icon)
     return PystrayDesktopNotifier(icon)

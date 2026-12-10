@@ -22,8 +22,8 @@ MODELGLOT_COMMANDS = (
     "modelglot-agy",
     "modelglot-doctor",
     "modelglot-optimizers",
+    "modelglot-cleanup",
     "modelglot-update",
-    "modelglot-init",
 )
 
 
@@ -199,6 +199,21 @@ exit 0
 """,
     )
 
+    _write_executable(
+        tool_bin / "modelglot-cleanup",
+        """#!/bin/sh
+echo "cleanup:$*" >> "$CALL_LOG"
+if [ "$FAIL_STEP" = "cleanup-run" ]; then
+    echo "simulated component cleanup failure" >&2
+    exit 48
+fi
+if [ "$1" = "run" ]; then
+    printf 'delete-path\t%s\n' "$HOME/.local/bin/modelglot-agent" >> "$HOME/.modelglot/teardown.txt"
+fi
+exit 0
+""",
+    )
+
     _write_executable(bin_dir / "claude", "#!/bin/sh\nexit 0\n")
     _write_executable(bin_dir / "codex", "#!/bin/sh\nexit 0\n")
     _write_executable(bin_dir / "pi", "#!/bin/sh\nexit 0\n")
@@ -255,7 +270,7 @@ if [ "${1:-}" = "tool" ] && [ "${2:-}" = "uninstall" ]; then
         printf 'Tool `%s` is not installed\n' "${3:-}" >&2
         exit 2
     fi
-    for name in modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-update modelglot-init; do
+    for name in modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-update modelglot-cleanup; do
         /bin/rm -f "$FAKE_TOOL_BIN/$name"
     done
     echo "Uninstalled ${3:-}"
@@ -388,6 +403,7 @@ def test_uninstall_sh_removes_only_modelglot_and_preserves_upstream(
         "uv:tool dir --bin",
         "doctor:--disconnect-integrations",
         "optimizers:remove",
+        "cleanup:run --defer uv",
         "uv:tool uninstall modelglot",
         f"rm:-f {posix_uninstall_harness.home / 'Desktop' / 'ModelGlot.app'}",
         f"rm:-rf {posix_uninstall_harness.home / 'Applications' / 'ModelGlot.app'}",
@@ -502,6 +518,45 @@ def test_uninstall_sh_blocks_purge_when_component_removal_fails(
     assert "optimizers:remove" in posix_uninstall_harness.calls()
     assert not any(call.startswith("rm:") for call in posix_uninstall_harness.calls())
     assert "MODELGLOT has been uninstalled." not in result.stdout
+
+
+def test_uninstall_sh_applies_the_deferred_teardown_plan(
+    posix_uninstall_harness: PosixUninstallHarness,
+) -> None:
+    agent_binary = posix_uninstall_harness.bin_dir / "modelglot-agent"
+    agent_binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+
+    result = posix_uninstall_harness.run()
+
+    assert result.returncode == 0, result.stderr
+    assert "cleanup:run --defer uv" in posix_uninstall_harness.calls()
+    assert not agent_binary.exists()
+    assert f"rm:-rf {agent_binary}" in posix_uninstall_harness.calls()
+
+
+def test_uninstall_sh_blocks_purge_when_recorded_component_cleanup_fails(
+    posix_uninstall_harness: PosixUninstallHarness,
+) -> None:
+    result = posix_uninstall_harness.run(fail_step="cleanup-run")
+
+    assert result.returncode != 0
+    assert posix_uninstall_harness.modelglot_home.exists()
+    assert "cleanup:run --defer uv" in posix_uninstall_harness.calls()
+    assert not any(call.startswith("rm:") for call in posix_uninstall_harness.calls())
+    assert "MODELGLOT has been uninstalled." not in result.stdout
+
+
+def test_uninstall_sh_keeps_recorded_components_when_keep_components_is_set(
+    posix_uninstall_harness: PosixUninstallHarness,
+) -> None:
+    result = posix_uninstall_harness.run("--keep-components")
+
+    assert result.returncode == 0, result.stderr
+    assert "Keeping the components ModelGlot installed." in result.stdout
+    assert not any(
+        call.startswith("cleanup:") for call in posix_uninstall_harness.calls()
+    )
+    assert not posix_uninstall_harness.modelglot_home.exists()
 
 
 def test_uninstall_sh_does_not_purge_when_tool_and_cleanup_helper_are_absent(
@@ -706,6 +761,7 @@ class PowerShellUninstallHarness:
         dry_run: bool = False,
         keep_integrations: bool = False,
         keep_optimizers: bool = False,
+        keep_components: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         uv = self.bin_dir / "uv.cmd"
         if not include_uv and uv.exists():
@@ -730,6 +786,7 @@ class PowerShellUninstallHarness:
                 "UNINSTALL_DRY_RUN": "1" if dry_run else "0",
                 "UNINSTALL_KEEP_INTEGRATIONS": "1" if keep_integrations else "0",
                 "UNINSTALL_KEEP_OPTIMIZERS": "1" if keep_optimizers else "0",
+                "UNINSTALL_KEEP_COMPONENTS": "1" if keep_components else "0",
             },
         )
 
@@ -808,6 +865,19 @@ if "%FAIL_STEP%"=="optimizers-remove" (
 )
 exit /b 0
 """,
+        encoding="utf-8",
+    )
+    (tool_bin / "modelglot-cleanup.cmd").write_text(
+        "@echo off\n"
+        'echo cleanup:%*>>"%CALL_LOG%"\n'
+        'if "%FAIL_STEP%"=="cleanup-run" (\n'
+        "    echo simulated component cleanup failure 1>&2\n"
+        "    exit /b 58\n"
+        ")\n"
+        'if "%1"=="run" (\n'
+        '    >"%USERPROFILE%\\.modelglot\\teardown.txt" echo delete-path\t%USERPROFILE%\\.local\\bin\\modelglot-agent.cmd\n'
+        ")\n"
+        "exit /b 0\n",
         encoding="utf-8",
     )
     for name in (
@@ -929,6 +999,9 @@ if ($env:UNINSTALL_KEEP_INTEGRATIONS -eq "1") {
 if ($env:UNINSTALL_KEEP_OPTIMIZERS -eq "1") {
     $uninstallOptions.KeepOptimizers = $true
 }
+if ($env:UNINSTALL_KEEP_COMPONENTS -eq "1") {
+    $uninstallOptions.KeepComponents = $true
+}
 & $installer @uninstallOptions
 """,
         encoding="utf-8",
@@ -982,6 +1055,7 @@ if ($env:UNINSTALL_KEEP_OPTIMIZERS -eq "1") {
             "FAIL_STEP": "",
             "UNINSTALL_DRY_RUN": "0",
             "UNINSTALL_KEEP_INTEGRATIONS": "0",
+            "UNINSTALL_KEEP_COMPONENTS": "0",
         }
     )
     return PowerShellUninstallHarness(
@@ -1065,6 +1139,7 @@ def test_uninstall_ps1_removes_only_modelglot_and_preserves_upstream(
         "uv:tool dir --bin",
         "doctor:--disconnect-integrations",
         "optimizers:remove",
+        "cleanup:run --defer uv",
         "uv:tool uninstall modelglot",
         f"remove:{Path(powershell_uninstall_harness.env['USERPROFILE']) / 'Desktop' / 'ModelGlot.lnk'}",
         f"remove:{Path(powershell_uninstall_harness.env['APPDATA']) / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'ModelGlot.lnk'}",
@@ -1213,6 +1288,47 @@ def test_uninstall_ps1_blocks_purge_when_component_removal_fails(
     assert "MODELGLOT has been uninstalled." not in result.stdout
 
 
+def test_uninstall_ps1_applies_the_deferred_teardown_plan(
+    powershell_uninstall_harness: PowerShellUninstallHarness,
+) -> None:
+    agent_binary = powershell_uninstall_harness.bin_dir / "modelglot-agent.cmd"
+    agent_binary.write_text("@echo off\nexit /b 0\n", encoding="utf-8")
+
+    result = powershell_uninstall_harness.run()
+
+    assert result.returncode == 0, result.stderr
+    assert "cleanup:run --defer uv" in powershell_uninstall_harness.calls()
+    assert not agent_binary.exists()
+    assert f"remove:{agent_binary}" in powershell_uninstall_harness.calls()
+
+
+def test_uninstall_ps1_blocks_purge_when_recorded_component_cleanup_fails(
+    powershell_uninstall_harness: PowerShellUninstallHarness,
+) -> None:
+    result = powershell_uninstall_harness.run(fail_step="cleanup-run")
+
+    assert result.returncode != 0
+    assert powershell_uninstall_harness.modelglot_home.exists()
+    assert "cleanup:run --defer uv" in powershell_uninstall_harness.calls()
+    assert not any(
+        call.startswith("remove:") for call in powershell_uninstall_harness.calls()
+    )
+    assert "MODELGLOT has been uninstalled." not in result.stdout
+
+
+def test_uninstall_ps1_keeps_recorded_components_when_keep_components_is_set(
+    powershell_uninstall_harness: PowerShellUninstallHarness,
+) -> None:
+    result = powershell_uninstall_harness.run(keep_components=True)
+
+    assert result.returncode == 0, result.stderr
+    assert "Keeping the components ModelGlot installed." in result.stdout
+    assert not any(
+        call.startswith("cleanup:") for call in powershell_uninstall_harness.calls()
+    )
+    assert not powershell_uninstall_harness.modelglot_home.exists()
+
+
 def test_uninstall_ps1_does_not_purge_when_tool_and_cleanup_helper_are_absent(
     powershell_uninstall_harness: PowerShellUninstallHarness,
 ) -> None:
@@ -1329,12 +1445,21 @@ def test_uninstallers_guard_running_commands_and_preserve_shared_owners() -> Non
     for text in (shell, powershell):
         for command in MODELGLOT_COMMANDS:
             assert command in text
-        assert "npm uninstall" not in text
+        assert "teardown.txt" in text
+        assert "npm uninstall" in text
         assert "uv self uninstall" not in text
         assert "uv python uninstall" not in text
         assert "is not installed" in text
         assert "no tool" not in text
         assert "nothing to uninstall" not in text
+        for package in (
+            "@anthropic-ai/claude-code",
+            "@openai/codex",
+            "@musistudio/claude-code-router",
+            "opencode-ai",
+            "@deepseek-ai/dsh",
+        ):
+            assert package not in text
         for upstream in (
             "other-cli",
             "other-",

@@ -6,6 +6,7 @@ param(
     [switch] $CuaDriver,
     [switch] $DryRun,
     [switch] $Update,
+    [switch] $Wizard,
     [switch] $Help,
     [Parameter(ValueFromRemainingArguments = $true)]
     [object[]] $RemainingArgs = @()
@@ -46,6 +47,19 @@ $script:UiWordmark = @(
     "#   # #   # #   # #     #     #   # #     #   #   #",
     "#   #  ###  ####  ##### #####  ###  #####  ###    #"
 ) | ForEach-Object { $_ -replace '#', $script:UiBlock }
+$script:UiWordmarkCompact = @(
+    "#   #  ###      #  ###   #     ####  #     ###  #####",
+    "## ## #   #  ## # #   #  #    #   #  #    #   #  #    ",
+    "#   #  ###   ####  ####  ###   ###   ###   ###   ### "
+) | ForEach-Object { $_ -replace '#', $script:UiBlock }
+$script:UiWordmarkAscii = @(
+    " __  __           ___     _____   _        ___    _               _____",
+    "|  \/  |   ___   |   \   | ____| | |      / __|  | |       ___   |_   _|",
+    "| |\/| |  / _ \  | |) |  |  _|   | |     | /  |  | |      / _ \    | |",
+    "| |  | | | (_) | |    \  | |___  | |___  | \__|  | |___  | (_) |   | |",
+    "|_|  |_|  \___/  |___/   |____|  |____|   \___|  |____|   \___/    |_|"
+)
+$script:UiLockupLine = "$([string][char]0x29BF) MODELGLOT $([string][char]0x00B7) local control plane"
 $script:UiSubtitle = "Open-source local control plane for coding agents and AI clients."
 $script:UiMiddleDot = [string][char]0x00B7
 $script:UiRuleShort = ([string][char]0x2500) * 2
@@ -61,6 +75,7 @@ $script:UiGradient = @(
 )
 $script:UiToneRgb = @{
     accent = @(34, 211, 238)
+    blue   = @(122, 162, 255)
     violet = @(139, 92, 246)
     dim    = @(140, 160, 192)
     white  = @(248, 250, 252)
@@ -70,6 +85,7 @@ $script:UiToneRgb = @{
 }
 $script:UiToneConsole = @{
     accent = "Cyan"
+    blue   = "Blue"
     violet = "Magenta"
     dim    = "DarkGray"
     white  = "White"
@@ -111,6 +127,8 @@ $script:PiAvailable = $false
 $script:MuseAvailable = $false
 $script:EnableRtkHeadroom = $RtkHeadroom.IsPresent
 $script:EnableCuaDriver = $CuaDriver.IsPresent
+$script:WizardMode = $Wizard.IsPresent
+$script:ModelGlotOnly = $false
 $script:RtkOwnership = "external"
 $script:HeadroomOwnership = "external"
 $script:CuaOwnership = "external"
@@ -158,8 +176,9 @@ $ModelGlotCommands = @(
     "modelglot-aider",
     "modelglot-agy",
     "modelglot-doctor",
-    "modelglot-update",
-    "modelglot-init"
+    "modelglot-optimizers",
+    "modelglot-cleanup",
+    "modelglot-update"
 )
 
 function Show-Usage {
@@ -176,6 +195,7 @@ Options:
   -CuaDriver             Install the recommended Cua Driver computer use component.
   -Update                Skip when ModelGlot is already this release or newer.
   -DryRun                Print commands without running them.
+  -Wizard                Use the guided multi-select panel for coding agents.
   -Help                  Show this help text.
 "@
 }
@@ -189,6 +209,7 @@ function Write-Step {
 
 function Test-UiColorEnabled {
     if ($env:NO_COLOR) { return $false }
+    if ($env:MODELGLOT_FORCE_COLOR -eq "1") { return $true }
     if ($env:TERM -eq "dumb") { return $false }
     if ([Console]::IsOutputRedirected) { return $false }
     return $true
@@ -196,6 +217,10 @@ function Test-UiColorEnabled {
 
 function Initialize-UiVirtualTerminal {
     if ($null -ne $script:UiVirtualTerminal) { return $script:UiVirtualTerminal }
+    if ($env:MODELGLOT_FORCE_COLOR -eq "1") {
+        $script:UiVirtualTerminal = $true
+        return $script:UiVirtualTerminal
+    }
     $script:UiVirtualTerminal = $false
     try {
         if (-not ("ModelGlot.Ui.Vt" -as [type])) {
@@ -267,8 +292,88 @@ function Write-UiCommand {
     Write-UiText -Text $Text -Tone "dim"
 }
 
-function Write-UiBanner {
-    $versionLabel = if ($ModelGlotInstallVersion) { "v$ModelGlotInstallVersion" } else { "local preview" }
+function Write-UiFragment {
+    param(
+        [Parameter(Mandatory = $true)][string] $Text,
+        [string] $Tone = "accent"
+    )
+
+    if ((-not (Test-UiColorEnabled)) -or (-not (Initialize-UiVirtualTerminal))) {
+        [Console]::Out.Write($Text)
+        return
+    }
+    $rgb = $script:UiToneRgb[$Tone]
+    $escape = [char]27
+    [Console]::Out.Write("$escape[38;2;$($rgb[0]);$($rgb[1]);$($rgb[2])m$Text$escape[0m")
+}
+
+function Write-UiRow {
+    param(
+        [Parameter(Mandatory = $true)][string] $Name,
+        [Parameter(Mandatory = $true)][string] $Status,
+        [string] $Tone = "dim"
+    )
+
+    if ((Test-UiColorEnabled) -and (Initialize-UiVirtualTerminal)) {
+        Write-UiFragment -Text $Name -Tone "white"
+        Write-UiFragment -Text $Status -Tone $Tone
+        [Console]::Out.WriteLine("")
+        return
+    }
+    Write-UiText -Text ($Name + $Status) -Tone $Tone
+}
+
+function Get-UiTerminalWidth {
+    try {
+        $width = $Host.UI.RawUI.WindowSize.Width
+        if ($width -gt 0) { return [int]$width }
+    }
+    catch {
+    }
+    return 80
+}
+
+function Get-UiBannerVariant {
+    $width = Get-UiTerminalWidth
+    if ($width -lt 40) { return "lockup" }
+    if (-not (Test-UiBlockGlyphs)) { return "ascii" }
+    if ($width -lt 70) { return "compact" }
+    return "wordmark"
+}
+
+function Test-UiBlockGlyphs {
+    try {
+        $encoding = [Console]::OutputEncoding
+        if ($null -eq $encoding) { return $true }
+        $encoding.GetString([byte[]](0xE2, 0x96, 0x88))
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+function Write-UiBannerArt {
+    param([Parameter(Mandatory = $true)][string] $Variant)
+
+    if ($Variant -eq "lockup") {
+        Write-UiText -Text $script:UiLockupLine -Tone "accent"
+        return
+    }
+    if ($Variant -eq "ascii") {
+        Write-UiText -Text $script:UiWordmarkAscii[0] -Tone "accent"
+        Write-UiText -Text $script:UiWordmarkAscii[1] -Tone "accent"
+        Write-UiText -Text $script:UiWordmarkAscii[2] -Tone "violet"
+        Write-UiText -Text $script:UiWordmarkAscii[3] -Tone "violet"
+        Write-UiText -Text $script:UiWordmarkAscii[4] -Tone "violet"
+        return
+    }
+    if ($Variant -eq "compact") {
+        Write-UiText -Text $script:UiWordmarkCompact[0] -Tone "accent"
+        Write-UiText -Text $script:UiWordmarkCompact[1] -Tone "blue"
+        Write-UiText -Text $script:UiWordmarkCompact[2] -Tone "violet"
+        return
+    }
     $index = 0
     foreach ($line in $script:UiWordmark) {
         $rgb = $script:UiGradient[$index]
@@ -281,6 +386,11 @@ function Write-UiBanner {
         }
         $index++
     }
+}
+
+function Write-UiBanner {
+    $versionLabel = if ($ModelGlotInstallVersion) { "v$ModelGlotInstallVersion" } else { "local preview" }
+    Write-UiBannerArt -Variant (Get-UiBannerVariant)
     Write-Host ""
     Write-UiText -Text $script:UiSubtitle -Tone "white"
     Write-UiText -Text $script:UiTagline -Tone "dim"
@@ -523,36 +633,153 @@ function Read-CodingAgentSelection {
     return Read-YesNo -Prompt "Install $DisplayName for ${ModelGlotCommand}?"
 }
 
-function Select-CodingAgents {
-    while ($true) {
-        $script:InstallClaudeCode = Read-CodingAgentSelection claude "Claude Code" modelglot-claude
-        $script:InstallCodex = Read-CodingAgentSelection codex Codex modelglot-codex
-        $script:InstallPi = Read-CodingAgentSelection pi Pi modelglot-pi
-        $script:InstallOpenCode = Read-CodingAgentSelection opencode OpenCode modelglot-opencode
-        $script:InstallCline = Read-CodingAgentSelection cline "Cline CLI" modelglot-cline
-        $script:InstallHermes = Read-CodingAgentSelection hermes "Hermes Agent" modelglot-hermes
-        $script:InstallDsh = Read-CodingAgentSelection dsh "DeepSeek Harness" modelglot-dsh
-        $script:InstallGrok = Read-CodingAgentSelection grok "Grok Build" modelglot-grok
-        $script:InstallMuse = Read-CodingAgentSelection muse "Muse Code" modelglot-muse
-        $script:InstallAider = Read-CodingAgentSelection aider Aider modelglot-aider
-        $script:InstallAgy = Read-CodingAgentSelection agy "Antigravity CLI" modelglot-agy
+function Invoke-CodingAgentWizard {
+    $agents = @(
+        [pscustomobject]@{ Id = "claude"; Label = "Claude Code"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "codex"; Label = "Codex"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "pi"; Label = "Pi"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "opencode"; Label = "OpenCode"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "cline"; Label = "Cline CLI"; Requirement = "richiede npm"; RequirementShort = "richiede npm" },
+        [pscustomobject]@{ Id = "hermes"; Label = "Hermes Agent"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "dsh"; Label = "DeepSeek Harness"; Requirement = "richiede Node >= 22.19"; RequirementShort = "Node >= 22.19" },
+        [pscustomobject]@{ Id = "grok"; Label = "Grok Build"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "muse"; Label = "Muse Code"; Requirement = "solo macOS/Linux/WSL"; RequirementShort = "macOS/Linux" },
+        [pscustomobject]@{ Id = "aider"; Label = "Aider"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "agy"; Label = "Antigravity CLI"; Requirement = "richiede CLI >= 1.5.9"; RequirementShort = "CLI >= 1.5.9" }
+    )
 
-        if ($script:InstallClaudeCode -or $script:InstallCodex -or $script:InstallPi -or $script:InstallOpenCode -or $script:InstallCline -or $script:InstallHermes -or $script:InstallDsh -or $script:InstallGrok -or $script:InstallMuse -or $script:InstallAider -or $script:InstallAgy) {
-            break
-        }
-        Write-Host "Select at least one coding agent."
+    # Structural rules stay ASCII so every terminal font keeps the columns aligned.
+    if ((Get-UiTerminalWidth) -ge 56) {
+        $statusWidth = 24
+        $useShortRequirement = $false
+    }
+    else {
+        $statusWidth = 14
+        $useShortRequirement = $true
+    }
+    $panelWidth = 2 + 2 + 22 + 1 + $statusWidth
+    $rowFormat = "{0,2}  {1,-22} {2,-$statusWidth}"
+
+    while ($true) {
         Write-Host ""
+        Write-UiText -Text "Quali agenti vuoi usare con ModelGlot?" -Tone "white"
+        Write-UiText -Text "digita i numeri separati da spazio, poi Invio" -Tone "dim"
+        Write-UiText -Text "Invio senza numeri = solo ModelGlot (nessun coding agent)" -Tone "dim"
+        Write-UiText -Text ("-" * $panelWidth) -Tone "accent"
+
+        $index = 0
+        foreach ($agent in $agents) {
+            $index += 1
+            $installed = Find-InstalledCodingAgent $agent.Id
+            if ($installed) {
+                $status = "gia installato"
+                $tone = "ok"
+            }
+            elseif ($agent.Requirement) {
+                $status = if ($useShortRequirement) { $agent.RequirementShort } else { $agent.Requirement }
+                $tone = "warn"
+            }
+            else {
+                $status = "verra installato"
+                $tone = "dim"
+            }
+            $row = $rowFormat -f $index, $agent.Label, $status
+            Write-UiRow -Name $row.Substring(0, 27) -Status $row.Substring(27) -Tone $tone
+        }
+
+        Write-UiText -Text ("-" * $panelWidth) -Tone "accent"
+        Write-Host ""
+
+        Write-UiFragment -Text "selezione:" -Tone "accent"
+        $answer = ([string] (Read-Host " ")).Trim()
+        $tokens = @($answer -split "[\s,;]+" | Where-Object { $_ })
+        $invalid = $null
+        $selectAll = $false
+        foreach ($token in $tokens) {
+            if ($token -match "^(?i)a|all$") {
+                $selectAll = $true
+                continue
+            }
+            $number = 0
+            if (-not [int]::TryParse($token, [ref]$number) -or $number -lt 1 -or $number -gt $agents.Count) {
+                $invalid = $token
+                break
+            }
+        }
+        if ($invalid) {
+            Write-UiText -Text "Selezione non valida: $invalid. Usa numeri da 1 a $($agents.Count)." -Tone "warn"
+            continue
+        }
+
+        $selected = @()
+        if ($selectAll) {
+            $selected = @($agents | ForEach-Object { $_.Id })
+        }
+        else {
+            foreach ($token in $tokens) {
+                $selected += $agents[[int]$token - 1].Id
+            }
+        }
+        foreach ($agent in $agents) {
+            if ((Find-InstalledCodingAgent $agent.Id) -and ($selected -notcontains $agent.Id)) {
+                $selected += $agent.Id
+            }
+        }
+        if ($selected.Count -eq 0) {
+            $script:ModelGlotOnly = $true
+            Write-UiText -Text "Nessun coding agent selezionato: installerai solo ModelGlot." -Tone "dim"
+        }
+
+        $script:InstallClaudeCode = $selected -contains "claude"
+        $script:InstallCodex = $selected -contains "codex"
+        $script:InstallPi = $selected -contains "pi"
+        $script:InstallOpenCode = $selected -contains "opencode"
+        $script:InstallCline = $selected -contains "cline"
+        $script:InstallHermes = $selected -contains "hermes"
+        $script:InstallDsh = $selected -contains "dsh"
+        $script:InstallGrok = $selected -contains "grok"
+        $script:InstallMuse = $selected -contains "muse"
+        $script:InstallAider = $selected -contains "aider"
+        $script:InstallAgy = $selected -contains "agy"
+        break
+    }
+}
+
+function Select-CodingAgents {
+    $wizard = Get-Variable -Name "WizardMode" -Scope Script -ErrorAction SilentlyContinue
+    if ($wizard -and [bool]$wizard.Value) {
+        Invoke-CodingAgentWizard
+    }
+    else {
+        while ($true) {
+            $script:InstallClaudeCode = Read-CodingAgentSelection claude "Claude Code" modelglot-claude
+            $script:InstallCodex = Read-CodingAgentSelection codex Codex modelglot-codex
+            $script:InstallPi = Read-CodingAgentSelection pi Pi modelglot-pi
+            $script:InstallOpenCode = Read-CodingAgentSelection opencode OpenCode modelglot-opencode
+            $script:InstallCline = Read-CodingAgentSelection cline "Cline CLI" modelglot-cline
+            $script:InstallHermes = Read-CodingAgentSelection hermes "Hermes Agent" modelglot-hermes
+            $script:InstallDsh = Read-CodingAgentSelection dsh "DeepSeek Harness" modelglot-dsh
+            $script:InstallGrok = Read-CodingAgentSelection grok "Grok Build" modelglot-grok
+            $script:InstallMuse = Read-CodingAgentSelection muse "Muse Code" modelglot-muse
+            $script:InstallAider = Read-CodingAgentSelection aider Aider modelglot-aider
+            $script:InstallAgy = Read-CodingAgentSelection agy "Antigravity CLI" modelglot-agy
+
+            if ($script:InstallClaudeCode -or $script:InstallCodex -or $script:InstallPi -or $script:InstallOpenCode -or $script:InstallCline -or $script:InstallHermes -or $script:InstallDsh -or $script:InstallGrok -or $script:InstallMuse -or $script:InstallAider -or $script:InstallAgy) {
+                break
+            }
+            Write-Host "Select at least one coding agent."
+        }
     }
 
     if (-not $script:EnableRtkHeadroom) {
         $script:EnableRtkHeadroom = Read-YesNo `
-            -Prompt "Enable RTK + Headroom token optimization?" `
+            -Prompt "Enable RTK + Headroom token optimization? (recommended)" `
             -DefaultYes $false
     }
 
     if (-not $script:EnableCuaDriver) {
         $script:EnableCuaDriver = Read-YesNo `
-            -Prompt "Install recommended Cua Driver computer use?" `
+            -Prompt "Install recommended Cua Driver computer use? (recommended)" `
             -DefaultYes $true
     }
 }
@@ -1109,6 +1336,42 @@ function Ensure-CuaDriver {
     $script:CuaPath = if ($command) { $command.Source } else { "" }
 }
 
+function Add-InstallManifestEntry {
+    param(
+        [Parameter(Mandatory = $true)][string] $Id,
+        [Parameter(Mandatory = $true)][string] $Ownership,
+        [Parameter(Mandatory = $true)][string] $Method,
+        [Parameter(Mandatory = $true)][string] $Kind,
+        [Parameter(Mandatory = $true)][string] $Target
+    )
+
+    $line = "{0}`t{1}`t{2}`t{3}`t{4}" -f $Id, $Ownership, $Method, $Kind, $Target
+    if ($DryRun) {
+        Write-UiCommand "+ append to ~/.modelglot/install-manifest.txt: $line"
+        return
+    }
+
+    $modelglotHome = Join-Path $env:USERPROFILE ".modelglot"
+    if (-not (Test-Path -LiteralPath $modelglotHome)) {
+        New-Item -ItemType Directory -Path $modelglotHome -Force | Out-Null
+    }
+    $manifestPath = Join-Path $modelglotHome "install-manifest.txt"
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    if (-not (Test-Path -LiteralPath $manifestPath)) {
+        [System.IO.File]::AppendAllText($manifestPath, "# modelglot install manifest v1`n", $encoding)
+    }
+    [System.IO.File]::AppendAllText($manifestPath, $line + "`n", $encoding)
+}
+
+function Record-ExternalInstallComponent {
+    param(
+        [Parameter(Mandatory = $true)][string] $Id,
+        [Parameter(Mandatory = $true)][string] $Method
+    )
+
+    Add-InstallManifestEntry -Id $Id -Ownership "external" -Method $Method -Kind "-" -Target "-"
+}
+
 function Register-ComponentRecord {
     param(
         [string] $Tool,
@@ -1188,9 +1451,11 @@ function Register-CuaRecord {
 }
 
 function Ensure-ClaudeCode {
+    $ownership = "modelglot-managed"
     if (Get-ApplicationCommand "claude") {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Claude Code already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
         Invoke-DownloadedPowerShellInstaller -Url $ClaudeInstallUrl -Name "Claude Code"
@@ -1198,12 +1463,24 @@ function Ensure-ClaudeCode {
     }
 
     Confirm-Application -CommandName "claude" -DisplayName "Claude Code"
+
+    if ($ownership -eq "modelglot-managed") {
+        $command = Get-ApplicationCommand "claude"
+        if ($command) {
+            Add-InstallManifestEntry -Id "claude-code" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target $command.Source
+        }
+    }
+    else {
+        Record-ExternalInstallComponent -Id "claude-code" -Method "vendor-installer"
+    }
 }
 
 function Ensure-Codex {
+    $ownership = "modelglot-managed"
     if (Get-ApplicationCommand "codex") {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Codex already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
         Invoke-DownloadedPowerShellInstaller -Url $CodexInstallUrl -Name "Codex" -NonInteractive
@@ -1211,15 +1488,26 @@ function Ensure-Codex {
     }
 
     Confirm-Application -CommandName "codex" -DisplayName "Codex"
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "codex" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:LOCALAPPDATA "Programs\OpenAI\Codex")
+        Add-InstallManifestEntry -Id "codex" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:USERPROFILE ".codex\packages\standalone")
+        Add-InstallManifestEntry -Id "codex" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "path-entry" -Target (Join-Path $env:LOCALAPPDATA "Programs\OpenAI\Codex\bin")
+    }
+    else {
+        Record-ExternalInstallComponent -Id "codex" -Method "vendor-installer"
+    }
 }
 
 function Ensure-Pi {
     $script:PiAvailable = $false
     Add-NpmBinDirectories
     $existingPi = Get-ApplicationCommand "pi"
+    $ownership = "modelglot-managed"
     if ($existingPi -and ($DryRun -or (Test-PiApplication $existingPi))) {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Pi already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
         if ($existingPi) {
@@ -1246,6 +1534,16 @@ function Ensure-Pi {
 
     Confirm-PiApplication
     $script:PiAvailable = $true
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "pi" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:USERPROFILE ".pi\agent\install")
+        Add-InstallManifestEntry -Id "pi" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:USERPROFILE ".pi\agent\bin")
+        Add-InstallManifestEntry -Id "pi" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:LOCALAPPDATA "pi-node\current")
+        Add-InstallManifestEntry -Id "pi" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "path-entry" -Target (Join-Path $env:LOCALAPPDATA "pi-node\current")
+    }
+    else {
+        Record-ExternalInstallComponent -Id "pi" -Method "vendor-installer"
+    }
 }
 
 function Convert-SemanticVersionOutput {
@@ -1557,6 +1855,13 @@ function Ensure-OpenCode {
         throw "OpenCode at '$($command.Source)' is not stable OpenCode 2 (found '$version'). Correct PATH or finish the official upgrade manually, then rerun the installer."
     }
     Write-Host "Verified OpenCode $version at '$($command.Source)'."
+    if ($state.Action -eq "install") {
+        Add-InstallManifestEntry -Id "opencode" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:USERPROFILE ".opencode\bin")
+        Add-InstallManifestEntry -Id "opencode" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "path-entry" -Target (Join-Path $env:USERPROFILE ".opencode\bin")
+    }
+    else {
+        Record-ExternalInstallComponent -Id "opencode" -Method "vendor-installer"
+    }
     if ($pluginPath) {
         $pluginPath = Get-OpenCodeRtkPlugin
         if (-not $pluginPath) { return }
@@ -1571,9 +1876,11 @@ function Ensure-Cline {
     Add-NpmBinDirectories
 
     $command = Get-ApplicationCommand "cline"
+    $ownership = "modelglot-managed"
     if ($command) {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Cline already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
         $npm = Get-ApplicationCommand "npm"
@@ -1585,6 +1892,13 @@ function Ensure-Cline {
     }
 
     Confirm-Application -CommandName "cline" -DisplayName "Cline"
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "cline" -Ownership "modelglot-managed" -Method "npm-global" -Kind "npm-global" -Target "cline"
+    }
+    else {
+        Record-ExternalInstallComponent -Id "cline" -Method "npm-global"
+    }
 }
 
 function Confirm-HermesArchitecture {
@@ -1612,15 +1926,25 @@ function Install-Hermes {
 
 function Ensure-Hermes {
     $command = Get-ApplicationCommand "hermes"
+    $ownership = "modelglot-managed"
     if ($command) {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Hermes Agent already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
         Install-Hermes
     }
 
     Confirm-Application -CommandName "hermes" -DisplayName "Hermes Agent"
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "hermes" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:LOCALAPPDATA "hermes")
+        Add-InstallManifestEntry -Id "hermes" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "path-entry" -Target (Join-Path $env:LOCALAPPDATA "hermes\hermes-agent\bin")
+    }
+    else {
+        Record-ExternalInstallComponent -Id "hermes" -Method "vendor-installer"
+    }
 }
 
 function Install-Grok {
@@ -1630,15 +1954,30 @@ function Install-Grok {
 
 function Ensure-Grok {
     $command = Get-ApplicationCommand "grok"
+    $ownership = "modelglot-managed"
+    $grokBinDirectory = if ($env:GROK_BIN_DIR) { $env:GROK_BIN_DIR } else { Join-Path $env:USERPROFILE ".grok\bin" }
+    $grokBinExisted = $false
     if ($command) {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Grok Build already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
+        $grokBinExisted = Test-Path -LiteralPath $grokBinDirectory
         Install-Grok
     }
 
     Confirm-Application -CommandName "grok" -DisplayName "Grok Build"
+
+    if ($ownership -eq "modelglot-managed") {
+        if (-not $grokBinExisted) {
+            Add-InstallManifestEntry -Id "grok" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target $grokBinDirectory
+        }
+        Add-InstallManifestEntry -Id "grok" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "path-entry" -Target $grokBinDirectory
+    }
+    else {
+        Record-ExternalInstallComponent -Id "grok" -Method "vendor-installer"
+    }
 }
 
 function Get-AgyVersion {
@@ -1654,6 +1993,7 @@ function Get-AgyVersion {
 function Ensure-Agy {
     Add-KnownBinDirectories
     $command = Get-ApplicationCommand "agy"
+    $ownership = "modelglot-managed"
     if ($DryRun) {
         if ($command) {
             Write-UiCommand "+ agy --version"
@@ -1670,8 +2010,11 @@ function Ensure-Agy {
         if (Test-SupportedStableVersion $version $AgyMinimumVersion) {
             $script:InstallStepOutcome = "Reused"
             Write-Host "Antigravity CLI $version already satisfies >=$AgyMinimumVersion; leaving it unchanged."
+            Record-ExternalInstallComponent -Id "agy" -Method "vendor-installer"
             return
         }
+        Write-Host "Antigravity CLI requires >=$AgyMinimumVersion; upgrading $version to latest."
+        $ownership = "external"
     }
     if (@(Get-Process -Name agy -ErrorAction SilentlyContinue).Count -gt 0) {
         throw "Close Antigravity CLI before replacing its executable, then rerun the installer."
@@ -1692,6 +2035,14 @@ function Ensure-Agy {
         throw "Antigravity CLI requires >=$AgyMinimumVersion; found $version after installation."
     }
     Write-Host "Verified Antigravity CLI $version."
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "agy" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "delete-path" -Target (Join-Path $env:LOCALAPPDATA "agy")
+        Add-InstallManifestEntry -Id "agy" -Ownership "modelglot-managed" -Method "vendor-installer" -Kind "path-entry" -Target (Join-Path $env:LOCALAPPDATA "agy\bin")
+    }
+    else {
+        Record-ExternalInstallComponent -Id "agy" -Method "vendor-installer"
+    }
 }
 
 function Install-Aider {
@@ -1730,6 +2081,7 @@ function Add-UvToolBinDirectory {
 
 function Ensure-Aider {
     $command = Get-ApplicationCommand "aider"
+    $ownership = "modelglot-managed"
     if ((-not $command) -and (-not $DryRun)) {
         $uvCommand = Get-ApplicationCommand "uv"
         if (-not $uvCommand) {
@@ -1742,16 +2094,27 @@ function Ensure-Aider {
     if ($command) {
         $script:InstallStepOutcome = "Reused"
         Write-Host "Aider already found on PATH; verifying it."
+        $ownership = "external"
     }
     else {
         Install-Aider
     }
 
     Confirm-Application -CommandName "aider" -DisplayName "Aider"
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "aider" -Ownership "modelglot-managed" -Method "uv-tool" -Kind "uv-tool" -Target "aider-chat"
+    }
+    else {
+        Record-ExternalInstallComponent -Id "aider" -Method "uv-tool"
+    }
 }
 
 function Ensure-Muse {
     $script:MuseAvailable = $false
+    $museRoot = Join-Path $env:LOCALAPPDATA "Programs\Muse Code"
+    $museRecord = Join-Path $museRoot ".modelglot-muse-install.json"
+    $existingMuse = Find-InstalledCodingAgent "muse"
     Invoke-DownloadedPowerShellInstaller -Url $MuseInstallUrl -Name "Muse Code"
     Add-KnownBinDirectories
     $commandName = "muse"
@@ -1764,6 +2127,22 @@ function Ensure-Muse {
     }
     Confirm-Application -CommandName $commandName -DisplayName "Muse Code"
     $script:MuseAvailable = $true
+
+    $ownership = "external"
+    if (Test-Path -LiteralPath $museRecord -PathType Leaf) {
+        $ownership = "modelglot-managed"
+    }
+    elseif ($DryRun -and -not $existingMuse) {
+        $ownership = "modelglot-managed"
+    }
+
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "muse" -Ownership "modelglot-managed" -Method "native-installer" -Kind "delete-path" -Target $museRoot
+        Add-InstallManifestEntry -Id "muse" -Ownership "modelglot-managed" -Method "native-installer" -Kind "path-entry" -Target (Join-Path $museRoot "bin")
+    }
+    else {
+        Record-ExternalInstallComponent -Id "muse" -Method "native-installer"
+    }
 }
 
 function Get-DshVersion {
@@ -1913,18 +2292,25 @@ function Ensure-Dsh {
 
     [void] (Confirm-DshToolchain)
     $command = Get-ApplicationCommand "dsh"
+    $ownership = "modelglot-managed"
     if ($command) {
         $version = Get-DshVersion $command.Source
         if (Test-DshVersion $version) {
             $script:InstallStepOutcome = "Reused"
             Write-Host "DeepSeek Harness $version already satisfies >=$DshMinimumVersion; leaving it unchanged."
+            Record-ExternalInstallComponent -Id "dsh" -Method "npm-global"
             return
         }
         Write-Host "DeepSeek Harness requires >=$DshMinimumVersion; upgrading $version to latest."
+        Record-ExternalInstallComponent -Id "dsh" -Method "npm-global"
+        $ownership = "external"
     }
 
     Install-Dsh
     Confirm-DshApplication
+    if ($ownership -eq "modelglot-managed") {
+        Add-InstallManifestEntry -Id "dsh" -Ownership "modelglot-managed" -Method "npm-global" -Kind "npm-global" -Target "@deepseek-ai/dsh"
+    }
 }
 
 function Confirm-SelectedPrerequisites {
@@ -2000,7 +2386,7 @@ function Ensure-SelectedCodingAgents {
         Ensure-Agy
     }
 
-    if ((-not $script:InstallClaudeCode) -and (-not $script:InstallCodex) -and (-not $script:PiAvailable) -and (-not $script:InstallOpenCode) -and (-not $script:InstallCline) -and (-not $script:InstallHermes) -and (-not $script:InstallDsh) -and (-not $script:InstallGrok) -and (-not $script:MuseAvailable) -and (-not $script:InstallAider) -and (-not $script:InstallAgy)) {
+    if ((-not $script:ModelGlotOnly) -and (-not $script:InstallClaudeCode) -and (-not $script:InstallCodex) -and (-not $script:PiAvailable) -and (-not $script:InstallOpenCode) -and (-not $script:InstallCline) -and (-not $script:InstallHermes) -and (-not $script:InstallDsh) -and (-not $script:InstallGrok) -and (-not $script:MuseAvailable) -and (-not $script:InstallAider) -and (-not $script:InstallAgy)) {
         throw "No selected coding agent was installed. Re-run the installer and choose at least one."
     }
 }
@@ -2089,22 +2475,40 @@ function Ensure-Uv {
     }
 
     $uvCommand = Get-ApplicationCommand "uv"
+    $uvOwnership = "modelglot-managed"
     if ($uvCommand) {
         $version = Get-UvVersion $uvCommand.Source
         if (Test-SupportedStableVersion -Version $version -Minimum $MinUvVersion) {
             $script:InstallStepOutcome = "Reused"
             Write-Host "uv $version already satisfies >=$MinUvVersion; leaving it unchanged."
+            Record-ExternalInstallComponent -Id "uv" -Method "standalone-installer"
             return
         }
         Write-Host "uv $version does not satisfy stable >=$MinUvVersion; installing the current standalone uv."
+        $uvOwnership = "external"
     }
     else {
         Write-Host "uv is not installed; installing the current standalone uv."
     }
 
     Invoke-DownloadedPowerShellInstaller -Url $UvInstallUrl -Name "uv"
-    Prioritize-PathEntry (Get-UvInstallBinDirectory)
+    $uvBinDirectory = Get-UvInstallBinDirectory
+    Prioritize-PathEntry $uvBinDirectory
     Confirm-Uv
+
+    if ($uvOwnership -eq "modelglot-managed") {
+        foreach ($executableName in @("uv.exe", "uvx.exe", "uvw.exe")) {
+            Add-InstallManifestEntry -Id "uv" -Ownership "modelglot-managed" -Method "standalone-installer" -Kind "delete-path" -Target (Join-Path $uvBinDirectory $executableName)
+        }
+        foreach ($receiptPath in @(
+            (Join-Path $env:APPDATA "uv\uv-receipt.json"),
+            (Join-Path $env:LOCALAPPDATA "uv\uv-receipt.json")
+        )) {
+            if (Test-Path -LiteralPath $receiptPath -PathType Leaf) {
+                Add-InstallManifestEntry -Id "uv" -Ownership "modelglot-managed" -Method "standalone-installer" -Kind "delete-path" -Target $receiptPath
+            }
+        }
+    }
 }
 
 function Get-PackageSpec {
@@ -2178,6 +2582,44 @@ function Export-ModelGlotDesktopIcon {
     }
 }
 
+function Initialize-OptimizerOwnershipRecord {
+    param([Parameter(Mandatory = $true)][string] $ToolBin)
+
+    $manager = $null
+    foreach ($extension in @(".exe", ".cmd", ".bat", "")) {
+        $candidate = Join-Path $ToolBin "modelglot-optimizers$extension"
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $manager = $candidate
+            break
+        }
+    }
+    if (-not $manager) {
+        Write-Host "warning: The ModelGlot component manager is unavailable; the optimizer ownership record was not created."
+        return
+    }
+    Write-UiCommand "+ $(Format-Command -FilePath $manager -Arguments @("init"))"
+    if ($DryRun) {
+        return
+    }
+    $originalErrorPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $global:LASTEXITCODE = 0
+        & $manager init 2>&1 | Out-Null
+        $exitCode = $LASTEXITCODE
+    }
+    catch {
+        Write-Host "warning: Could not create the ModelGlot optimizer ownership record ($($_.Exception.Message)). The installation continues."
+        return
+    }
+    finally {
+        $ErrorActionPreference = $originalErrorPreference
+    }
+    if ($exitCode -ne 0) {
+        Write-Host "warning: Could not create the ModelGlot optimizer ownership record (exit code $exitCode). The installation continues."
+    }
+}
+
 function Configure-AndConfirmModelGlot {
     Start-InstallStep "PATH configuration"
     $iconPath = Join-Path $env:USERPROFILE ".modelglot\app-icon.ico"
@@ -2223,6 +2665,7 @@ function Configure-AndConfirmModelGlot {
     }
 
     Write-Host (Invoke-Utf8NativeCapture -FilePath $installedCommands["modelglot-server"] -Arguments @("--version"))
+    Initialize-OptimizerOwnershipRecord -ToolBin $toolBinPath
     $script:ModelGlotVerified = $true
     Start-InstallStep "Desktop integration"
     Export-ModelGlotDesktopIcon `
@@ -2828,7 +3271,12 @@ try {
     }
     else {
         Write-UiText -Text "  Install or update ModelGlot." -Tone "dim"
-        Write-UiText -Text "  Verify or install: $($selectedAgents -join ', ')." -Tone "dim"
+        if ($selectedAgents.Count -gt 0) {
+            Write-UiText -Text "  Verify or install: $($selectedAgents -join ', ')." -Tone "dim"
+        }
+        else {
+            Write-UiText -Text "  Nessun coding agent: installerai solo ModelGlot." -Tone "dim"
+        }
     }
     if ($VoiceLocal) { Write-UiText -Text "  Include local voice support." -Tone "dim" }
     if ($TorchBackend) { Write-UiText -Text "  PyTorch backend: $TorchBackend" -Tone "dim" }
@@ -2885,10 +3333,6 @@ finally {
 }
 
 if ($DryRun) {
-    if (Test-UiColorEnabled) {
-        Write-Host "Dry run complete. No changes were made." -ForegroundColor Yellow
-    }
-    else {
-        Write-Host "Dry run complete. No changes were made."
-    }
+    Write-Host ""
+    Write-UiText -Text "Dry run complete. No changes were made." -Tone "warn"
 }

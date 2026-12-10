@@ -42,6 +42,7 @@ def test_cli_scripts_are_registered() -> None:
         "modelglot-server": "modelglot.cli.entrypoints:serve",
         "modelglot-doctor": "modelglot.cli.entrypoints:doctor",
         "modelglot-optimizers": "modelglot.cli.entrypoints:optimizers",
+        "modelglot-cleanup": "modelglot.cli.entrypoints:cleanup",
         "modelglot-claude": "modelglot.cli.launchers.claude:launch",
         "modelglot-codex": "modelglot.cli.launchers.codex:launch",
         "modelglot-pi": "modelglot.cli.launchers.pi:launch",

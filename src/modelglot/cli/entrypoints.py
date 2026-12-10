@@ -43,3 +43,13 @@ def optimizers(argv: Sequence[str] | None = None) -> None:
 
     args = sys.argv[1:] if argv is None else argv
     raise SystemExit(run(args))
+
+
+def cleanup(argv: Sequence[str] | None = None) -> None:
+    """Replay the install manifest (registered as ``modelglot-cleanup``)."""
+    if _print_version_if_requested(argv):
+        return
+    from modelglot.cli.cleanup import run
+
+    args = sys.argv[1:] if argv is None else argv
+    raise SystemExit(run(args))

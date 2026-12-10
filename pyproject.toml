@@ -35,6 +35,7 @@ dependencies = [
     "requests[socks]>=2.34.2",
     "pystray>=0.19.5; sys_platform == 'win32' or sys_platform == 'darwin'",
     "Pillow>=13.0.0; sys_platform == 'win32' or sys_platform == 'darwin'",
+    "pyobjc-framework-UserNotifications>=10.3; sys_platform == 'darwin'",
     "winrt-Windows.UI.Notifications>=4!10.0.28000.2957; sys_platform == 'win32'",
     "winrt-Windows.Data.Xml.Dom>=4!10.0.28000.2957; sys_platform == 'win32'",
     "github-copilot-sdk>=1.0.34",
@@ -51,6 +52,7 @@ dependencies = [
 modelglot-server = "modelglot.cli.entrypoints:serve"
 modelglot-doctor = "modelglot.cli.entrypoints:doctor"
 modelglot-optimizers = "modelglot.cli.entrypoints:optimizers"
+modelglot-cleanup = "modelglot.cli.entrypoints:cleanup"
 modelglot-claude = "modelglot.cli.launchers.claude:launch"
 modelglot-codex = "modelglot.cli.launchers.codex:launch"
 modelglot-pi = "modelglot.cli.launchers.pi:launch"
@@ -107,6 +109,7 @@ explicit = true
 
 [dependency-groups]
 dev = [
+    "Pillow>=13.0.0",
     # pytest 9.2 breaks xdist provider grouping: pytest-dev/pytest#15303.
     "pytest>=9.1.1,<9.2",
     "pytest-asyncio>=1.5.0",

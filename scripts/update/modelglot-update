@@ -1,8 +1,20 @@
 #!/bin/sh
 set -eu
 
-if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
-    printf '\033[38;2;139;92;246m⦿ MODELGLOT UPDATE\033[0m\n' >&2
+if [ -z "${NO_COLOR:-}" ] && { [ "${MODELGLOT_FORCE_COLOR:-}" = "1" ] || [ -t 2 ]; }; then
+    case "${TERM:-}" in
+        dumb) printf '⦿ MODELGLOT UPDATE\n' >&2 ;;
+        *)
+            case "${COLORTERM:-}" in
+                truecolor|24bit)
+                    printf '\033[38;2;139;92;246m⦿ MODELGLOT UPDATE\033[0m\n' >&2
+                    ;;
+                *)
+                    printf '\033[35m⦿ MODELGLOT UPDATE\033[0m\n' >&2
+                    ;;
+            esac
+            ;;
+    esac
 else
     printf '⦿ MODELGLOT UPDATE\n' >&2
 fi

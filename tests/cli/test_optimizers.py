@@ -1043,3 +1043,80 @@ def test_update_refreshes_a_managed_cua_installation(
     record = manager.store.load().records()["cua_driver"]
     assert record.version == "0.71.1"
     assert record.ownership == "modelglot-managed"
+
+
+def test_initialize_creates_an_empty_ownership_record(tmp_path: Path) -> None:
+    store = StateStore(tmp_path / "state.json")
+    manager = OptimizerManager(
+        store,
+        runner=_default_runner,
+        fetcher=_noop_fetcher,
+        home=tmp_path / "home",
+    )
+
+    first = manager.initialize()
+    second = manager.initialize()
+
+    assert first["created"] is True
+    assert second["created"] is False
+    assert store.path.exists()
+    assert store.load().records() == {}
+
+
+def test_remove_reports_artifacts_without_ownership_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = tmp_path / "bin" / "rtk"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"external")
+    store_path = tmp_path / "state.json"
+    manager = OptimizerManager(
+        StateStore(store_path),
+        runner=_default_runner,
+        fetcher=_noop_fetcher,
+        home=tmp_path / "home",
+    )
+    monkeypatch.setattr(
+        optimizers.shutil, "which", _found_which({"rtk": str(executable)})
+    )
+
+    result = manager.remove()
+    results = cast(JsonObject, result["results"])
+
+    assert result["failed"] == []
+    assert result["unresolved"] == ["rtk"]
+    assert cast(JsonObject, results["rtk"])["action"] == "ownership-unknown"
+    assert executable.exists()
+
+
+def test_remove_succeeds_when_a_managed_headroom_tool_is_already_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store_path = tmp_path / "state.json"
+    StateStore(store_path).save(
+        OptimizerState(
+            enabled=True,
+            tools={
+                "headroom": ToolState(
+                    ownership="modelglot-managed",
+                    version=HEADROOM_VERSION,
+                    path=str(tmp_path / "uv-bin" / "headroom"),
+                    install_method="uv-tool",
+                )
+            },
+        )
+    )
+    manager = OptimizerManager(
+        StateStore(store_path),
+        runner=_default_runner,
+        fetcher=_noop_fetcher,
+        home=tmp_path / "home",
+    )
+    monkeypatch.setattr(optimizers.shutil, "which", _no_which)
+
+    result = manager.remove(selected=("headroom",))
+    results = cast(JsonObject, result["results"])
+
+    assert result["failed"] == []
+    assert result["removed"] == ["headroom"]
+    assert cast(JsonObject, results["headroom"])["action"] == "already-absent"

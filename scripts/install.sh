@@ -24,21 +24,33 @@ MODELGLOT_REPOSITORY="https://github.com/amedeo82/ModelGlot"
 MODELGLOT_RAW_BASE="https://raw.githubusercontent.com/amedeo82/ModelGlot"
 MODELGLOT_GIT_BASE="$MODELGLOT_REPOSITORY.git"
 MODELGLOT_MINIMUM_RELEASE="7.0.0"
-MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-update modelglot-init"
+MODELGLOT_COMMANDS="modelglot-desktop modelglot-server modelglot-claude modelglot-codex modelglot-pi modelglot-opencode modelglot-cline modelglot-hermes modelglot-dsh modelglot-grok modelglot-muse modelglot-aider modelglot-agy modelglot-doctor modelglot-optimizers modelglot-cleanup modelglot-update"
 UI_WORDMARK_1="█   █  ███  ████  █████ █      ████ █      ███  █████"
 UI_WORDMARK_2="██ ██ █   █ █   █ █     █     █     █     █   █   █  "
 UI_WORDMARK_3="█ █ █ █   █ █   █ ████  █     █ ███ █     █   █   █  "
 UI_WORDMARK_4="█   █ █   █ █   █ █     █     █   █ █     █   █   █  "
 UI_WORDMARK_5="█   █  ███  ████  █████ █████  ███  █████  ███    █  "
+UI_WORDMARK_COMPACT_1="█   █  ███      █  ███   █     ████  █     ███  █████"
+UI_WORDMARK_COMPACT_2="██ ██ █   █  ██ █ █   █  █    █   █  █    █   █  █    "
+UI_WORDMARK_COMPACT_3="█   █  ███   ████  ████  ███   ███   ███   ███   ███ "
+UI_WORDMARK_ASCII_1=" __  __           ___     _____   _        ___    _               _____"
+UI_WORDMARK_ASCII_2="|  \\/  |   ___   |   \\   | ____| | |      / __|  | |       ___   |_   _|"
+UI_WORDMARK_ASCII_3="| |\\/| |  / _ \\  | |) |  |  _|   | |     | /  |  | |      / _ \\    | |"
+UI_WORDMARK_ASCII_4="| |  | | | (_) | |    \\  | |___  | |___  | \\__|  | |___  | (_) |   | |"
+UI_WORDMARK_ASCII_5="|_|  |_|  \\___/  |___/   |____|  |____|   \\___|  |____|   \\___/    |_|"
+UI_LOCKUP_LINE="⦿ MODELGLOT · local control plane"
 UI_SUBTITLE="Open-source local control plane for coding agents and AI clients."
 UI_TAGLINE="Four API protocols · 61 providers · resilient routing · browser sessions · messaging"
 UI_METADATA_1="AGPL-3.0"
 UI_METADATA_2="Python 3.14"
 UI_METADATA_3="12 harnesses"
 UI_URL="https://github.com/amedeo82/ModelGlot"
+WIZARD_AGENT_LIST="claude|Claude Code|modelglot-claude||;codex|Codex|modelglot-codex||;pi|Pi|modelglot-pi||;opencode|OpenCode|modelglot-opencode||;cline|Cline CLI|modelglot-cline|richiede npm|richiede npm;hermes|Hermes Agent|modelglot-hermes||;dsh|DeepSeek Harness|modelglot-dsh|richiede Node >= 22.19|Node >= 22.19;grok|Grok Build|modelglot-grok||;muse|Muse Code|modelglot-muse|solo macOS/Linux/WSL|macOS/Linux;aider|Aider|modelglot-aider||;agy|Antigravity CLI|modelglot-agy|richiede CLI >= 1.5.9|CLI >= 1.5.9"
 
 dry_run=0
 update_only=0
+wizard_mode=0
+modelglot_only=0
 voice_local=0
 modelglot_install_version=${MODELGLOT_INSTALL_VERSION:-}
 if [ -n "$modelglot_install_version" ] && [ -z "${MODELGLOT_INSTALL_REF+x}" ]; then
@@ -102,6 +114,7 @@ Options:
   --cua-driver             Install the recommended Cua Driver computer use component.
   --update                 Skip when ModelGlot is already this release or newer.
   --dry-run                Print commands without running them.
+  --wizard                 Use the guided multi-select panel for coding agents.
   --help                   Show this help text.
 USAGE
 }
@@ -113,12 +126,51 @@ fail() {
 }
 
 ui_supports_color() {
-    [ -t 1 ] || return 1
     [ -z "${NO_COLOR:-}" ] || return 1
+    if [ "${MODELGLOT_FORCE_COLOR:-}" = "1" ]; then
+        return 0
+    fi
+    [ -t 1 ] || return 1
     case "${TERM:-}" in
         dumb) return 1 ;;
     esac
     return 0
+}
+
+ui_terminal_width() {
+    if [ -n "${COLUMNS:-}" ]; then
+        printf '%s' "$COLUMNS"
+        return 0
+    fi
+    width=$(tput cols 2>/dev/null || true)
+    case "$width" in
+        ''|*[!0-9]*) width=80 ;;
+    esac
+    printf '%s' "$width"
+}
+
+ui_supports_block_glyphs() {
+    case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+        *UTF-8*|*utf8*|*UTF8*) return 0 ;;
+    esac
+    return 1
+}
+
+ui_banner_variant() {
+    width=$1
+    if [ "$width" -lt 40 ]; then
+        printf 'lockup'
+        return 0
+    fi
+    if ! ui_supports_block_glyphs; then
+        printf 'ascii'
+        return 0
+    fi
+    if [ "$width" -lt 70 ]; then
+        printf 'compact'
+        return 0
+    fi
+    printf 'wordmark'
 }
 
 ui_supports_truecolor() {
@@ -138,6 +190,9 @@ ui_tone_color() {
             ;;
         violet)
             if ui_supports_truecolor; then printf '\033[38;2;139;92;246m'; else printf '\033[35m'; fi
+            ;;
+        blue)
+            if ui_supports_truecolor; then printf '\033[38;2;122;162;255m'; else printf '\033[94m'; fi
             ;;
         dim)
             if ui_supports_truecolor; then printf '\033[38;2;140;160;192m'; else printf '\033[90m'; fi
@@ -178,13 +233,14 @@ ui_metadata_line() {
     if ui_supports_color; then
         dim=$(ui_tone_color dim)
         accent=$(ui_tone_color accent)
-        printf '%s──\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m\n' \
+        printf '%s──\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m %s·\033[0m %s%s\033[0m\n' \
             "$dim" \
             "$accent" "$UI_METADATA_1" \
             "$dim" \
             "$accent" "$UI_METADATA_2" \
             "$dim" \
             "$accent" "$UI_METADATA_3" \
+            "$dim" \
             "$accent" "$version_label"
     else
         printf '── %s · %s · %s · %s\n' \
@@ -200,7 +256,28 @@ ui_version_label() {
     fi
 }
 
-ui_banner() {
+ui_banner_art() {
+    variant=$1
+    case "$variant" in
+        lockup)
+            ui_paint accent "$UI_LOCKUP_LINE"
+            return 0
+            ;;
+        ascii)
+            ui_paint accent "$UI_WORDMARK_ASCII_1"
+            ui_paint accent "$UI_WORDMARK_ASCII_2"
+            ui_paint violet "$UI_WORDMARK_ASCII_3"
+            ui_paint violet "$UI_WORDMARK_ASCII_4"
+            ui_paint violet "$UI_WORDMARK_ASCII_5"
+            return 0
+            ;;
+        compact)
+            ui_paint accent "$UI_WORDMARK_COMPACT_1"
+            ui_paint blue "$UI_WORDMARK_COMPACT_2"
+            ui_paint violet "$UI_WORDMARK_COMPACT_3"
+            return 0
+            ;;
+    esac
     if ui_supports_color && ui_supports_truecolor; then
         printf '\033[38;2;34;211;238m%s\033[0m\n' "$UI_WORDMARK_1"
         printf '\033[38;2;56;182;242m%s\033[0m\n' "$UI_WORDMARK_2"
@@ -216,6 +293,10 @@ ui_banner() {
     else
         printf '%s\n%s\n%s\n%s\n%s\n' "$UI_WORDMARK_1" "$UI_WORDMARK_2" "$UI_WORDMARK_3" "$UI_WORDMARK_4" "$UI_WORDMARK_5"
     fi
+}
+
+ui_banner() {
+    ui_banner_art "$(ui_banner_variant "$(ui_terminal_width)")"
     printf '\n'
     ui_paint white "$UI_SUBTITLE"
     ui_paint dim "$UI_TAGLINE"
@@ -441,6 +522,188 @@ select_coding_agent() {
     prompt_yes_no "Install $2 for $3?"
 }
 
+wizard_agent_is_installed() {
+    find_installed_coding_agent "$1" >/dev/null 2>&1
+}
+
+ui_write() {
+    # $1: tone, $2: text without a trailing newline
+    if ui_supports_color; then
+        printf '%s%s\033[0m' "$(ui_tone_color "$1")" "$2"
+    else
+        printf '%s' "$2"
+    fi
+}
+
+wizard_panel_rule() {
+    # Structural rules stay ASCII so every terminal font keeps the columns aligned.
+    wizard_rule=""
+    wizard_index=0
+    while [ "$wizard_index" -lt "$1" ]; do
+        wizard_rule="${wizard_rule}-"
+        wizard_index=$((wizard_index + 1))
+    done
+    ui_write accent "$wizard_rule" >&4
+    printf '\n' >&4
+}
+
+wizard_select_coding_agents() {
+    agent_count=0
+    wizard_agents=""
+    wizard_installed_ids=""
+    if [ "$(ui_terminal_width)" -ge 56 ]; then
+        wizard_status_width=24
+        wizard_requirement_field=4
+    else
+        wizard_status_width=14
+        wizard_requirement_field=5
+    fi
+    wizard_panel_width=$((2 + 2 + 22 + 1 + wizard_status_width))
+    while IFS='|' read -r agent_id agent_label agent_command agent_requirement agent_requirement_short; do
+        [ -n "$agent_id" ] || continue
+        agent_count=$((agent_count + 1))
+        if wizard_agent_is_installed "$agent_id"; then
+            wizard_status="gia installato"
+            wizard_tone="ok"
+            wizard_installed_ids="$wizard_installed_ids $agent_id"
+        elif [ -n "$agent_requirement" ]; then
+            if [ "$wizard_requirement_field" = "4" ]; then
+                wizard_status="$agent_requirement"
+            else
+                wizard_status="$agent_requirement_short"
+            fi
+            wizard_tone="warn"
+        else
+            wizard_status="verra installato"
+            wizard_tone="dim"
+        fi
+        wizard_agents="$wizard_agents$agent_count|$agent_id|$agent_label|$agent_command|$wizard_status|$wizard_tone
+"
+    done <<EOF
+$(printf '%s' "$WIZARD_AGENT_LIST" | tr ';' '\n')
+EOF
+
+    while :; do
+        printf '\n' >&4
+        ui_write white "Quali agenti vuoi usare con ModelGlot?" >&4
+        printf '\n' >&4
+        ui_write dim "digita i numeri separati da spazio, poi Invio" >&4
+        printf '\n' >&4
+        ui_write dim "Invio senza numeri = solo ModelGlot (nessun coding agent)" >&4
+        printf '\n' >&4
+        wizard_panel_rule "$wizard_panel_width"
+        wizard_row=$(printf '%s' "$wizard_agents")
+        while IFS='|' read -r row_number row_id row_label row_command row_status row_tone; do
+            [ -n "$row_number" ] || continue
+            wizard_row_prefix=$(printf '%2s  %-22s ' "$row_number" "$row_label")
+            wizard_row_text=$(printf '%-*s' "$wizard_status_width" "$row_status")
+            ui_write white "$wizard_row_prefix" >&4
+            ui_write "$row_tone" "$wizard_row_text" >&4
+            printf '\n' >&4
+        done <<EOF
+$wizard_row
+EOF
+        wizard_panel_rule "$wizard_panel_width"
+        printf '\n' >&4
+
+        if ui_supports_color; then
+            printf '%sselezione:%s ' "$(ui_tone_color accent)" "$(ui_tone_color dim)" >&4
+        else
+            printf 'selezione: ' >&4
+        fi
+        if ! IFS= read -r wizard_answer <&3; then
+            fail "Could not read the installer selection."
+        fi
+
+        wizard_selection=""
+        wizard_invalid=""
+        wizard_all=0
+        wizard_tokens=$(printf '%s' "$wizard_answer" | tr ',' ' ' | tr ';' ' ' | tr -d '\r')
+        for wizard_token in $wizard_tokens; do
+            case "$wizard_token" in
+                '')
+                    ;;
+                [Aa]|[Aa][Ll][Ll])
+                    wizard_all=1
+                    ;;
+                *[!0-9]*)
+                    wizard_invalid="$wizard_token"
+                    ;;
+                *)
+                    if [ "$wizard_token" -lt 1 ] || [ "$wizard_token" -gt "$agent_count" ]; then
+                        wizard_invalid="$wizard_token"
+                    fi
+                    ;;
+            esac
+        done
+        if [ -n "$wizard_invalid" ]; then
+            ui_paint warn "Selezione non valida: $wizard_invalid. Usa numeri da 1 a $agent_count." >&4
+            continue
+        fi
+        if [ "$wizard_all" -eq 1 ]; then
+            wizard_selection=$(printf '%s' "$wizard_agents" | awk -F'|' '{ print $2 "|" $4 }')
+        else
+            wizard_selection=""
+            for wizard_token in $wizard_tokens; do
+                [ -n "$wizard_token" ] || continue
+                wizard_selection="$wizard_selection$(printf '%s' "$wizard_agents" | awk -F'|' -v n="$wizard_token" '$1 == n { print $2 "|" $4 }')
+"
+            done
+        fi
+        for wizard_id in $wizard_installed_ids; do
+            [ -n "$wizard_id" ] || continue
+            wizard_command=$(printf '%s' "$wizard_agents" | awk -F'|' -v id="$wizard_id" '$2 == id { print $4 }')
+            wizard_selection="$wizard_selection$wizard_id|$wizard_command
+"
+        done
+
+        wizard_chosen=""
+        while IFS='|' read -r chosen_id chosen_command; do
+            [ -n "$chosen_id" ] || continue
+            case " $wizard_chosen " in
+                *" $chosen_id "*) ;;
+                *) wizard_chosen="$wizard_chosen $chosen_id" ;;
+            esac
+        done <<EOF
+$wizard_selection
+EOF
+
+        if [ -z "$wizard_chosen" ]; then
+            modelglot_only=1
+            ui_paint dim "Nessun coding agent selezionato: installerai solo ModelGlot." >&4
+            printf '\n' >&4
+        fi
+
+        install_claude=0
+        install_codex=0
+        install_pi=0
+        install_opencode=0
+        install_cline=0
+        install_hermes=0
+        install_dsh=0
+        install_grok=0
+        install_muse=0
+        install_aider=0
+        install_agy=0
+        for wizard_id in $wizard_chosen; do
+            case "$wizard_id" in
+                claude) install_claude=1 ;;
+                codex) install_codex=1 ;;
+                pi) install_pi=1 ;;
+                opencode) install_opencode=1 ;;
+                cline) install_cline=1 ;;
+                hermes) install_hermes=1 ;;
+                dsh) install_dsh=1 ;;
+                grok) install_grok=1 ;;
+                muse) install_muse=1 ;;
+                aider) install_aider=1 ;;
+                agy) install_agy=1 ;;
+            esac
+        done
+        break
+    done
+}
+
 choose_coding_agents() {
     selection_input=$1
     selection_output=$2
@@ -448,6 +711,10 @@ choose_coding_agents() {
     exec 4>"$selection_output"
 
     while :; do
+        if [ "$wizard_mode" -eq 1 ]; then
+            wizard_select_coding_agents
+            break
+        fi
         if select_coding_agent claude "Claude Code" modelglot-claude; then
             install_claude=1
         else
@@ -518,13 +785,13 @@ choose_coding_agents() {
     done
 
     if [ "$enable_rtk_headroom" -eq 0 ]; then
-        if prompt_yes_no "Enable RTK + Headroom token optimization?" no; then
+        if prompt_yes_no "Enable RTK + Headroom token optimization? (recommended)" no; then
             enable_rtk_headroom=1
         fi
     fi
 
     if [ "$enable_cua_driver" -eq 0 ]; then
-        if prompt_yes_no "Install recommended Cua Driver computer use?" yes; then
+        if prompt_yes_no "Install recommended Cua Driver computer use? (recommended)" yes; then
             enable_cua_driver=1
         fi
     fi
@@ -535,7 +802,7 @@ choose_coding_agents() {
 
 step() {
     if ui_supports_color; then
-        printf '\n\033[36m==> %s\033[0m\n' "$1"
+        printf '\n%s==> %s\033[0m\n' "$(ui_tone_color accent)" "$1"
     else
         printf '\n==> %s\n' "$1"
     fi
@@ -577,6 +844,73 @@ run() {
     fi
 
     fail "Command failed with exit code $status: $1"
+}
+
+record_install_component() {
+    component_id=$1
+    component_ownership=$2
+    component_method=$3
+    component_kind=$4
+    component_target=$5
+    if [ -z "${HOME:-}" ]; then
+        fail "HOME is required to record the ModelGlot install manifest."
+    fi
+    manifest_file="$HOME/.modelglot/install-manifest.txt"
+    if [ "$dry_run" -eq 1 ]; then
+        printf '+ record install manifest: %s	%s	%s	%s	%s\n' \
+            "$component_id" "$component_ownership" "$component_method" \
+            "$component_kind" "$component_target"
+        return 0
+    fi
+    if [ ! -d "$HOME/.modelglot" ]; then
+        run mkdir -p "$HOME/.modelglot"
+        run chmod 700 "$HOME/.modelglot"
+    fi
+    if [ ! -f "$manifest_file" ]; then
+        printf '# modelglot install manifest v1\n' >> "$manifest_file"
+    fi
+    printf '%s	%s	%s	%s	%s\n' \
+        "$component_id" "$component_ownership" "$component_method" \
+        "$component_kind" "$component_target" >> "$manifest_file"
+}
+
+record_installed_command_component() {
+    component_id=$1
+    component_method=$2
+    component_command=$3
+    component_display_name=$4
+    if [ "$dry_run" -eq 1 ]; then
+        record_install_component "$component_id" modelglot-managed "$component_method" \
+            delete-path "<path-to-$component_command>"
+        return 0
+    fi
+    component_command_path=$(command -v "$component_command" 2>/dev/null || true)
+    [ -n "$component_command_path" ] ||
+        fail "$component_display_name is not available on PATH after installation."
+    record_install_component "$component_id" modelglot-managed "$component_method" \
+        delete-path "$component_command_path"
+}
+
+record_uv_component() {
+    uv_component_ownership=$1
+    if [ "$uv_component_ownership" = external ]; then
+        record_install_component uv external standalone-installer - -
+        return 0
+    fi
+    uv_component_bin=$(uv_install_bin_directory) ||
+        fail "Could not determine the uv install bin directory."
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/uv"
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/uvx"
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/env"
+    record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_bin/env.fish"
+    uv_component_receipt=""
+    if [ -n "${XDG_DATA_HOME:-}" ] && [ -f "$XDG_DATA_HOME/uv/uv-receipt.json" ]; then
+        uv_component_receipt="$XDG_DATA_HOME/uv/uv-receipt.json"
+    elif [ -n "${HOME:-}" ] && [ -f "$HOME/.local/share/uv/uv-receipt.json" ]; then
+        uv_component_receipt="$HOME/.local/share/uv/uv-receipt.json"
+    fi
+    [ -z "$uv_component_receipt" ] ||
+        record_install_component uv modelglot-managed standalone-installer delete-path "$uv_component_receipt"
 }
 
 cleanup() {
@@ -1130,21 +1464,35 @@ ensure_claude() {
     if command -v claude >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Claude Code already found on PATH; verifying it.\n'
+        record_install_component claude-code external vendor-installer - -
     else
         download_and_run "$CLAUDE_INSTALL_URL" bash "Claude Code"
         add_known_bin_directories
+        record_installed_command_component claude-code vendor-installer claude "Claude Code"
     fi
 
     verify_command claude "Claude Code"
 }
 
 ensure_codex() {
+    codex_standalone_dir=""
+    codex_standalone_preexisting=0
+    if [ -n "${HOME:-}" ]; then
+        codex_standalone_dir="$HOME/.codex/packages/standalone"
+        [ ! -e "$codex_standalone_dir" ] || codex_standalone_preexisting=1
+    fi
     if command -v codex >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Codex already found on PATH; verifying it.\n'
+        record_install_component codex external vendor-installer - -
     else
         download_and_run "$CODEX_INSTALL_URL" sh "Codex" 1
         add_known_bin_directories
+        record_installed_command_component codex vendor-installer codex "Codex"
+        if [ -n "$codex_standalone_dir" ] && [ "$codex_standalone_preexisting" -eq 0 ] &&
+            [ -e "$codex_standalone_dir" ]; then
+            record_install_component codex modelglot-managed vendor-installer delete-path "$codex_standalone_dir"
+        fi
     fi
 
     verify_command codex "Codex"
@@ -1152,15 +1500,27 @@ ensure_codex() {
 
 ensure_pi() {
     pi_available=0
+    pi_installed=0
     add_npm_bin_directories
     existing_pi_path=$(command -v pi 2>/dev/null || true)
-
+    pi_node_dir=""
+    pi_node_preexisting=0
+    pi_agent_dir=""
+    pi_agent_preexisting=0
+    if [ -n "${HOME:-}" ]; then
+        pi_node_dir="${XDG_DATA_HOME:-$HOME/.local/share}/pi-node"
+        [ ! -e "$pi_node_dir" ] || pi_node_preexisting=1
+        pi_agent_dir="$HOME/.pi/agent"
+        [ ! -e "$pi_agent_dir" ] || pi_agent_preexisting=1
+    fi
     if [ "$dry_run" -eq 1 ] && command -v pi >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Pi already found on PATH; verifying it.\n'
+        record_install_component pi external vendor-installer - -
     elif pi_command_is_compatible; then
         install_step_outcome=Reused
         printf 'Pi already found on PATH; verifying it.\n'
+        record_install_component pi external vendor-installer - -
     else
         if [ -n "$existing_pi_path" ]; then
             printf "The existing 'pi' command at %s is not Pi Coding Agent; installing Pi.\n" "$existing_pi_path"
@@ -1179,10 +1539,26 @@ ensure_pi() {
                 return 0
             fi
         fi
+        pi_installed=1
     fi
 
     verify_pi_command
     pi_available=1
+
+    if [ "$pi_installed" -eq 1 ]; then
+        record_installed_command_component pi vendor-installer pi "Pi"
+        if [ -n "$pi_node_dir" ] && [ "$pi_node_preexisting" -eq 0 ] &&
+            [ -e "$pi_node_dir" ]; then
+            record_install_component pi modelglot-managed vendor-installer delete-path "$pi_node_dir"
+        fi
+        if [ -n "$pi_agent_dir" ] && [ "$pi_agent_preexisting" -eq 0 ]; then
+            for pi_program_path in "$pi_agent_dir/install" "$pi_agent_dir/bin"; do
+                [ -e "$pi_program_path" ] || continue
+                record_install_component pi modelglot-managed vendor-installer \
+                    delete-path "$pi_program_path"
+            done
+        fi
+    fi
 }
 
 opencode_version() {
@@ -1308,6 +1684,10 @@ ensure_opencode() {
         printf 'Check and back up the recognized old OpenCode RTK plugin if present.\n'
         if [ -z "$opencode_path" ]; then
             download_and_run "$OPENCODE_INSTALL_URL" bash "OpenCode"
+            record_install_component opencode modelglot-managed vendor-installer delete-path "$HOME/.opencode/bin"
+            record_install_component opencode modelglot-managed vendor-installer path-entry "$HOME/.opencode/bin"
+        else
+            record_install_component opencode external vendor-installer - -
         fi
         return 0
     fi
@@ -1322,6 +1702,8 @@ ensure_opencode() {
             2.*) ;;
             *) fail "The OpenCode installer did not install stable OpenCode 2. See https://opencode.ai/v2/docs/" ;;
         esac
+        record_install_component opencode modelglot-managed vendor-installer delete-path "$HOME/.opencode/bin"
+        record_install_component opencode modelglot-managed vendor-installer path-entry "$HOME/.opencode/bin"
     elif [ "$opencode_action" = upgrade ]; then
         if ! stable_version_is_supported "$opencode_current" "1.19.0"; then
             opencode_v1_target=$(latest_opencode_v1) || return $?
@@ -1337,6 +1719,9 @@ ensure_opencode() {
         case "$opencode_current" in
             1.*) run_opencode_upgrade --major ;;
         esac
+        record_install_component opencode external vendor-installer - -
+    else
+        record_install_component opencode external vendor-installer - -
     fi
     if [ "$opencode_action" = reuse ] && [ -z "$opencode_plugin" ]; then
         install_step_outcome=Reused
@@ -1370,10 +1755,12 @@ ensure_cline() {
     if command -v cline >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Cline already found on PATH; verifying it.\n'
+        record_install_component cline external npm-global - -
     else
         command -v npm >/dev/null 2>&1 || fail "Cline installation requires npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
         run npm install -g cline
         add_npm_bin_directories
+        record_install_component cline modelglot-managed npm-global npm-global cline
     fi
 
     verify_command cline "Cline"
@@ -1406,11 +1793,31 @@ install_hermes() {
 }
 
 ensure_hermes() {
+    hermes_program_dir=""
+    hermes_tools_dir=""
+    hermes_program_preexisting=0
+    if [ -n "${HOME:-}" ]; then
+        hermes_program_dir="$HOME/.hermes/hermes-agent"
+        hermes_tools_dir="$HOME/.hermes/tools"
+        if [ -e "$hermes_program_dir" ] || [ -e "$hermes_tools_dir" ]; then
+            hermes_program_preexisting=1
+        fi
+    fi
     if command -v hermes >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Hermes Agent already found on PATH; verifying it.\n'
+        record_install_component hermes external vendor-installer - -
     else
         install_hermes
+        record_installed_command_component hermes vendor-installer hermes "Hermes Agent"
+        if [ "$hermes_program_preexisting" -eq 0 ]; then
+            for hermes_program_path in "$hermes_program_dir" "$hermes_tools_dir"; do
+                [ -n "$hermes_program_path" ] || continue
+                [ -e "$hermes_program_path" ] || continue
+                record_install_component hermes modelglot-managed vendor-installer \
+                    delete-path "$hermes_program_path"
+            done
+        fi
     fi
 
     verify_command hermes "Hermes Agent"
@@ -1540,10 +1947,12 @@ ensure_dsh() {
         if command -v dsh >/dev/null 2>&1; then
             print_command dsh --version
             printf 'DeepSeek Harness >=%s will be preserved; an older version will be upgraded to latest.\n' "$MIN_DSH_VERSION"
+            record_install_component dsh external npm-global - -
         else
-            command -v node >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
-            command -v npm >/dev/null 2>&1 || fail "DeepSeek Harness requires npm. Install npm, then rerun the installer."
+            command -v node >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
+            command -v npm >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
             print_command npm install -g "$DSH_PACKAGE"
+            record_install_component dsh modelglot-managed npm-global npm-global "@deepseek-ai/dsh"
         fi
         verify_dsh_command
         return 0
@@ -1555,12 +1964,16 @@ ensure_dsh() {
         if dsh_version_is_supported "$version"; then
             install_step_outcome=Reused
             printf 'DeepSeek Harness %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_DSH_VERSION"
+            record_install_component dsh external npm-global - -
             return 0
         fi
         printf 'DeepSeek Harness requires >=%s; upgrading %s to latest.\n' "$MIN_DSH_VERSION" "$version"
+        record_install_component dsh external npm-global - -
+    else
+        install_dsh_package
+        record_install_component dsh modelglot-managed npm-global npm-global "@deepseek-ai/dsh"
     fi
 
-    install_dsh_package
     verify_dsh_command
 }
 
@@ -1570,11 +1983,30 @@ install_grok_build() {
 }
 
 ensure_grok() {
+    grok_bin_dir=""
+    grok_bin_preexisting=0
+    if [ -n "${GROK_BIN_DIR:-}" ]; then
+        grok_bin_dir=$GROK_BIN_DIR
+    elif [ -n "${HOME:-}" ]; then
+        grok_bin_dir="$HOME/.grok/bin"
+    fi
+    if [ -n "$grok_bin_dir" ] && [ -e "$grok_bin_dir" ]; then
+        grok_bin_preexisting=1
+    fi
+
     if command -v grok >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Grok Build already found on PATH; verifying it.\n'
+        record_install_component grok external vendor-installer - -
     else
         install_grok_build
+        record_installed_command_component grok vendor-installer grok "Grok Build"
+        if [ -n "$grok_bin_dir" ]; then
+            if [ "$grok_bin_preexisting" -eq 0 ] && [ -e "$grok_bin_dir" ]; then
+                record_install_component grok modelglot-managed vendor-installer delete-path "$grok_bin_dir"
+            fi
+            record_install_component grok modelglot-managed vendor-installer path-entry "$grok_bin_dir"
+        fi
     fi
 
     verify_command grok "Grok Build"
@@ -1593,8 +2025,10 @@ ensure_muse() {
     if command -v muse >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Muse Code already found on PATH; verifying it.\n'
+        record_install_component muse external vendor-installer - -
     else
         install_muse_code
+        record_installed_command_component muse vendor-installer muse "Muse Code"
     fi
 
     verify_command muse "Muse Code"
@@ -1612,8 +2046,10 @@ ensure_aider() {
     if command -v aider >/dev/null 2>&1; then
         install_step_outcome=Reused
         printf 'Aider already found on PATH; verifying it.\n'
+        record_install_component aider external uv-tool - -
     else
         install_aider_cli
+        record_install_component aider modelglot-managed uv-tool uv-tool aider-chat
     fi
 
     verify_command aider "Aider"
@@ -1631,13 +2067,17 @@ current_agy_version() {
 
 ensure_agy() {
     add_known_bin_directories
+    agy_preexisting=0
+    command -v agy >/dev/null 2>&1 && agy_preexisting=1
     if [ "$dry_run" -eq 1 ]; then
-        if command -v agy >/dev/null 2>&1; then
+        if [ "$agy_preexisting" -eq 1 ]; then
             print_command agy --version
             printf 'Antigravity CLI >=%s will be preserved; an older version will be upgraded with agy update.\n' "$MIN_AGY_VERSION"
+            record_install_component agy external vendor-installer - -
         else
             download_and_run "$AGY_INSTALL_URL" bash "Antigravity CLI"
             print_command agy --version
+            record_installed_command_component agy vendor-installer agy "Antigravity CLI"
         fi
         return 0
     fi
@@ -1646,15 +2086,18 @@ ensure_agy() {
         if stable_version_is_supported "$version" "$MIN_AGY_VERSION"; then
             install_step_outcome=Reused
             printf 'Antigravity CLI %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_AGY_VERSION"
+            record_install_component agy external vendor-installer - -
             return 0
         fi
     fi
     [ -z "$(modelglot_process_ids agy)" ] || fail "Close Antigravity CLI before replacing its executable, then rerun the installer."
     if command -v agy >/dev/null 2>&1; then
         run agy update
+        record_install_component agy external vendor-installer - -
     else
         download_and_run "$AGY_INSTALL_URL" bash "Antigravity CLI"
         add_known_bin_directories
+        record_installed_command_component agy vendor-installer agy "Antigravity CLI"
     fi
     command -v agy >/dev/null 2>&1 || fail "Antigravity CLI was installed, but 'agy' is not available on PATH."
     version=$(current_agy_version) || fail "Antigravity CLI did not return a stable semantic version after installation."
@@ -1718,7 +2161,7 @@ ensure_selected_coding_agents() {
         ensure_agy
     fi
 
-    if [ "$install_claude" -eq 0 ] && [ "$install_codex" -eq 0 ] && [ "$pi_available" -eq 0 ] && [ "$install_opencode" -eq 0 ] && [ "$install_cline" -eq 0 ] && [ "$install_hermes" -eq 0 ] && [ "$install_dsh" -eq 0 ] && [ "$install_grok" -eq 0 ] && [ "$install_muse" -eq 0 ] && [ "$install_aider" -eq 0 ] && [ "$install_agy" -eq 0 ]; then
+    if [ "$modelglot_only" -eq 0 ] && [ "$install_claude" -eq 0 ] && [ "$install_codex" -eq 0 ] && [ "$pi_available" -eq 0 ] && [ "$install_opencode" -eq 0 ] && [ "$install_cline" -eq 0 ] && [ "$install_hermes" -eq 0 ] && [ "$install_dsh" -eq 0 ] && [ "$install_grok" -eq 0 ] && [ "$install_muse" -eq 0 ] && [ "$install_aider" -eq 0 ] && [ "$install_agy" -eq 0 ]; then
         fail "No selected coding agent was installed. Re-run the installer and choose at least one."
     fi
 }
@@ -1835,9 +2278,11 @@ ensure_uv() {
         if command -v uv >/dev/null 2>&1; then
             print_command uv --version
             ui_paint dim "A compatible existing uv will be left unchanged; an obsolete one will be replaced by the standalone installer."
+            record_install_component uv external standalone-installer - -
         else
             ui_paint dim "uv is not installed; the current standalone uv would be installed."
             download_and_run "$UV_INSTALL_URL" sh "uv"
+            record_uv_component modelglot-managed
             verify_uv
         fi
         return 0
@@ -1848,6 +2293,7 @@ ensure_uv() {
         if stable_version_is_supported "$version" "$MIN_UV_VERSION"; then
             install_step_outcome=Reused
             printf 'uv %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_UV_VERSION"
+            record_install_component uv external standalone-installer - -
             return 0
         fi
         printf 'uv %s does not satisfy stable >=%s; installing the current standalone uv.\n' "$version" "$MIN_UV_VERSION"
@@ -1858,6 +2304,7 @@ ensure_uv() {
     download_and_run "$UV_INSTALL_URL" sh "uv"
     uv_bin=$(uv_install_bin_directory) || return $?
     prioritize_path_entry "$uv_bin"
+    record_uv_component modelglot-managed
     verify_uv
 }
 
@@ -1895,6 +2342,9 @@ parse_args() {
                 ;;
             --dry-run)
                 dry_run=1
+                ;;
+            --wizard)
+                wizard_mode=1
                 ;;
             --update)
                 update_only=1
@@ -1992,6 +2442,28 @@ configure_and_verify_modelglot() {
 
     run "$tool_bin/modelglot-server" --version
     modelglot_verified=1
+}
+
+initialize_optimizer_state() {
+    if [ "$dry_run" -eq 1 ]; then
+        print_command "<uv-tool-bin>/modelglot-optimizers" init
+        return 0
+    fi
+    if [ -z "$tool_bin" ]; then
+        add_uv_tool_bin_directory
+    fi
+    optimizers_manager="$tool_bin/modelglot-optimizers"
+    if [ ! -x "$optimizers_manager" ]; then
+        printf 'warning: The ModelGlot component manager is unavailable; the optimizer ownership record was not created.\n'
+        return 0
+    fi
+    print_command "$optimizers_manager" init
+    optimizers_init_status=0
+    "$optimizers_manager" init || optimizers_init_status=$?
+    if [ "$optimizers_init_status" -ne 0 ]; then
+        printf 'warning: Could not create the ModelGlot optimizer ownership record (exit code %s). The installation continues.\n' "$optimizers_init_status"
+    fi
+    return 0
 }
 
 shell_quote() {
@@ -2275,7 +2747,11 @@ selected_agents=$(printf '%s\n' "$pending_steps" | while IFS= read -r agent; do
     printf '%s' "$agent"
     separator=', '
 done)
-ui_paint dim "  Verify or install: $selected_agents"
+if [ -n "$selected_agents" ]; then
+    ui_paint dim "  Verify or install: $selected_agents"
+else
+    ui_paint dim "  Nessun coding agent: installerai solo ModelGlot."
+fi
 [ "$voice_local" -eq 0 ] || ui_paint dim "  Include local voice support."
 [ -z "$torch_backend" ] || ui_paint dim "  PyTorch backend: $torch_backend"
 [ "$enable_rtk_headroom" -eq 0 ] || ui_paint dim "  Run RTK + Headroom setup for supported selected agents."
@@ -2332,6 +2808,8 @@ install_modelglot
 
 configure_and_verify_modelglot
 
+initialize_optimizer_state
+
 if [ "$(uname -s)" = "Darwin" ]; then
     start_install_step "Desktop integration" "Installing the ModelGlot desktop launcher"
     install_macos_desktop_app
@@ -2355,9 +2833,6 @@ fi
 complete_install_step
 
 if [ "$dry_run" -eq 1 ]; then
-    if ui_supports_color; then
-        printf '\n\033[38;2;245;180;85mDry run complete. No changes were made.\033[0m\n'
-    else
-        printf '\nDry run complete. No changes were made.\n'
-    fi
+    printf '\n'
+    ui_paint warn "Dry run complete. No changes were made."
 fi

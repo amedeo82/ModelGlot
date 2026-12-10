@@ -6,6 +6,7 @@ they run standalone; `tests/cli/test_branding.py` keeps both copies in sync.
 """
 
 import os
+import shutil
 import sys
 from collections.abc import Sequence
 from typing import Protocol, TextIO, cast
@@ -17,6 +18,30 @@ WORDMARK: tuple[str, ...] = (
     "█   █ █   █ █   █ █     █     █   █ █     █   █   █  ",
     "█   █  ███  ████  █████ █████  ███  █████  ███    █  ",
 )
+
+WORDMARK_COMPACT: tuple[str, ...] = (
+    "█   █  ███      █  ███   █     ████  █     ███  █████",
+    "██ ██ █   █  ██ █ █   █  █    █   █  █    █   █  █    ",
+    "█   █  ███   ████  ████  ███   ███   ███   ███   ███ ",
+)
+
+WORDMARK_ASCII: tuple[str, ...] = (
+    " __  __           ___     _____   _        ___    _               _____",
+    "|  \\/  |   ___   |   \\   | ____| | |      / __|  | |       ___   |_   _|",
+    "| |\\/| |  / _ \\  | |) |  |  _|   | |     | /  |  | |      / _ \\    | |",
+    "| |  | | | (_) | |    \\  | |___  | |___  | \\__|  | |___  | (_) |   | |",
+    "|_|  |_|  \\___/  |___/   |____|  |____|   \\___|  |____|   \\___/    |_|",
+)
+
+LOCKUP_LINE = "⦿ MODELGLOT · local control plane"
+
+WORDMARK_VARIANTS = ("wordmark", "compact", "ascii", "lockup")
+
+DEFAULT_TERMINAL_WIDTH = 80
+COMPACT_WIDTH_THRESHOLD = 70
+LOCKUP_WIDTH_THRESHOLD = 40
+
+FORCE_COLOR_ENV = "MODELGLOT_FORCE_COLOR"
 
 SUBTITLE = "Open-source local control plane for coding agents and AI clients."
 
@@ -50,6 +75,7 @@ OK_RGB = (61, 220, 151)
 WARN_RGB = (245, 180, 85)
 FAIL_RGB = (242, 112, 138)
 ACCENT_RGB = (34, 211, 238)
+BLUE_RGB = (122, 162, 255)
 VIOLET_RGB = (139, 92, 246)
 DIM_RGB = (140, 160, 192)
 
@@ -125,12 +151,21 @@ def _enable_windows_virtual_terminal() -> bool:
         return False
 
 
+def force_color_enabled() -> bool:
+    """Report whether the caller asked for colors on a non-interactive stream."""
+
+    value = os.environ.get(FORCE_COLOR_ENV, "").strip().lower()
+    return value in {"1", "true", "yes", "on"}
+
+
 def supports_color(stream: TextIO | None = None) -> bool:
     """Report whether ANSI colors can be used on the given stream."""
 
     target = stream if stream is not None else sys.stdout
     if os.environ.get("NO_COLOR") is not None:
         return False
+    if force_color_enabled():
+        return True
     if os.environ.get("TERM", "").lower() == "dumb":
         return False
     isatty = getattr(target, "isatty", None)
@@ -156,6 +191,71 @@ def wordmark_lines(enabled: bool) -> list[str]:
     if not enabled:
         return list(WORDMARK)
     return [paint(line, GRADIENT[index], True) for index, line in enumerate(WORDMARK)]
+
+
+def terminal_width(stream: TextIO | None = None) -> int:
+    """Return the usable width of the terminal attached to the stream."""
+
+    target = stream if stream is not None else sys.stdout
+    columns = getattr(target, "columns", None)
+    if isinstance(columns, int) and columns > 0:
+        return columns
+    return shutil.get_terminal_size((DEFAULT_TERMINAL_WIDTH, 24)).columns
+
+
+def supports_block_glyphs(stream: TextIO | None = None) -> bool:
+    """Report whether the stream encoding can render the block wordmark."""
+
+    target = stream if stream is not None else sys.stdout
+    encoding = getattr(target, "encoding", None)
+    if not isinstance(encoding, str) or not encoding:
+        return True
+    try:
+        "█".encode(encoding)
+    except LookupError, UnicodeEncodeError:
+        return False
+    return True
+
+
+def select_banner_variant(*, width: int, unicode_blocks: bool = True) -> str:
+    """Pick the banner variant that fits the terminal, following the brand standard.
+
+    The rule is the one published with the brand mockups: at least 70 columns
+    uses the full wordmark, 40 to 69 columns uses the compact wordmark, a
+    terminal without block glyphs uses the ASCII wordmark, and anything
+    narrower than 40 columns falls back to the one-line lockup.
+    """
+
+    if width < LOCKUP_WIDTH_THRESHOLD:
+        return "lockup"
+    if not unicode_blocks:
+        return "ascii"
+    if width < COMPACT_WIDTH_THRESHOLD:
+        return "compact"
+    return "wordmark"
+
+
+def banner_variant_lines(variant: str, enabled: bool) -> list[str]:
+    """Return the artwork rows for one banner variant."""
+
+    if variant == "lockup":
+        marker = paint("⦿", ACCENT_RGB, enabled)
+        name = paint("MODELGLOT", WHITE_RGB, enabled)
+        detail = paint("· local control plane", DIM_RGB, enabled)
+        return [f"{marker} {name}{detail}"]
+    if variant == "compact":
+        stops = (0, 2, 4)
+        return [
+            paint(line, GRADIENT[stops[index]], enabled)
+            for index, line in enumerate(WORDMARK_COMPACT)
+        ]
+    if variant == "ascii":
+        rows = [
+            paint(line, ACCENT_RGB if index < 2 else VIOLET_RGB, enabled)
+            for index, line in enumerate(WORDMARK_ASCII)
+        ]
+        return rows
+    return wordmark_lines(enabled)
 
 
 def rule(width: int = RULE_WIDTH) -> str:
@@ -188,10 +288,11 @@ def banner_lines(
     tagline: bool = False,
     metadata: Sequence[str] = (),
     url: str = "",
+    variant: str = "wordmark",
 ) -> list[str]:
     """Return the full branded banner block."""
 
-    lines = wordmark_lines(enabled)
+    lines = banner_variant_lines(variant, enabled)
     lines.append("")
     lines.append(paint(SUBTITLE, WHITE_RGB, enabled))
     if tagline:
@@ -211,12 +312,21 @@ def print_banner(
     metadata: Sequence[str] = (),
     url: str = "",
     enabled: bool | None = None,
+    variant: str | None = None,
 ) -> None:
     """Print the MODELGLOT banner with the project subtitle."""
 
     target = stream if stream is not None else sys.stdout
     colored = supports_color(target) if enabled is None else enabled
-    for line in banner_lines(colored, tagline=tagline, metadata=metadata, url=url):
+    selected = variant
+    if selected is None:
+        selected = select_banner_variant(
+            width=terminal_width(target),
+            unicode_blocks=supports_block_glyphs(target),
+        )
+    for line in banner_lines(
+        colored, tagline=tagline, metadata=metadata, url=url, variant=selected
+    ):
         print(line, file=target)
 
 
