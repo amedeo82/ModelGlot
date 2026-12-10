@@ -104,3 +104,19 @@ def test_register_protocol_fails_without_the_desktop_launcher(
     )
 
     assert windows_desktop_protocol.register_protocol() is False
+
+
+def test_register_protocol_fails_without_the_windows_registry(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    launcher = tmp_path / "modelglot-desktop.exe"
+    launcher.write_bytes(b"")
+    monkeypatch.setattr(
+        windows_desktop_protocol,
+        "desktop_launcher_path",
+        lambda: launcher,
+    )
+    monkeypatch.setitem(sys.modules, "winreg", None)
+
+    assert windows_desktop_protocol.register_protocol() is False

@@ -20,10 +20,12 @@ def protocol_command() -> str | None:
 def register_protocol() -> bool:
     """Register the per-user ModelGlot protocol handler for toast actions."""
 
-    import winreg
-
     command = protocol_command()
     if command is None:
+        return False
+    try:
+        import winreg
+    except ImportError:
         return False
     try:
         with winreg.CreateKeyEx(

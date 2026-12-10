@@ -51,6 +51,10 @@ class FakeWindowsIcon:
         self.messages.append((code, flags, values))
 
 
+def _skip_identity_repair(_self: object) -> None:
+    return None
+
+
 def test_pystray_notifier_uses_icon_notification_api() -> None:
     icon = FakePystrayIcon()
     notifier = PystrayDesktopNotifier(icon)
@@ -234,6 +238,11 @@ def test_windows_notifier_uses_branded_toast(
         lambda: None,
     )
     monkeypatch.setattr(
+        windows_desktop_notifications.WindowsDesktopNotifier,
+        "_start_identity_repair",
+        _skip_identity_repair,
+    )
+    monkeypatch.setattr(
         windows_desktop_notifications,
         "_create_toast_notifier",
         lambda: toast_notifier,
@@ -302,6 +311,11 @@ def test_windows_notifier_falls_back_when_toast_is_disabled(
         lambda: None,
     )
     monkeypatch.setattr(
+        windows_desktop_notifications.WindowsDesktopNotifier,
+        "_start_identity_repair",
+        _skip_identity_repair,
+    )
+    monkeypatch.setattr(
         windows_desktop_notifications,
         "_create_toast_notifier",
         lambda: DisabledToastNotifier(),
@@ -365,6 +379,11 @@ def test_windows_notifier_renders_native_action_buttons(
         windows_desktop_notifications,
         "_set_process_app_user_model_id",
         lambda: None,
+    )
+    monkeypatch.setattr(
+        windows_desktop_notifications.WindowsDesktopNotifier,
+        "_start_identity_repair",
+        _skip_identity_repair,
     )
     monkeypatch.setattr(
         windows_desktop_notifications,
@@ -448,6 +467,11 @@ def test_windows_notifier_keeps_native_toasts_when_setting_lookup_fails(
         windows_desktop_notifications,
         "_set_process_app_user_model_id",
         lambda: None,
+    )
+    monkeypatch.setattr(
+        windows_desktop_notifications.WindowsDesktopNotifier,
+        "_start_identity_repair",
+        _skip_identity_repair,
     )
     monkeypatch.setattr(
         windows_desktop_notifications,

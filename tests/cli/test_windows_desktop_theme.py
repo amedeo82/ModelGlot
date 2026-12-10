@@ -2,10 +2,19 @@
 
 import ctypes
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 from modelglot.cli import windows_desktop_theme
+
+
+def _pretend_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        windows_desktop_theme,
+        "sys",
+        SimpleNamespace(platform="win32"),
+    )
 
 
 def test_enable_system_theme_menu_requires_a_valid_handle() -> None:
@@ -19,6 +28,8 @@ def test_enable_system_theme_menu_opts_the_window_in(
     allowed: list[int] = []
     immersive: list[int] = []
     flushed: list[int] = []
+
+    _pretend_windows(monkeypatch)
 
     def set_preferred_app_mode(mode: int) -> bool:
         modes.append(mode)
@@ -66,6 +77,8 @@ def test_enable_system_theme_menu_opts_the_window_in(
 def test_enable_system_theme_menu_reports_a_failed_opt_in(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _pretend_windows(monkeypatch)
+
     def set_preferred_app_mode(_mode: int) -> bool:
         return False
 
@@ -97,6 +110,8 @@ def test_enable_system_theme_menu_reports_a_failed_opt_in(
 def test_enable_system_theme_menu_uses_the_modern_dwm_attribute(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _pretend_windows(monkeypatch)
+
     def set_preferred_app_mode(_mode: int) -> bool:
         return False
 
