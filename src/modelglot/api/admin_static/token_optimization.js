@@ -160,7 +160,12 @@
     refreshButton.disabled = loading;
     refreshButton.textContent = loading ? "Refreshing…" : "Refresh";
     refreshButton.setAttribute("aria-busy", String(loading));
-    byId("tokenOptimizationCards").hidden = !report;
+    const toolReports = report ? Object.values(report.optimizations) : [];
+    const setupRequired = toolReports.length > 0 && toolReports.every(
+      (toolReport) => toolReport.state === "not_installed",
+    );
+    byId("tokenOptimizationCards").hidden = !report || setupRequired;
+    byId("tokenOptimizationSetup").hidden = loading || !setupRequired;
 
     const loadingRegion = byId("tokenOptimizationLoading");
     loadingRegion.hidden = !loading;
@@ -172,10 +177,10 @@
     errorRegion.hidden = !errorMessage;
     errorRegion.textContent = errorMessage;
 
-    const hasAvailableReport = report && Object.values(report.optimizations).some(
+    const hasAvailableReport = toolReports.some(
       (toolReport) => toolReport.state === "available",
     );
-    byId("tokenOptimizationEmpty").hidden = loading || Boolean(hasAvailableReport);
+    byId("tokenOptimizationEmpty").hidden = loading || hasAvailableReport || setupRequired;
   }
 
   function renderExternal(payload) {

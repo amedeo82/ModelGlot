@@ -767,3 +767,20 @@ and Headroom MCP initialize/tools-list. All five RTK archive checksums were down
 their new executable-plus-licenses layout is covered by extraction tests that still reject unexpected
 entries. POSIX execution remains an open qualification gate and is not inferred from these Windows
 results.
+
+### 7.5 Detected versions, tool explanations, and setup state — 2026-12-11
+
+The Admin now explains that RTK filters command output for supported coding agents, while Headroom
+provides on-demand MCP compression and retrieval. It explicitly states that neither tool is inserted
+into ModelGlot model traffic and that Headroom MCP registration alone does not compress that traffic.
+
+The version field is labeled **Installed version**: it comes from each executable's `--version`
+output, not from the release pin or a frontend constant. External installations therefore continue
+to display their actual versions even when they differ from the supported pins. A browser regression
+uses older arbitrary versions to preserve this distinction.
+
+When both tools report `not_installed`, report cards are replaced by a setup panel that asks the user
+to rerun ModelGlot setup with `-RtkHeadroom` or `--rtk-headroom` and then Refresh. No installer is
+executed by the Admin. Partial availability, timeouts, invalid output, and errors keep their existing
+cards and do not show the setup panel; ModelGlot-owned usage and context dashboards remain available
+because they do not depend on RTK or Headroom.

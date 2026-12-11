@@ -589,6 +589,17 @@ answers:
 | **ModelGlot usage** | Requests, attempts, retries, fallbacks, tokens and cache usage, grouped by model, provider or UTC day | ModelGlot's own provider observations, up to 31 days |
 | **Context occupancy** | Current Code session context, separate from provider-reported request input | The coding agent, with the model context limit confirmed by the provider |
 
+- **RTK filters command output.** It reduces repetitive logs, Git, and test output before they
+  reach a supported coding agent, leaving more context room for source code and conversation.
+- **Headroom provides on-demand MCP compression and retrieval.** The agent must explicitly call
+  its tools; registering the MCP server alone does not compress ModelGlot model traffic. Neither
+  tool is inserted into the ModelGlot request path.
+- **Installed versions come from the executables.** The Admin reads `--version` from RTK and
+  Headroom during collection and labels the result “Installed version”. It can differ from the
+  release pins, especially for external installations that ModelGlot preserves rather than updates.
+- **Missing tools lead to setup.** When neither executable is detected, report cards are replaced
+  by instructions to rerun the ModelGlot setup with `-RtkHeadroom` or `--rtk-headroom`. Opening the
+  page never installs or updates components automatically.
 - **RTK and Headroom stay separate.** Their ledgers have different bases and may
   overlap, so values are never added across tools and never presented as provider
   usage, billing or monetary savings. Missing tools, timeouts, invalid output and

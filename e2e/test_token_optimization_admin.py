@@ -240,6 +240,7 @@ def test_populated_cards_provenance_and_private_fields_are_not_rendered(
     expect(page.locator("#tokenOptimizationGeneratedAt")).to_have_text(GENERATED_AT)
     expect(page.locator("#tokenOptimizationError")).to_be_hidden()
     expect(page.locator("#tokenOptimizationEmpty")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationSetup")).to_be_hidden()
 
     methodology = page.locator(".token-optimization-methodology")
     expect(methodology).to_contain_text("separate, potentially overlapping ledgers")
@@ -260,6 +261,27 @@ def test_populated_cards_provenance_and_private_fields_are_not_rendered(
             "#view-token_optimization [data-cost]"
         )
     ).to_have_count(0)
+
+
+def test_detected_versions_and_tool_explanations_are_explicit(
+    page: Page, admin_base_url: str
+) -> None:
+    rtk = cast(_TokenTool, _rtk() | {"version": "0.44.2"})
+    headroom = cast(_TokenTool, _headroom() | {"version": "0.40.0"})
+    _route_report(page, _report(rtk=rtk, headroom=headroom))
+    _open_token_optimization(page, admin_base_url)
+
+    for tool, version in (("rtk", "0.44.2"), ("headroom", "0.40.0")):
+        expect(_field(page, tool, "version")).to_have_text(version)
+        expect(
+            _card(page, tool).locator(".token-optimization-metadata dt").first
+        ).to_have_text("Installed version")
+
+    overview = page.locator("#tokenOptimizationOverview")
+    expect(overview).to_contain_text("filters repetitive command output")
+    expect(overview).to_contain_text("on-demand compression and retrieval")
+    expect(overview).to_contain_text("does not route model traffic through either tool")
+    expect(overview).to_contain_text("read from the detected executables")
 
 
 def test_zero_headroom_is_available_and_does_not_imply_inactivity(
@@ -287,6 +309,7 @@ def test_zero_headroom_is_available_and_does_not_imply_inactivity(
         "Zero counters do not prove inactivity"
     )
     expect(page.locator("#tokenOptimizationEmpty")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationSetup")).to_be_hidden()
     expect(_counter(page, "rtk", "tokens_saved")).to_have_text("8,720")
 
 
@@ -320,6 +343,28 @@ def test_one_unavailable_tool_keeps_the_other_report_visible(
     )
     expect(page.locator("#tokenOptimizationError")).to_be_hidden()
     expect(page.locator("#tokenOptimizationEmpty")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationSetup")).to_be_hidden()
+
+
+def test_both_not_installed_offer_setup_without_report_cards(
+    page: Page, admin_base_url: str
+) -> None:
+    payload = _report(
+        rtk=_unavailable("rtk", "not_installed", "RTK is missing"),
+        headroom=_unavailable("headroom", "not_installed", "Headroom is missing"),
+    )
+    _route_report(page, payload)
+    _open_token_optimization(page, admin_base_url)
+
+    setup = page.locator("#tokenOptimizationSetup")
+    expect(setup).to_be_visible()
+    expect(setup).to_contain_text("Rerun the ModelGlot setup")
+    expect(setup).to_contain_text("-RtkHeadroom")
+    expect(setup).to_contain_text("--rtk-headroom")
+    expect(page.locator("#tokenOptimizationCards")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationEmpty")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationError")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationRefresh")).to_be_enabled()
 
 
 def test_both_unavailable_timeout_and_invalid_output_states(
@@ -348,6 +393,7 @@ def test_both_unavailable_timeout_and_invalid_output_states(
     )
     expect(page.locator("#tokenOptimizationError")).to_be_hidden()
     expect(page.locator("#tokenOptimizationCards")).to_be_visible()
+    expect(page.locator("#tokenOptimizationSetup")).to_be_hidden()
 
 
 def test_malformed_response_has_error_and_empty_regions(
@@ -369,6 +415,7 @@ def test_malformed_response_has_error_and_empty_regions(
     )
     expect(page.locator("#tokenOptimizationEmpty")).to_be_visible()
     expect(page.locator("#tokenOptimizationCards")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationSetup")).to_be_hidden()
     expect(page.locator("#tokenOptimizationGeneratedAt")).to_have_text("Not available")
     expect(page.locator("#tokenOptimizationRefresh")).to_be_enabled()
     assert errors == []
@@ -391,6 +438,7 @@ def test_loading_does_not_block_admin_and_concurrent_refreshes_coalesce(
     expect(page.locator("#tokenOptimizationLoading")).to_be_visible()
     expect(page.locator("#tokenOptimizationCards")).to_be_hidden()
     expect(page.locator("#tokenOptimizationEmpty")).to_be_hidden()
+    expect(page.locator("#tokenOptimizationSetup")).to_be_hidden()
     expect(page.locator("#tokenOptimizationRefresh")).to_be_disabled()
     expect(page.locator("#tokenOptimizationRefresh")).to_have_attribute(
         "aria-busy", "true"
