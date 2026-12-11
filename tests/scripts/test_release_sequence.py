@@ -21,6 +21,8 @@ SEQUENCE = (
     ("e331e5e6b18829ea452b0890ea1aaad7444443fd", "patch", "7.4.3"),
     ("bc8836d29ccaffdfecc57716e29d641e78520f54", "patch", "7.4.4"),
     ("885fa12d04247d868a68a1e60eb1ad78cdcf82c5", "major", "8.0.0"),
+    ("80cbe26fb91f5d1b55a13802c5b7de9e476bc4ad", "patch", "8.0.1"),
+    ("9a1d74d1c0c6b0047c4147cd6c5dca410bcc9880", "patch", "8.0.2"),
 )
 
 
@@ -39,7 +41,7 @@ def documented_rows() -> list[tuple[str, str]]:
     return rows
 
 
-def test_runbook_documents_the_twelve_historical_releases() -> None:
+def test_runbook_documents_the_published_release_sequence() -> None:
     assert documented_rows() == [(commit, version) for commit, _, version in SEQUENCE]
 
 

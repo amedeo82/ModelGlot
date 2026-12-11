@@ -1,7 +1,7 @@
 # Architecture Analysis and Improvement Backlog
 
 Status: internal engineering document; baseline findings revalidated against the current tree
-Scope: `modelglot` on branch `main`, re-aligned on 2026-11-29 at `11364459`
+Scope: `modelglot` at commit `3dfac7aa`, re-aligned on 2026-12-10
 Audience: maintainers and contributors
 
 This document preserves the static analysis that produced the architecture backlog and
@@ -45,12 +45,12 @@ management.
 | --- | --- | --- | --- |
 | HTTP surface | `src/modelglot/api/` | FastAPI app, auth, request validation, public SSE framing, Admin API | 32 modules |
 | Use cases | `src/modelglot/application/` | Model routing, primary→fallback→recovery loop, web tools, code sessions, usage events | 29 modules |
-| Providers | `src/modelglot/providers/` | Upstream clients, admission control, retry/cooldown, per-vendor transports | 138 modules |
-| Protocol core | `src/modelglot/core/` | Wire models, protocol translation, tool-call buffering, failure model | 101 modules |
+| Providers | `src/modelglot/providers/` | Upstream clients, admission control, retry/cooldown, per-vendor transports | 139 modules |
+| Protocol core | `src/modelglot/core/` | Wire models, protocol translation, tool-call buffering, failure model | 100 modules |
 | Runtime | `src/modelglot/runtime/` | Composition root, resource ownership, SQLite/usage persistence, web-tool egress, integration state | 35 modules |
-| Configuration | `src/modelglot/config/` | Validated settings, managed `.env`, provider catalog, Admin model | 30 modules |
-| Client integration | `src/modelglot/cli/`, `harnesses/` | Server supervisor, launchers, per-client config patching | 61 modules |
-| Messaging | `src/modelglot/messaging/` | Telegram/Discord front ends, transcript rendering, conversation trees | 55 modules |
+| Configuration | `src/modelglot/config/` | Validated settings, managed `.env`, provider catalog, Admin model | 31 modules |
+| Client integration | `src/modelglot/cli/`, `harnesses/` | Server supervisor, launchers, per-client config patching | 73 modules |
+| Messaging | `src/modelglot/messaging/` | Telegram/Discord front ends, transcript rendering, conversation trees | 54 modules |
 | Updates | `src/modelglot/updater/` | Stable-release checks and native desktop update/reopen handling | 3 modules |
 
 The totals include the package-root `__init__.py`. The composition root is single and explicit:
@@ -222,8 +222,8 @@ maintenance cost or partial blind spots), **Low** (hygiene and documentation).
 
 `config/settings.py:371` sets `host` default `"0.0.0.0"`; `config/settings.py:376-379` sets
 `proxy_auth_enabled` default `False`; `config/settings.py:380-383` sets the token default to the
-well-known value `"modelglot"`. The binding is applied at `cli/commands.py:334-337` and the
-socket is reserved at `cli/commands.py:305`.
+well-known value `"modelglot"`. The binding is applied at `cli/commands.py:348-349` and the
+socket is reserved at `cli/commands.py:317`.
 
 Result: on a default installation, every generative endpoint — `POST /v1/messages`
 (`api/routes.py:286`), `POST /v1/responses` (`api/routes.py:307`),
@@ -233,7 +233,7 @@ the configured upstream API keys are spendable through it. The Admin UI is corre
 loopback-only (`api/admin_security.py`), which shows the boundary was considered for the
 admin surface but not for the generation surface.
 
-The README now explicitly discloses the exposure (`README.md:146-150`): it states the default
+The README now explicitly discloses the exposure (`README.md:241-246`): it states the default
 bind, disabled Proxy Authentication, and the risk to configured provider credentials. This
 warning improves disclosure but does not change the unsafe fail-open default.
 
@@ -264,7 +264,7 @@ security-focused analysis. The remaining supply-chain protection is uv's malware
 There is no `pip-audit`/OSV scan, dependency review, security-focused SAST, or SBOM for
 published artifacts (`.github/workflows/post-merge.yml` publishes without one).
 
-The runtime dependency set is large (32 direct dependencies), which raises the practical
+The runtime dependency set is large (34 direct dependencies), which raises the practical
 value of automated vulnerability scanning and security-focused static analysis.
 
 ### F-04 — High — `requires-python` pins an exact patch release
@@ -276,22 +276,23 @@ policy and that `uv.lock` mirrors the requirement, so the lock file and test mus
 lockstep. `scripts/install.sh` and `scripts/install.ps1` parse `requires-python` and therefore
 also need verification after the change.
 
-### F-05 — Medium — Four files exceed 1 100 lines in the generation path
+### F-05 — Medium — Three files exceed 1 100 lines in the generation path
 
 | File | Current lines |
 | --- | --- |
-| `providers/openai_chat/transport.py` | 1 454 |
 | `core/history_replay.py` | 1 336 |
 | `application/code_sessions/service.py` | 1 196 |
-| `providers/admission.py` | 1 167 |
+| `providers/admission.py` | 1 165 |
 
-`runtime/provider_manager.py` is the next largest generation-path file at 1 004 lines and
-remains below the 1 100-line threshold. `providers/openai_chat/profiles.py` has 875 lines and
+`runtime/provider_manager.py` is the next largest generation-path file at 991 lines and
+remains below the 1 100-line threshold. `providers/openai_chat/transport.py` has 958 lines,
+`providers/openai_chat/profiles.py` has 872 lines and
 `core/openai_responses/tool_adaptation.py` has 761.
 
-These files hold most of the request-critical logic: stream creation and retry corrections
-(`openai_chat/transport.py`), admission and cooldown (`providers/admission.py`), and reasoning
-replay (`core/history_replay.py`). The size inflates merge conflicts, review cost, and the
+These files hold most of the request-critical logic: reasoning
+replay (`core/history_replay.py`), Code-session orchestration
+(`application/code_sessions/service.py`), and admission and cooldown
+(`providers/admission.py`). The size inflates merge conflicts, review cost, and the
 probability of context-sensitive defects.
 
 ### F-06 — Medium — Concrete HTTP exception coupling at classification boundaries
@@ -306,8 +307,8 @@ for every consumer to handle every hierarchy.
 
 ### F-07 — Medium — Broad exception handling without a typed mapping
 
-There are currently 151 textual `except Exception` sites in 67 source files. Notable
-concentrations are `application/code_sessions/service.py` (13),
+There are currently 162 textual `except Exception` sites in 65 source files. Notable
+concentrations are `cli/desktop_tray.py` (13), `application/code_sessions/service.py` (13),
 `providers/github_copilot/sdk.py` (11), `messaging/workflow.py` (7),
 `runtime/provider_manager.py` (5), and `api/admin_routes.py` (5). The project already has a
 protocol-neutral failure model (`core/failures.py`, `FailureKind` / `ExecutionFailure`) but it
@@ -387,18 +388,18 @@ For completeness, the following areas were examined and produced no actionable f
 
 | Metric | Current value |
 | --- | --- |
-| Python modules under `src/modelglot` | 485 |
+| Python modules under `src/modelglot` | 497 |
 | Catalog providers | 61 |
-| Direct runtime dependencies | 32 |
+| Direct runtime dependencies | 34 |
 | Pytest tests collected under `tests/` | Not recollected; 11 658 was the 2026-11-17 baseline |
 | Playwright E2E tests collected | Not recollected; 23 test modules |
 | Smoke tests collected (excluded from CI) | Not recollected; 37 test modules |
 | Contract tests collected | Not recollected; 25 test modules |
 | `TODO`/`FIXME` in `src/` | 0 |
 | Measured line coverage | Not measured |
-| Generation-path files > 1 100 lines | 4 |
-| Textual `except Exception` sites | 151 in 67 files |
-| Broad catches in provider + application layers | 53 in 22 files |
+| Generation-path files > 1 100 lines | 3 |
+| Textual `except Exception` sites | 162 in 65 files |
+| Broad catches in provider + application layers | 50 in 18 files |
 | Concurrent HTTP client stacks | 4 |
 | CI operating systems | Linux, Windows, macOS |
 

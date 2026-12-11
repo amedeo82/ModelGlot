@@ -145,8 +145,9 @@ protection would otherwise reject the tag.
 
 ### 4. Configure PyPI Trusted Publishing
 
-The `modelglot` project may not exist yet. In that case, create a pending
-publisher from the PyPI account's **Publishing** page with these values:
+The `modelglot` project exists on PyPI as of the `7.0.0` bootstrap. For a new project
+configuration or a restored publisher, create a pending publisher from the PyPI
+account's **Publishing** page with these values:
 
 | Field | Value |
 |---|---|
@@ -159,8 +160,9 @@ publisher from the PyPI account's **Publishing** page with these values:
 The workflow filename is the basename, not the full path. The pending publisher
 must match the distribution name in `pyproject.toml` exactly.
 
-A pending publisher does not reserve the project name until its first
-successful upload. Configure it and complete the first release promptly.
+A pending publisher does not reserve the project name until its first successful
+upload. For the existing `modelglot` project, verify that the configured publisher
+matches the values above before the next release.
 
 ### 5. Verify the workflow and tools
 
@@ -244,11 +246,12 @@ https://pypi.org/project/modelglot/
 
 Allow for normal PyPI index propagation before diagnosing a missing version.
 
-## Initial ModelGlot bootstrap
+## Initial ModelGlot bootstrap (completed)
 
-The bootstrap exists because the rebranded ModelGlot history does not have a
-published ModelGlot baseline tag. It is a one-time operation for version
-`7.0.0` and must not be repeated after that version exists.
+The bootstrap was completed on 2026-12-06 with version `7.0.0` and must not be
+repeated. This section is retained as the audited release history and recovery
+reference. Commits published after `v8.0.2` follow the ordinary release procedure
+above.
 
 ### Preconditions
 
@@ -260,17 +263,17 @@ git ls-remote --tags origin refs/tags/v7.0.0
 gh release view v7.0.0 --repo amedeo82/ModelGlot
 ```
 
-Also verify that `modelglot` is not already published on PyPI. If any part of
-the `7.0.0` release already exists, inspect it instead of starting another
-release. A matching tag and draft can be resumed with the same bootstrap
+The `modelglot` project is published on PyPI and has been since the `7.0.0`
+bootstrap. If any part of the `7.0.0` release already exists, inspect it instead of
+starting another release. A matching tag and draft can be resumed with the same bootstrap
 command; an already published matching release is a no-op. Stop for maintainer
 review if the tag points to another commit or a release has no matching tag.
 
 ### Required order
 
-There are **12 historical releases**, ending at `8.0.0`, plus the patch release
-created by the merge of this pipeline repair. After that merge the complete
-sequence contains **13 releases** and ends at `8.0.1`. The count includes every
+There are **12 historical releases**, ending at `8.0.0`, plus the pipeline-repair
+patch at `8.0.1` and the subsequent upstream-integration patch at `8.0.2`. The complete
+sequence contains **14 releases** and ends at `8.0.2`. The count includes every
 commit on `main`'s first-parent history from the completed ModelGlot rename
 onward whose actual merged diff touches `assets/`, `scripts/`, `src/`,
 `pyproject.toml`, or `uv.lock`. The two earlier rebrand commits (`eee2feb3` and
@@ -294,7 +297,8 @@ baseline at `a8fa836e`, the first commit whose `src/` tree contains the
 | 10 | `e331e5e6b18829ea452b0890ea1aaad7444443fd` | `patch: Integrate upstream ProviderCall, messaging markdown and type-check hardening (#18)` | `7.4.3` |
 | 11 | `bc8836d29ccaffdfecc57716e29d641e78520f54` | `patch: Integrate upstream provider factory table and installer module path fix (#19)` | `7.4.4` |
 | 12 | `885fa12d04247d868a68a1e60eb1ad78cdcf82c5` | `major: Add component lifecycle, branded installers and Desktop connectors (#20)` | `8.0.0` |
-| 13 | Merge commit of this pipeline repair | `patch: Repair release bootstrap, CI retry and release installers` | `8.0.1` |
+| 13 | `80cbe26fb91f5d1b55a13802c5b7de9e476bc4ad` | `patch: Repair release bootstrap, CI retry and release installers (#23)` | `8.0.1` |
+| 14 | `9a1d74d1c0c6b0047c4147cd6c5dca410bcc9880` | `patch: Integrate upstream provider settings keyed by provider (#24)` | `8.0.2` |
 
 Commit `3186b8d1` is a release despite its documentation-oriented title because
 it changes `scripts/publish_release.py`. PR #14 (`f41ca35d`) does not create a
@@ -337,10 +341,10 @@ The preflight then reports `requires_app: false`, because no tag push is left
 for the workflow to perform. Never create a tag for another commit, and never
 replace an existing tag: the publisher rejects both cases.
 
-### Publish `7.0.1` through `8.0.1`
+### Publish `7.0.1` through `8.0.2`
 
-After `7.0.0` completes successfully, dispatch each remaining release commit in
-the table order without `bootstrap_version`. For example:
+After `7.0.0` completes successfully, dispatch each remaining release commit in the
+table order without `bootstrap_version`. For example:
 
 ```powershell
 gh workflow run post-merge.yml `
@@ -350,17 +354,18 @@ gh workflow run post-merge.yml `
 ```
 
 For rows 2–12, replace `release_commit` with the full SHA from the table. The
-`8.0.1` pipeline-repair release starts automatically when that pull request is
-merged; retry its merge commit if necessary. Do not dispatch the next release
+`8.0.1` pipeline-repair release and the `8.0.2` upstream-integration release were
+published through the ordinary release procedure; retry their merge commits if
+necessary. Do not dispatch the next release
 until the previous one is complete. The publisher intentionally rejects a later
 release when an earlier release is unfinished, and the preflight reports that
 error before entering the `pypi` environment. The release app described in the
 prerequisites is required for historical tags; do not add `workflows: write` to
 the workflow and never replace an existing tag.
 
-Two manual runs created before the concurrency fix are still queued and target
-`8.0.0` without the earlier releases. Cancel them before starting the
-sequence:
+Two obsolete manual runs created before the concurrency fix may still be queued
+and target `8.0.0` without the earlier releases. Cancel them before starting any
+new sequence:
 
 ```powershell
 gh run cancel 47504124674 --repo amedeo82/ModelGlot

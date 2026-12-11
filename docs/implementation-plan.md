@@ -1,6 +1,6 @@
 # Implementation Plan: Architecture Analysis Backlog
 
-Status: active backlog; step statuses revalidated read-only on 2026-11-29
+Status: active backlog; step statuses revalidated read-only on 2026-12-10
 Input: [`architecture-analysis.md`](architecture-analysis.md) (findings F-01 … F-12)
 Audience: maintainers and contributors
 
@@ -10,7 +10,7 @@ a wave are independent and may run in parallel.
 
 ## Current Step Status
 
-Status values reflect `main` at commit `11364459`. **Open** means the acceptance criteria are
+Status values reflect the committed tree at `3dfac7aa`. **Open** means the acceptance criteria are
 not evidenced in this tree; **Partially complete** means a substantial named part exists. The
 revalidation was static and read-only: historical test totals are not presented as current
 collection results, and each step's acceptance criteria remain authoritative.
@@ -24,11 +24,11 @@ collection results, and each step's acceptance criteria remain authoritative.
 | S1.4 | Open | `requires-python` remains pinned to `==3.14.10`, with no secondary Python CI job. |
 | S1.5 | Partially complete | The README documents network exposure, proxy authentication, installer options, web-tool egress controls, and Code sessions. `SECURITY.md` and a complete environment reference are still absent. |
 | S2.1 | Partially complete | Equivalent transport, admission, history-replay, and Code-session coverage exists, but the four characterization suites named in this step are not present. Current contract-test totals were not recollected. |
-| S2.2 | Open | `providers/openai_chat/transport.py` remains a single 1 454-line module. |
-| S2.3 | Open | `providers/admission.py` remains a single 1 167-line module, despite extracted capacity/policy/registry/timing helpers. |
+| S2.2 | Open | `providers/openai_chat/transport.py` remains a single 958-line module. |
+| S2.3 | Open | `providers/admission.py` remains a single 1 165-line module, despite extracted capacity/policy/registry/timing helpers. |
 | S2.4 | Open | `application/code_sessions/service.py` (1 196 lines) and `core/history_replay.py` (1 336 lines) remain unsplit. |
 | S2.5 | Open | Four HTTP stacks remain. The central classifier still imports concrete `httpx`/`httpx2`/OpenAI exceptions; no neutral `providers/transport` adapter exists. |
-| S2.6 | Open | 151 textual `except Exception` sites remain in 67 files and Ruff's `BLE` rule is not enabled. |
+| S2.6 | Open | 162 textual `except Exception` sites remain in 65 files and Ruff's `BLE` rule is not enabled. |
 | S2.7 | Partially complete | Frozen declarative profile objects, a registry, profile-driven transport, and catalog/profile parity tests exist. Dedicated incomplete/malformed-profile contract coverage remains unproven. |
 | S3.1 | Partially complete | Durable request/attempt usage, Admin JSON/CSV reports, and token-optimization reporting exist. `/metrics`, TTFT, latency histograms, and an instrumented smoke latency budget remain absent. |
 | S3.2 | Open | No OpenTelemetry dependencies, exporters, instrumentation, trace-context propagation, or `/metrics` route is present. |
@@ -52,7 +52,7 @@ These apply to every step in this plan.
    `scripts/ci.ps1`, and `.github/workflows/tests.yml`, and the parity itself must be covered by
    `tests/scripts/test_ci_scripts.py`.
 4. **No suppression shortcuts.** `# type: ignore`, `# ty: ignore`, `# pyrefly: ignore`, and
-   `from __future__ import annotations` remain banned (`CONTRIBUTING.md:60`).
+   `from __future__ import annotations` remain banned (`CONTRIBUTING.md:63`).
 5. **Tests accompany behavior.** Every step lists the tests it adds. New behavior requires
    focused tests plus edge cases, not only modified existing tests.
 6. **Documentation ships with code.** README/CONTRIBUTING updates go in the same PR as the
@@ -342,7 +342,7 @@ README alone.
 
 ### S2.2 — Split `providers/openai_chat/transport.py`
 
-**Finding.** F-05. Target: 1 454 lines → modules under 600 lines each.
+**Finding.** F-05. Target: 958 lines → modules under 600 lines each.
 
 **Proposed layout.**
 
@@ -355,7 +355,7 @@ README alone.
 
 **Constraints.** No public import path may change; the existing tests import from the
 package, so keep `providers.openai_chat.transport` importable as before. `core/` must not
-import provider internals (`CONTRIBUTING.md:72`).
+import provider internals (`CONTRIBUTING.md:118`).
 
 **Acceptance.** All tests green, module sizes reduced, no new `except Exception`, and the
 import-boundary contract test still passes.
@@ -368,7 +368,7 @@ import-boundary contract test still passes.
 
 ### S2.3 — Split `providers/admission.py`
 
-**Finding.** F-05. Target: 1 167 lines → four modules.
+**Finding.** F-05. Target: 1 165 lines → four modules.
 
 - `providers/admission/controller.py` — `ProviderAdmissionController` orchestration.
 - `providers/admission/episode.py` — recovery episode state and half-open probe election.
@@ -635,7 +635,7 @@ A step is complete when:
 | Non-loopback exposure without auth on a default install | possible | impossible |
 | F-05 generation-path modules over 600 lines | 5 (transport, history replay, Code service, admission, provider manager) | 0 |
 | Distinct HTTP client stacks used by providers | 4 | 1 |
-| Unqualified `except Exception` in provider and application layers | 22 files / 53 sites | 0 in touched modules, BLE enabled |
+| Unqualified `except Exception` in provider and application layers | 18 files / 50 sites | 0 in touched modules, BLE enabled |
 | Security gates on pull requests | 0 | dependency scan + SAST |
 | Live suites executed by automation | 0 | nightly |
 | Metrics available for provider/model attribution | Durable Admin JSON/CSV; no Prometheus export | `/metrics` (loopback-only) |
