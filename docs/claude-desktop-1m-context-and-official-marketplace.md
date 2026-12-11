@@ -2,6 +2,7 @@
 
 Status: ricerca e implementazione completate
 Data: 2026-11-27
+Ultimo aggiornamento: 2026-12-11
 Ambito: profilo gateway ModelGlot per Claude Desktop in modalità third-party (3P)
 
 Panoramica del profilo ModelGlot e delle altre migliorie implementate:
@@ -14,13 +15,22 @@ Il profilo gateway ModelGlot creato da ModelGlot ora abilita:
 - `modelPrefer1mContext: true`, così Claude Desktop preferisce la variante da un milione
   di token per i modelli che la supportano;
 - `allowedPluginMarketplaces`, con tutti i cinque marketplace mostrati da **Curated by
-  Anthropic** il 2026-11-27 registrati come disponibili: Claude Code, Cowork, Financial
-  Services, Legal e Life Sciences.
+  Anthropic** registrati come disponibili: Claude Code, Cowork, Financial Services, Legal e
+  Life Sciences;
+- `ModelGlot Composio`, un connettore MCP gestito, come prima scelta per i nuovi profili e per
+  la migrazione dei profili collegati che non contengono ancora `managedMcpServers`;
+- il connettore **Microsoft 365 Remote** come alternativa specialistica selezionabile
+  esplicitamente, non come secondo connettore Microsoft 365 abilitato per default.
+
+I marketplace sono cataloghi resi disponibili: ModelGlot **non installa automaticamente i
+singoli plugin**. Composio è invece un connettore MCP autonomo, registrato in
+`managedMcpServers`, e non uno dei plugin contenuti nei cinque marketplace.
 
 La configurazione è scritta nel profilo ModelGlot in
 `src/modelglot/harnesses/claude_desktop_integration.py`. Il refresh del profilo
-ripristina i cinque default ModelGlot, ma conserva eventuali marketplace aggiuntivi configurati
-dall'utente e le personalizzazioni dei marketplace ufficiali già presenti.
+ripristina i cinque default ModelGlot e le scelte dei connector già registrate, ma conserva
+eventuali marketplace aggiuntivi configurati dall'utente e le personalizzazioni dei marketplace
+ufficiali già presenti.
 
 ## Ricerca
 
@@ -144,18 +154,45 @@ Discover → Organization**, sia in Cowork sia in Code. `available` consente di 
 ModelGlot non installa automaticamente codice eseguibile e non blocca gli aggiornamenti su un
 commit che richiederebbe manutenzione manuale.
 
-Desktop 3P sincronizza i plugin il cui contenuto è relativo al repository del marketplace.
-Le voci dei manifest ufficiali che puntano a un altro repository non vengono scaricate da
-questa configurazione e quindi non compaiono nella scheda Organization. Al 2026-11-27 le voci
-dei tre nuovi manifest usano sorgenti relative al rispettivo repository. La registrazione
-abilita i marketplace ufficiali senza promettere la sincronizzazione di voci esterne presenti
-in altri cataloghi o introdotte successivamente.
+Desktop 3P clona il repository del marketplace e sincronizza le voci il cui contenuto è
+relativo al repository stesso. Un manifest può anche dichiarare una sorgente esterna con
+`source.source` `git-subdir` o `url`: quel contenuto non viene clonato durante la sincronizzazione
+del catalogo, ma la voce resta disponibile per l'installazione manuale e viene recuperata dal
+proprio repository quando l'utente la installa. Per `auto_install` o `required`, una sorgente
+esterna richiede un commit SHA completo; con `available` l'installazione manuale non richiede
+questo pin. La registrazione abilita quindi i marketplace ufficiali senza trasformare le
+sorgenti esterne in plugin già installati o sincronizzati dal solo catalogo.
 
 I plugin possono eseguire hook, script, monitor e server MCP con i permessi dell'utente.
 Anche un marketplace ufficiale richiede quindi che l'utente valuti il plugin prima di
 installarlo. Per i marketplace Git il dispositivo deve avere Git installato e accesso di rete a
 GitHub; il download del marketplace avviene sull'host e non dipende da
 `coworkEgressAllowedHosts`.
+
+### Inventario verificato dei plugin disponibili
+
+Il termine **plugin di default** è ambiguo: i cinque repository sono marketplace registrati, non
+insiemi di plugin installati. Il conteggio seguente è quello delle voci presenti nei manifest
+pubblici sul branch `main` il 2026-12-11 e serve a descrivere il catalogo, non lo stato di
+installazione sul dispositivo.
+
+| Marketplace | Voci | Contenuto |
+| --- | ---: | --- |
+| Claude Code | 316 | Utility Anthropic, code review e sicurezza, plugin per linguaggi, framework cloud, database, monitoraggio e connettori mantenuti da partner o altri autori. |
+| Cowork | 123 | Workflow di lavoro come Productivity, Sales, Finance, Data, Legal, Marketing, Customer Support, Product Management, Engineering, Human Resources, Design e Operations, più plugin partner e verticali. |
+| Financial Services | 19 | Workflow e agenti per financial analysis, investment banking, equity research, private equity, fund administration, KYC, valuation, month-end close e statement audit, oltre a LSEG, S&P Global e l'installer per Claude for Microsoft 365. |
+| Legal | 13 | Workflow legali per commercial, privacy, product, corporate, employment, regulatory, AI governance, litigation, law student, legal clinic, legal builder e IP, più CoCounsel. |
+| Life Sciences | 4 | Clinical trial protocol, scientific problem selection, clinical trial forecast e binder gauntlet. |
+
+I cinque manifest contengono complessivamente 475 voci ma 384 identificatori univoci: 91 nomi
+compaiono in più di un marketplace, soprattutto tra Claude Code e Cowork. Inoltre, l'etichetta
+**Curated by Anthropic** o **official** non implica che Anthropic mantenga ogni plugin. La
+documentazione ufficiale precisa che nel marketplace generale prevalgono plugin di partner e
+altri autori, accanto a un insieme più piccolo mantenuto da Anthropic.
+
+I cataloghi possono cambiare frequentemente. L'inventario deve quindi essere consultato nei
+manifest live o nella scheda **Discover**, non trattato come un elenco stabile incorporato nel
+prodotto.
 
 ### MCP e connettori nei profili gateway 3P
 
@@ -198,7 +235,68 @@ managed esterne possono avere precedenza; per combinarle con quelle generate da 
 documentazione richiede `parentSettingsBehavior: "merge"` nella policy Claude Code, non nel
 profilo ModelGlot.
 
-### Piano di implementazione aggiornato
+### Marketplace Anthropic e Composio: sovrapposizioni e uso complementare
+
+Composio Connect non è un plugin marketplace. Nel profilo Desktop 3P è un server MCP gestito
+separato, dichiarato in `managedMcpServers`, che espone sette meta-tool per cercare gli schemi,
+collegare app, eseguire azioni e gestire connessioni. Il plugin nativo Composio per Claude Code
+e il CLI seguono invece un percorso di installazione diverso e non sono provisionati da
+ModelGlot; non vanno aggiunti accanto al connettore Connect per lo stesso scopo.
+
+Al 2026-12-11 l'indice pubblico Composio elenca 2.183 toolkit e dichiara più di 20.000 tool
+operativi; 158 toolkit risultano con app OAuth gestita da Composio. Il toolkit
+`MICROSOFT_365` comprende 1.208 operazioni Microsoft Graph per Outlook, OneDrive, OneNote,
+Teams, SharePoint, Excel, Word, PowerPoint, To Do e Bookings. La copertura numerica non è però
+direttamente confrontabile con i 384 plugin Anthropic: un toolkit Composio corrisponde a un
+insieme di operazioni API, mentre un plugin può contenere un server MCP, skill, agenti, comandi,
+hook e workflow di dominio.
+
+Il confronto dei 384 identificatori Anthropic con gli slug Composio ha trovato 70 collisioni
+nominali esatte. Queste collisioni sono candidati, non una misura automatica di doppioni
+funzionali: due implementazioni possono avere azioni, permessi o livelli di servizio diversi.
+
+<details>
+<summary>Elenco completo delle 70 collisioni nominali al 2026-12-11</summary>
+
+`activecampaign`, `aikido`, `airtable`, `amplitude`, `apollo`, `asana`, `auth0`, `box`,
+`browser-use`, `buildkite`, `canva`, `clay`, `clickhouse`, `cloudflare`, `cloudinary`,
+`databricks`, `datadog`, `discord`, `dropbox`, `dynatrace`, `exa`, `figma`, `firebase`,
+`firecrawl`, `fullstory`, `github`, `gitlab`, `grafana-cloud-mcp`, `hostinger`, `hunter`,
+`incident-io`, `intercom`, `langfuse`, `leadfeeder`, `linear`, `lusha`, `mapbox`, `mintlify`,
+`miro`, `mongodb`, `neon`, `newrelic`, `notion`, `pagerduty`, `paypal`, `pigment`, `pinecone`,
+`planetscale`, `posthog`, `postman`, `prisma`, `railway`, `render`, `resend`, `rootly`, `sanity`,
+`sentry`, `shippo`, `slack`, `sourcegraph`, `stripe`, `supabase`, `tavily`, `telegram`,
+`tinyfish`, `vercel`, `windsor-ai`, `wix`, `workos`, `zoominfo`.
+
+</details>
+
+Esistono anche collisioni semantiche che non coincidono letteralmente nei nomi. Le principali
+sono Microsoft 365, Atlassian con Jira e Confluence, Google Workspace, QuickBooks, Zoom,
+Monday e Salesforce. La voce `claude-for-msft-365-install` del marketplace Financial Services
+non è un connettore Microsoft 365 generale: installa il connettore per l'add-in Microsoft 365 e
+non sostituisce il toolkit `MICROSOFT_365` di Composio né il connettore Microsoft 365 diretto.
+
+La regola anti-doppioni raccomandata è:
+
+1. **Una sola porta per la stessa app.** Se un plugin Anthropic installato copre le operazioni
+   richieste, non si usa anche il toolkit Composio della stessa app. Esempi tipici sono GitHub,
+   Slack, Notion, Linear, Asana, Atlassian/Jira, Figma, Stripe, Airtable, Canva, Dropbox,
+   HubSpot e Zapier.
+2. **Composio per la coda lunga.** Si usa Composio quando l'app non è presente nel marketplace,
+   quando un plugin fisso non è necessario, oppure quando l'azione richiesta manca nel plugin
+   ufficiale. Ogni app richiede comunque una autorizzazione OAuth separata al primo utilizzo.
+3. **Microsoft 365: una sola scelta.** Il default ModelGlot è Composio. Il connettore diretto
+   Anthropic va preferito solo per requisiti specialistici di Graph, tenant e consent, data path
+   o Conditional Access. Composio e Microsoft 365 diretto non devono essere abilitati insieme se
+   la sovrapposizione non è intenzionale.
+4. **I plugin di dominio restano complementari.** Financial Services, Legal, Life Sciences,
+   Sales, Finance, Marketing, Design, Engineering, code review e i plugin per linguaggi non
+   sono sostituiti da Composio.
+5. **Un solo aggregatore predefinito.** Composio e il plugin Zapier hanno insiemi di app molto
+   ampi e sovrapposti: si sceglie il percorso principale in base alle operazioni richieste, alle
+   policy e al percorso dei dati.
+
+### Criteri di attuazione e conservazione
 
 1. Estendere `_OFFICIAL_MARKETPLACES` con i tre repository e i nomi manifest verificati,
    mantenendo l'ordine mostrato da Desktop.
@@ -207,17 +305,19 @@ profilo ModelGlot.
 3. Riutilizzare il merge esistente: Connect/Reconnect/Refresh aggiungono solo le voci mancanti,
    senza sovrascrivere una configurazione ufficiale personalizzata né rimuovere marketplace
    aggiuntivi.
-4. Non aggiungere o modificare `managedMcpServers`, le allow/deny list MCP o le capability
-   degli MCP locali; preservare i valori utente già presenti.
+4. Non duplicare in `managedMcpServers` i server MCP dichiarati dai plugin. I connector autonomi
+   sono gestiti separatamente tramite i template Composio e Microsoft 365; le allow/deny list
+   MCP e la capability degli MCP locali restano invariate.
 5. Estendere i test del profilo fresco e del refresh a tutti i cinque marketplace e aggiungere
    un regression test per la conservazione delle configurazioni MCP.
-6. Aggiornare questo piano, la guida del profilo e il README nello stesso cambiamento.
+6. Aggiornare questo documento, la guida del profilo e il README nello stesso cambiamento.
 
-Criteri di accettazione: il JSON del profilo contiene esattamente i cinque default nell'ordine
-previsto, un secondo refresh è idempotente, un profilo esistente riceve soltanto i default
-mancanti e nessun connettore o policy MCP viene creato o cancellato. La verifica manuale
-successiva consiste nel riavviare Desktop, attendere la sincronizzazione e controllare le cinque
-sotto-schede Organization; l'installazione dei singoli plugin resta una scelta esplicita.
+Criteri di accettazione: il JSON del profilo contiene esattamente i cinque marketplace
+predefiniti nell'ordine previsto, un secondo refresh è idempotente, un profilo esistente riceve
+soltanto i default mancanti e le scelte dei connector già registrate. Il refresh non crea o
+cancella connettori estranei a ModelGlot e non modifica le policy MCP dell'utente. La verifica
+manuale successiva consiste nel riavviare Desktop, attendere la sincronizzazione e controllare le
+cinque sotto-schede Organization; l'installazione dei singoli plugin resta una scelta esplicita.
 
 Fonti:
 
@@ -237,6 +337,9 @@ Fonti:
 - <https://claude.com/docs/third-party/claude-desktop/configuration#allowedpluginmcpservers>
 - <https://claude.com/docs/third-party/claude-desktop/configuration#islocaldevmcpenabled>
 - <https://code.claude.com/docs/en/plugins/security>
+- <https://docs.composio.dev/toolkits>
+- <https://docs.composio.dev/docs/composio-connect>
+- <https://docs.composio.dev/toolkits/microsoft_365>
 
 ## Sincronizzazione con l'account Claude.ai
 
@@ -346,20 +449,32 @@ estensioni desktop locali sono caricate in 3P quando
 `isDesktopExtensionEnabled` è attivo, ma la documentazione non offre una sincronizzazione
 dell'inventario installato sull'account.
 
-La strategia raccomandata è **Composio Connect come connettore predefinito**: il suo toolkit
-`MICROSOFT_365` copre tramite Microsoft Graph Outlook, OneDrive, OneNote, Teams, SharePoint,
-Excel, Word, PowerPoint, To Do e Bookings, oltre agli altri servizi disponibili tramite la
-stessa connessione MCP. Ogni app upstream richiede comunque una concessione OAuth distinta.
-Il connettore **Microsoft 365 remoto** (il template mostrato nella finestra 3P) e
-l'alternativa **locale built-in** restano opzioni specialistiche per esigenze specifiche di
-Graph, consent, data path o Conditional Access; i due percorsi non vanno attivati insieme per
+La strategia raccomandata è **Composio Connect come connettore predefinito per la coda lunga
+di app**: il suo toolkit `MICROSOFT_365` copre tramite Microsoft Graph Outlook, OneDrive,
+OneNote, Teams, SharePoint, Excel, Word, PowerPoint, To Do e Bookings, oltre agli altri
+servizi disponibili tramite la stessa connessione MCP. Ogni app upstream richiede comunque una
+concessione OAuth distinta. Composio è selezionato per default sui nuovi profili e viene migrato
+nei profili collegati che non hanno ancora un campo `managedMcpServers`; un array vuoto registra
+invece la disattivazione esplicita e impedisce al refresh di riabilitarlo.
+
+Il connettore **Microsoft 365 remoto** (il template mostrato nella finestra 3P) resta un'opzione
+specialistica per esigenze specifiche di Graph, consent, data path o Conditional Access.
+L'alternativa **locale built-in** esiste in Claude Desktop, ma ModelGlot non la offre nel
+proprio flusso di provisioning. Il connettore diretto non è una terza sorgente da affiancare
+indiscriminatamente a Composio: le due coperture Microsoft 365 non vanno attivate insieme per
 impostazione predefinita.
+
+La scelta Composio non impone l'installazione di tutti i plugin Anthropic. Per evitare doppioni,
+ogni app deve avere un solo percorso primario: un plugin marketplace installato e sufficiente
+per l'uso previsto ha priorità sul toolkit Composio della stessa app; Composio copre le app non
+presenti nei cataloghi e le operazioni non disponibili nel plugin prescelto. Il plugin Zapier
+richiede la stessa disciplina, perché anche il suo catalogo è ampio e sovrapposto.
 
 Il [piano di provisioning dei connettori gestiti](claude-desktop-gateway-login-implementation-plan.md#7-managed-connector-provisioning--microsoft-365-and-composio)
 contiene prerequisiti Entra/OAuth, frammenti JSON, egress, policy iniziali, il percorso CLI
 separato per Claude Code e i test di accettazione. Le voci inserite manualmente nel profilo
-ModelGlot sono già conservate dal refresh; i template e i controlli Admin automatici restano
-un follow-up esplicito e non vengono attivati da Connect.
+ModelGlot sono conservate dal refresh; i template e i controlli Admin applicano solo i
+connector selezionati dall'utente o il default Composio previsto per i nuovi profili.
 
 La Plugins API beta per organizzazioni Enterprise può essere valutata come pipeline di
 inventario e ripubblicazione controllata: elencare plugin organizzativi, revisionarli e
@@ -381,11 +496,18 @@ Fonti:
 - Connect e Reconnect creano o aggiornano il profilo ModelGlot con
   `modelPrefer1mContext: true`.
 - Connect e Reconnect garantiscono la presenza dei cinque marketplace Curated by Anthropic
-  elencati sopra.
+  elencati sopra, senza installare automaticamente i singoli plugin.
+- I nuovi profili ricevono per default il connettore gestito `ModelGlot Composio`; i profili
+  collegati che non contengono ancora `managedMcpServers` vengono migrati con la stessa scelta.
+  Un `managedMcpServers` vuoto o un connettore Composio disabilitato preserva la scelta
+  esplicita dell'utente durante i refresh successivi.
+- Microsoft 365 Remote è un connettore alternativo selezionabile esplicitamente; non viene
+  aggiunto insieme a Composio per default.
 - Refresh ripristina `modelPrefer1mContext: true` se il profilo è stato modificato.
 - Refresh conserva marketplace aggiuntivi, le configurazioni personalizzate dei marketplace
-  ufficiali già presenti e tutte le configurazioni MCP esistenti.
-- Il profilo non aggiunge connettori gestiti e non limita gli MCP remoti o locali dei plugin.
+  ufficiali già presenti, i connector già scelti e tutte le altre configurazioni MCP.
+- Il profilo non limita gli MCP remoti o locali dei plugin e non ne duplica i server dichiarati
+  nei manifest in `managedMcpServers`.
 - La discovery Desktop marca con `supports_1m: true` soltanto i modelli con una finestra
   provider nota e almeno 1.000.000 token.
 - La discovery CLI non cambia.

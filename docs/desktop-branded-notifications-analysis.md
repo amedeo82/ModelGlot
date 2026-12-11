@@ -150,7 +150,7 @@ adapter was implemented. The current implementation is summarized as follows:
 | Shared contract | `DesktopNotifier`, `DesktopNotification`, and four semantic levels in `cli/desktop_notifications.py` |
 | Windows primary path | WinRT toast with the packaged logo and stable application identity |
 | Windows fallback path | Branded Win32 balloon, then the portable `pystray` fallback |
-| macOS path | Portable `pystray` notification fallback; native UserNotifications not implemented |
+| macOS path | Native `UNUserNotificationCenter` notifications with the ModelGlot bundle identity, then the portable `pystray` fallback when the native framework or the app bundle is unavailable |
 | Tray integration | Server, version, update, restart, and shutdown outcomes use semantic levels |
 | Dynamic menu state | `pystray.MenuItem` properties remain immutable and are read through callables |
 
@@ -295,8 +295,9 @@ produce bundle-branded notifications.
 
 At the original baseline, `PystrayDesktopTray` invoked `Icon.notify()` directly. The
 current implementation instead depends on the semantic `DesktopNotifier` contract, allowing
-the Windows adapter to select a native API and the macOS path to retain its portable
-fallback.
+the Windows adapter to select a native toast or balloon backend and the macOS adapter to
+select the native `UNUserNotificationCenter` backend, with the portable fallback retained
+for unavailable native frameworks or bundles.
 
 ### 4.2 Original Windows balloon gap — resolved
 

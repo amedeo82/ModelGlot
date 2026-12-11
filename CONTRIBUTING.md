@@ -69,10 +69,12 @@ Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also
 - [`docs/implementation-plan-index.md`](docs/implementation-plan-index.md) is the master index for implementation status, remaining work, dependencies, and delivery order across all active plans.
 - [`docs/architecture-analysis.md`](docs/architecture-analysis.md) records the architecture map, quality findings, and the measurement snapshot.
 - [`docs/implementation-plan.md`](docs/implementation-plan.md) converts those findings into ordered implementation steps with current status, acceptance criteria, and traceability.
+- [`docs/component-lifecycle-implementation-plan.md`](docs/component-lifecycle-implementation-plan.md) tracks the ownership-aware lifecycle of RTK, Headroom, Cua Driver, and the installation components.
 
 ### Release management
 
 - [`docs/releasing.md`](docs/releasing.md) documents release prerequisites, version intent, the initial ModelGlot bootstrap, ordinary releases, retries, recovery, and verification.
+- [`docs/uninstall.md`](docs/uninstall.md) documents the ownership rules and reversible teardown used by the installers, uninstallers, and `modelglot-cleanup`.
 
 ### CI and testing
 
@@ -104,7 +106,9 @@ Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also
 - [`docs/chatgpt-desktop-codex-desktop-integration-analysis.md`](docs/chatgpt-desktop-codex-desktop-integration-analysis.md) and [`docs/chatgpt-desktop-codex-desktop-integration-implementation-plan.md`](docs/chatgpt-desktop-codex-desktop-integration-implementation-plan.md) cover the shared Codex CLI/IDE/ChatGPT Desktop integration, its implemented deltas, and the remaining live qualification work.
 - [`docs/claude-desktop-gateway-login-analysis.md`](docs/claude-desktop-gateway-login-analysis.md) and [`docs/claude-desktop-gateway-login-implementation-plan.md`](docs/claude-desktop-gateway-login-implementation-plan.md) cover the proposed reversible Claude Desktop gateway/login lifecycle and the implemented managed-connector configuration.
 - [`docs/claude-desktop-1m-context-and-official-marketplace.md`](docs/claude-desktop-1m-context-and-official-marketplace.md) records the implemented Desktop 3P 1M-context preference and official marketplace configuration, and the verified design for one-time Claude.ai import.
-- [`docs/desktop-branded-notifications-analysis.md`](docs/desktop-branded-notifications-analysis.md) records the implemented Windows notification path and the remaining macOS native work.
+- [`docs/claude-desktop-connectors-analysis.md`](docs/claude-desktop-connectors-analysis.md) analyzes the current Desktop connector, Playwright, and component lifecycle boundaries and the proposed follow-up waves.
+- [`docs/Anthropic marketplace vs Composio.html`](docs/Anthropic%20marketplace%20vs%20Composio.html) provides the visual comparison of the Anthropic plugin marketplaces and the managed Composio connector.
+- [`docs/desktop-branded-notifications-analysis.md`](docs/desktop-branded-notifications-analysis.md) records the implemented Windows and macOS notification paths and the remaining live acceptance work.
 - [`docs/windows-launcher-interrupt-cleanup.md`](docs/windows-launcher-interrupt-cleanup.md) records the resolved Windows native-client `Ctrl+C` cleanup contract.
 
 Read the relevant project documents before proposing changes to the request path, provider layer, desktop integrations, model pickers, or CI configuration.

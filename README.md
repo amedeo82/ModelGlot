@@ -126,10 +126,6 @@ to install the current commit on the `main` branch instead; that development
 version includes the VCS build identifier. Run `modelglot-server --version` to
 display the installed version.
 
-Until the first ModelGlot release is published, use the development commands
-above with `--ref main` or `-Ref main`; the stable installer reports that no
-ModelGlot release is available instead of installing an older upstream release.
-
 When prompted, choose at least one coding agent and optionally enable
 [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom)
 token optimization for supported agents.
@@ -959,7 +955,7 @@ configured is removed again, in reverse order.
 **Removes**
 
 - ModelGlot, including its desktop launcher and commands
-- `~/.modelglot/`, including the install manifest that records what was removed
+- `~/.modelglot/`, including the install manifest that records what was installed
 - RTK, Headroom, and Cua Driver — but only the copies ModelGlot installed;
   external installations are preserved
 - The coding agents ModelGlot installed — Claude Code, Codex, Pi, OpenCode,
@@ -983,8 +979,10 @@ configured is removed again, in reverse order.
 - Node.js, npm, and Python
 
 Use `--keep-optimizers` (`-KeepOptimizers`) to keep the ModelGlot-managed
-copies of RTK, Headroom, and Cua Driver installed, and `--keep-components`
-(`-KeepComponents`) to keep the components ModelGlot installed.
+copies of RTK, Headroom, and Cua Driver installed, `--keep-components`
+(`-KeepComponents`) to keep the components ModelGlot installed, and
+`--keep-integrations` (`-KeepIntegrations`) to leave editor and desktop
+integrations connected.
 
 The uninstaller prints the same banner as the installer and shows this
 removal/keep summary before it changes anything. Add `--dry-run` (`-DryRun`)

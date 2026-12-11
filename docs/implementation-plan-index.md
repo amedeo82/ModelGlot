@@ -1,7 +1,7 @@
 # Indice dei piani di implementazione
 
-Status: indice master attivo; allineamento statico aggiornato il 2026-12-02
-Baseline: branch `main`, commit `059ed889`; revisione statica delle feature iniziata a `35aa22e3` e riconciliata con i successivi commit xdist e upstream-integration
+Status: indice master attivo; allineamento statico aggiornato il 2026-12-10
+Baseline: commit `3dfac7aa`; ultima release pubblicata `v8.0.2` (`9a1d74d1`)
 Audience: maintainers and contributors
 
 Questo documento è l'unico punto di ingresso per coordinare i piani di implementazione. I piani
@@ -38,8 +38,10 @@ presentati come esecuzioni correnti.
 | CODEX | [ChatGPT Desktop e Codex Desktop](chatgpt-desktop-codex-desktop-integration-implementation-plan.md) | Solo S02 completato; integrazione di base e smoke CLI presenti | S01/S03–S08/S10 parziali; S09 opzionale e S11 aperti | Completare S03/S04/S06/S07/S10; eseguire S01/S05 live; sbloccare S08 con NAMES S5.1 |
 | GATEWAY | [Reversible Claude Desktop Gateway](claude-desktop-gateway-login-implementation-plan.md) | Lifecycle reversibile non implementato; S0.1/S2.3/S3.3/S4.1 parziali; connector C2 completo | S0–S4 del lifecycle; connector C0/C1/C4 aperti o parziali, C3 condizionale | Chiudere baseline S0.1/S0.2, decidere S0.3 e completare la validazione C1 |
 | CLAUDE-IMPORT | [Claude Desktop 1M e marketplace](claude-desktop-1m-context-and-official-marketplace.md) | 1M e marketplace implementati; import one-time progettato ma non attivato | Attivazione opzionale `claudeAiImport`, stato Admin, conservazione opt-out, rollback e test live | Decidere se attivare la capability; nessun default per export o import automatico |
+| CONNECTORS | [Claude Desktop connectors analysis](claude-desktop-connectors-analysis.md) | Stato Composio/Microsoft 365 e lifecycle locale analizzati; waves future proposte | Catalogo unico, detection, provisioning locale, ownership e update | Scrivere il piano definitivo e validare i gate Desktop 3P e Claude Code |
 | TOKEN | [Token Optimization and Usage](token-optimization-admin-implementation-plan.md) | S0–S4.2 e S4.4–S4.5 funzionalmente completi e verificati; S2.3 superato da SQLite | Gate S1.4; S5.1/S5.2/S5.4 parziali; S5.3/S5.5 aperti; S4.3 differito | Chiudere S1.4, poi S5.1 → S5.2; S5.5 solo dopo misurazioni |
-| NOTIFY | [Desktop Branded Notifications](desktop-branded-notifications-analysis.md) | Contratto semantico e percorso Windows implementati; stato parziale | Backend macOS `UNUserNotificationCenter`, autorizzazione e acceptance; decisione sul balloon privato `pystray`; test ICO completo | Allineare design/codice Windows e derivare gli step macOS dal design §6 |
+| LIFECYCLE | [Ownership-aware component lifecycle](component-lifecycle-implementation-plan.md) | Phase 1–3 e documentazione implementate | Gate della sequenza CI locale completa e qualificazione smoke POSIX | Eseguire il gate completo e chiudere la qualificazione POSIX |
+| NOTIFY | [Desktop Branded Notifications](desktop-branded-notifications-analysis.md) | Contratto semantico e backend nativi Windows/macOS implementati; acceptance live ancora parziale | Notifica ricevuta su macOS reale e test ICO completo | Eseguire l'acceptance macOS e chiudere il set completo ICO |
 
 Il numero di step parziali non misura la percentuale di completamento: gli step hanno dimensioni e
 dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale per le evidenze.
@@ -58,6 +60,10 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
 5. **TOKEN**: chiudere il gate S1.4 senza duplicare la telemetria esistente; poi S5.1 → S5.2,
    quindi S5.3/S5.4. S4.5 è verificato. S5.5 inizia con una misurazione del limite da 50.000 righe,
    non con un rollup preventivo. S4.3 resta differito.
+6. **LIFECYCLE**: i passi 1.1–3.6 sono implementati; restano la sequenza CI locale completa e la
+   qualificazione della suite smoke POSIX.
+7. **CONNECTORS**: l'analisi(connettori, marketplace e Composio) precede il piano definitivo e la
+   qualificazione dei gate Desktop 3P e Claude Code.
 
 ### 3.2 Correttezza del catalogo e pubblicazione cross-harness
 
@@ -93,10 +99,9 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
   esplicitamente; un array `managedMcpServers` vuoto conserva questa scelta. C0 resta un gate live.
 - **CLAUDE-IMPORT**: facoltativo e separato dai marketplace già completati. Richiede una versione
   Desktop supportata, nessun token OAuth in ModelGlot e la conservazione dell'opt-out ai refresh.
-- **NOTIFY**: il lavoro macOS è indipendente dai filoni catalogo e gateway. Non va considerato chiuso
-  senza bundle identity, autorizzazione e notifica ricevuta su macOS reale. In parallelo va deciso se
-  rimuovere l'uso dei membri privati `pystray` nel balloon Windows o correggere il design documentato;
-  il test ICO deve coprire l'intero set 16–256 px.
+- **NOTIFY**: il backend nativo macOS `UNUserNotificationCenter` e il suo flusso di autorizzazione
+  sono implementati. Il piano non va considerato chiuso senza una notifica ricevuta su macOS reale;
+  resta inoltre da completare il test ICO sull'intero set 16–256 px.
 
 ## 4. Gate live e manuali centralizzati
 
@@ -113,7 +118,7 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
 | ADMIN S6.5 / NAMES S5.4 | S6.1–S6.4 e S5.1–S5.3 | Matrice live finita, versioni e reload boundary per ogni harness | Wave 5 e Wave 6 restano non qualificate |
 | TOKEN S1.4 | Funzionalità e verifica S4.5 già presenti | Full gate corrente unitario e browser | Final Acceptance non dimostrato |
 | SUMMARY | Decisioni §10, NAMES S5.2/S5.3 | Leggibilità e troncamento nei picker Terminal/Desktop reali; nessuna capability inventata | Formatter non qualificato sui client |
-| NOTIFY Windows/macOS | Allineamento balloon; backend nativo macOS | Toast/balloon e policy Windows; autorizzazione, branding e consegna nel bundle macOS | Stato del documento resta parziale |
+| NOTIFY Windows/macOS | Backend nativi Windows/macOS implementati | Toast/balloon e policy Windows; autorizzazione, branding e consegna nel bundle macOS | Stato del documento resta parziale |
 
 Un prerequisito mancante, un client non installato o uno skip non equivalgono a un superamento del
 gate. Il report deve distinguere errore di ambiente, errore del prodotto e scenario non eseguito.
@@ -123,6 +128,12 @@ gate. Il report deve distinguere errore di ambiente, errore del prodotto e scena
 - **TOKEN S0–S4.2 e S4.4–S4.5**: funzionalità completata e S4.5 verificato; il piano resta attivo
   per il gate S1.4 e la Wave 5. S4.3 resta deliberatamente disabilitato e S2.3 è superato in
   produzione da SQLite.
+- **LIFECYCLE**: ownership, aggiornamento e rimozione dei componenti RTK, Headroom, Cua Driver e
+  degli artefatti di installazione sono implementati; il piano resta in corso solo per il gate CI
+  completo e la qualificazione smoke POSIX.
+- **Desktop shell**: tray e notifiche branded, icone persistenti, finestra Admin riutilizzata e
+  massimizzata, UI terminale branded e uninstaller reversibile sono implementati; restano i gate
+  live sui sistemi reali dichiarati nei documenti specialistici.
 - **ADMIN Waves 0–5** e **NAMES Waves 0–4**: funzionalità shipped, ma non piena accettazione formale.
   ADMIN conserva quattro step parziali (modalità e gate); NAMES conserva S0.1/S3.3 parziali. I dieci
   step NAMES completati e i sette ADMIN completati non richiedono nuova implementazione.
