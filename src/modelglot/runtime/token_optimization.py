@@ -264,6 +264,9 @@ class ExternalTokenOptimizationCollector:
         }
         if rtk:
             env["RTK_TELEMETRY_DISABLED"] = "1"
+        else:
+            env["HEADROOM_BEACON"] = "off"
+            env["HEADROOM_OFFLINE"] = "1"
         return self._runner(
             argv,
             env=env,

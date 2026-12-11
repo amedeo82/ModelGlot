@@ -1,6 +1,6 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: proposed; implementation not started
+Status: in progress; S0.1 implemented on 2026-12-11; remaining steps proposed
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -108,6 +108,9 @@ No new endpoint accepts an arbitrary executable, argument vector, environment ke
 ## Wave 0 — Safety and dependency prerequisites
 
 ### S0.1 — Disable Headroom telemetry in the runtime collector
+
+Status: implemented 2026-12-11. The regression assertion failed before the fix with a missing
+`HEADROOM_BEACON` environment key and passed after it.
 
 **PR title:** `patch: Disable telemetry in external optimization collectors`
 

@@ -109,8 +109,11 @@ async def test_collector_uses_fixed_direct_argv_and_sanitized_success_contract()
     ]
     rtk_call = next(call for call in calls if "gain" in call["argv"])
     assert rtk_call["env"]["RTK_TELEMETRY_DISABLED"] == "1"
-    headroom_call = next(call for call in calls if "savings" in call["argv"])
-    assert "RTK_TELEMETRY_DISABLED" not in headroom_call["env"]
+    headroom_calls = [call for call in calls if call["argv"][0] == "/tools/headroom"]
+    assert len(headroom_calls) == 2
+    assert all("RTK_TELEMETRY_DISABLED" not in call["env"] for call in headroom_calls)
+    assert all(call["env"]["HEADROOM_BEACON"] == "off" for call in headroom_calls)
+    assert all(call["env"]["HEADROOM_OFFLINE"] == "1" for call in headroom_calls)
     assert all("ANTHROPIC_AUTH_TOKEN" not in call["env"] for call in calls)
     assert all("AWS_SECRET_ACCESS_KEY" not in call["env"] for call in calls)
     assert all(

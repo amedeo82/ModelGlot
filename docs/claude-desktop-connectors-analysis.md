@@ -204,11 +204,11 @@ merge. RTK 1.3.0 resta differito: il validatore ModelGlot chiama `rtk verify` e 
 causerebbe rollback su Windows. I checksum e i pin duplicati negli installer e in
 `src/modelglot/config/optimizer_pins.py` vanno aggiornati nello stesso cambiamento.
 
-È stato inoltre rilevato un gap privacy: il collector runtime Headroom non imposta
-`HEADROOM_BEACON=off` e `HEADROOM_OFFLINE=1`, diversamente da `cli/optimizers.py`. La correzione è
-un prerequisito separato, con regression test sull'ambiente dei subprocess. Gli 86 test mirati
-eseguiti durante l'analisi sui parser e sul lifecycle esistente sono passati; non costituiscono una
-verifica delle funzionalità ancora da implementare.
+Il gap privacy rilevato nel collector runtime Headroom è stato corretto in S0.1: tutti i subprocess
+Headroom ricevono ora `HEADROOM_BEACON=off` e `HEADROOM_OFFLINE=1`, come già avviene nel percorso
+`cli/optimizers.py`. Il regression test copre sia il report sia `--version` e continua a verificare
+l'assenza dei segreti. Gli 86 test mirati eseguiti durante l'analisi sui parser e sul lifecycle
+esistente sono passati; non costituiscono una verifica delle funzionalità ancora da implementare.
 
 ## 9. Sequenza di consegna e gate
 
