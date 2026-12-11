@@ -101,11 +101,11 @@ $GrokInstallUrl = "https://x.ai/cli/install.ps1"
 $MuseInstallUrl = "https://raw.githubusercontent.com/amedeo82/ModelGlot/main/scripts/install-muse.ps1"
 $AgyInstallUrl = "https://antigravity.google/cli/install.ps1"
 $AgyMinimumVersion = "1.5.9"
-$RtkVersion = "0.44.2"
-$HeadroomPackage = "headroom-ai[mcp]==0.40.0"
+$RtkVersion = "1.2.1"
+$HeadroomPackage = "headroom-ai[mcp]==0.46.0"
 $RtkReleaseBaseUrl = "https://github.com/rtk-ai/rtk/releases/download/v$RtkVersion"
 $RtkWindowsAssetName = "rtk-x86_64-pc-windows-msvc.zip"
-$RtkWindowsAssetSha256 = "3a1e114edce9080f8a10663e9c87488363a82f14a5ca8aab2ad416817f89d47c"
+$RtkWindowsAssetSha256 = "08671cb746e779c50dc530eec0114a7cd6cbbd1ea4f66c98dd9f0572f5f96c43"
 $UvInstallUrl = "https://astral.sh/uv/install.ps1"
 $CuaInstallUrl = "https://cua.ai/driver/install.ps1"
 $ModelGlotRepository = "https://github.com/amedeo82/ModelGlot"
@@ -1287,7 +1287,7 @@ function Ensure-Headroom {
 }
 
 function Configure-HeadroomForSelectedAgents {
-    # Headroom 0.40.0's OpenCode registrar uses the pre-v2 schema.
+    # OpenCode registration remains outside this bundle's supported agent scope.
     Write-Host "Headroom setup supports Claude Code, Codex, and Grok. Other selected agents are skipped."
     $agents = @()
     if ($script:InstallClaudeCode) { $agents += "claude" }

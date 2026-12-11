@@ -419,7 +419,7 @@ def test_install_ps1_bundle_dry_run_includes_headroom(
 ):
     result = powershell_harness.run("-RtkHeadroom", "-DryRun")
     assert result.returncode == 0, result.stderr
-    assert "headroom-ai[mcp]==0.40.0" in result.stdout
+    assert "headroom-ai[mcp]==0.46.0" in result.stdout
     assert "mcp install --agent claude" in result.stdout
     assert "_modelglot-configure-headroom" not in result.stdout
     assert not any("headroom-ai" in call for call in powershell_harness.calls())
@@ -428,7 +428,7 @@ def test_install_ps1_bundle_dry_run_includes_headroom(
 def test_install_sh_bundle_dry_run_includes_headroom(posix_harness: PosixHarness):
     result = posix_harness.run("--rtk-headroom", "--dry-run")
     assert result.returncode == 0, result.stderr
-    assert "headroom-ai[mcp]==0.40.0" in result.stdout
+    assert "headroom-ai[mcp]==0.46.0" in result.stdout
     assert "mcp install --agent claude" in result.stdout
     assert "_modelglot-configure-headroom" not in result.stdout
     assert not any("headroom-ai" in call for call in posix_harness.calls())
@@ -702,7 +702,7 @@ if [ "${{1:-}}" = "python" ] && [ "${{2:-}}" = "install" ]; then
 fi
 if [ "${{1:-}}" = "tool" ] && [ "${{2:-}}" = "install" ]; then
     case " $* " in
-        *" headroom-ai[mcp]==0.40.0 "*)
+        *" headroom-ai[mcp]==0.46.0 "*)
             [ "$FAIL_STEP" = "headroom-install" ] && exit 78
             mkdir -p "$tool_bin"
             cp "$FAKE_FIXTURES/headroom-command.sh" "$tool_bin/headroom"
@@ -774,7 +774,7 @@ case "$*:$FAIL_STEP" in
     "init --global --opencode:rtk-init-opencode") exit 76 ;;
 esac
 if [ "${1:-}" = "--version" ]; then
-    echo "rtk 0.44.2"
+    echo "rtk 1.2.1"
 fi
 exit 0
 """
@@ -1167,6 +1167,8 @@ chmod +x "$uv_bin/uv"
         metadata.mode = 0o755
         metadata.size = len(rtk_command)
         archive.addfile(metadata, io.BytesIO(rtk_command))
+        for license_name in ("LICENSE", "LICENSE-ENGINE"):
+            archive.addfile(tarfile.TarInfo(license_name))
     _write_executable(fixtures / "uv-command.sh", _posix_uv_command(UV_MINIMUM))
     _write_executable(fixtures / "headroom-command.sh", _posix_command("headroom"))
     _write_executable(
@@ -1824,7 +1826,7 @@ def test_install_sh_installs_and_configures_rtk_for_selected_agents(
     assert result.returncode == 0, result.stderr
     calls = posix_harness.calls()
     assert (
-        "download:https://github.com/rtk-ai/rtk/releases/download/v0.44.2/rtk-x86_64-unknown-linux-musl.tar.gz"
+        "download:https://github.com/rtk-ai/rtk/releases/download/v1.2.1/rtk-x86_64-unknown-linux-musl.tar.gz"
         in calls
     )
     assert any(call.startswith("sha256sum:") for call in calls)
@@ -1880,7 +1882,7 @@ def test_install_sh_selects_pinned_rtk_release_for_platform(
     result = posix_harness.run("--rtk-headroom", "--dry-run")
 
     assert result.returncode == 0, result.stderr
-    assert f"rtk-ai/rtk/releases/download/v0.44.2/{asset}" in result.stdout
+    assert f"rtk-ai/rtk/releases/download/v1.2.1/{asset}" in result.stdout
     assert "raw.githubusercontent.com/rtk-ai/rtk" not in result.stdout
 
 
@@ -2743,7 +2745,7 @@ echo uv {version}
 exit /b 0
 :install
 if "%5"=="python3.12" goto install_aider
-if "%5"=="headroom-ai[mcp]==0.40.0" goto install_headroom
+if "%5"=="headroom-ai[mcp]==0.46.0" goto install_headroom
 if "%5"=="headroom-ai[mcp]" goto install_headroom
 if "%FAIL_STEP%"=="modelglot-install" exit /b 53
 if not exist "%UV_BIN_DIR%" mkdir "%UV_BIN_DIR%"
@@ -2793,7 +2795,7 @@ if "%FAIL_STEP%"=="rtk-init-claude" if "%*"=="init --global --auto-patch" exit /
 if "%FAIL_STEP%"=="rtk-init-codex" if "%*"=="init --global --codex" exit /b 74
 if "%FAIL_STEP%"=="rtk-init-pi" if "%*"=="init --global --agent pi" exit /b 75
 if "%FAIL_STEP%"=="rtk-init-opencode" if "%*"=="init --global --opencode" exit /b 76
-if "%1"=="--version" echo rtk 0.44.2
+if "%1"=="--version" echo rtk 1.2.1
 exit /b 0
 """
 
@@ -3131,6 +3133,8 @@ Add-Content -LiteralPath $env:CALL_LOG -Value "agy-install"
     rtk_archive = fixtures / "rtk-x86_64-pc-windows-msvc.zip"
     with zipfile.ZipFile(rtk_archive, "w") as archive:
         archive.writestr("rtk.exe", b"fake RTK executable")
+        archive.writestr("LICENSE", b"license")
+        archive.writestr("LICENSE-ENGINE", b"license")
     for asset_name in (
         "opencode-windows-x64-baseline.zip",
         "opencode-windows-arm64.zip",
@@ -4476,7 +4480,7 @@ def test_install_ps1_rtk_dry_run_prints_install_and_agent_setup(
 
     assert result.returncode == 0, result.stderr
     assert powershell_harness.calls() == []
-    assert "releases/download/v0.44.2/rtk-x86_64-pc-windows-msvc.zip" in result.stdout
+    assert "releases/download/v1.2.1/rtk-x86_64-pc-windows-msvc.zip" in result.stdout
     assert "RTK_TELEMETRY_DISABLED=1 rtk init --global --auto-patch" in result.stdout
     assert "RTK_TELEMETRY_DISABLED=1 rtk init --global --codex" in result.stdout
     assert "RTK_TELEMETRY_DISABLED=1 rtk init --global --agent pi" in result.stdout
@@ -4492,6 +4496,8 @@ def test_install_ps1_installs_only_checksum_verified_rtk_archive(
     archive_path = tmp_path / asset_name
     with zipfile.ZipFile(archive_path, "w") as archive:
         archive.writestr("rtk.exe", b"verified RTK executable")
+        archive.writestr("LICENSE", b"license")
+        archive.writestr("LICENSE-ENGINE", b"license")
     checksum = hashlib.sha256(archive_path.read_bytes()).hexdigest()
     if not valid_checksum:
         checksum = "0" * 64
@@ -4499,7 +4505,7 @@ def test_install_ps1_installs_only_checksum_verified_rtk_archive(
     script = f"""Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $DryRun = $false
-$RtkReleaseBaseUrl = "https://example.test/releases/download/v0.44.2"
+$RtkReleaseBaseUrl = "https://example.test/releases/download/v1.2.1"
 $RtkWindowsAssetName = "{asset_name}"
 $RtkWindowsAssetSha256 = "{checksum}"
 function Invoke-RestMethod {{

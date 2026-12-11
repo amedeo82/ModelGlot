@@ -1,6 +1,8 @@
 ﻿# Implementation Plan: Ownership-aware component lifecycle (RTK, Headroom, Cua Driver)
 
 Status: in progress
+Current release-owned pins: RTK `1.2.1`, Headroom `0.46.0` (refreshed 2026-12-11;
+historical evidence below retains the versions observed at each step)
 Owner: installer/updater lifecycle
 Input: installer/uninstaller/updater analysis of 2026-12-02/03 (uncommitted worktree state included)
 Related: `docs/releasing.md` (optimizer pins), `README.md` (install/update/uninstall)

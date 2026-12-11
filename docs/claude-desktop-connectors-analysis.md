@@ -199,10 +199,12 @@ La qualificazione eseguita durante l'analisi ha prodotto questi risultati:
 | RTK | `0.44.2` | `1.2.1` | Report summary/daily compatibile; `rtk verify` 151/151 su Windows |
 | RTK | `0.44.2` | `1.3.0` | Report compatibile, ma `rtk verify` fallisce 15 test CRLF su Windows con exit 1 |
 
-La raccomandazione è quindi **Headroom 0.46.0 + RTK 1.2.1**, con qualificazione POSIX prima del
-merge. RTK 1.3.0 resta differito: il validatore ModelGlot chiama `rtk verify` e la release attuale
-causerebbe rollback su Windows. I checksum e i pin duplicati negli installer e in
-`src/modelglot/config/optimizer_pins.py` vanno aggiornati nello stesso cambiamento.
+I pin aggiornati in S0.2 sono **Headroom 0.46.0 + RTK 1.2.1**. Windows, parser, MCP e tutti i
+checksum/layout degli archivi sono verificati; il gate di esecuzione POSIX resta aperto e non viene
+considerato coperto dai test Windows. RTK 1.3.0 resta differito: il validatore ModelGlot chiama
+`rtk verify` e la release attuale causerebbe rollback su Windows. Gli archivi RTK 1.2.1 includono
+anche `LICENSE` e `LICENSE-ENGINE`: lo script POSIX e l'updater accettano esattamente questi tre
+file, mentre tutti i percorsi installano soltanto l'eseguibile.
 
 Il gap privacy rilevato nel collector runtime Headroom è stato corretto in S0.1: tutti i subprocess
 Headroom ricevono ora `HEADROOM_BEACON=off` e `HEADROOM_OFFLINE=1`, come già avviene nel percorso

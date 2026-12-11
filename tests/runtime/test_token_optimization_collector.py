@@ -56,7 +56,7 @@ def successful_runner(
             }
         )
         if "--version" in argv:
-            version = "rtk 0.44.2" if argv[0].endswith("rtk") else "headroom 0.40.0"
+            version = "rtk 1.2.1" if argv[0].endswith("rtk") else "headroom 0.46.0"
             return ProcessResult(0, version.encode(), b"")
         if "--daily" in argv:
             output = fixture_bytes("rtk_daily_populated.json")
@@ -87,7 +87,7 @@ async def test_collector_uses_fixed_direct_argv_and_sanitized_success_contract()
     optimizations = object_payload(payload["optimizations"])
     rtk = object_payload(optimizations["rtk"])
     headroom = object_payload(optimizations["headroom"])
-    assert rtk["version"] == "0.44.2"
+    assert rtk["version"] == "1.2.1"
     assert headroom["state"] == "available"
     assert len(array_payload(rtk["daily"])) == 2
     summary_calls = [
@@ -173,7 +173,7 @@ async def test_daily_schema_drift_does_not_invalidate_summary() -> None:
             return ProcessResult(0, fixture_bytes("rtk_populated.json"), b"")
         if "savings" in argv:
             return ProcessResult(0, fixture_bytes("headroom_zero.json"), b"")
-        return ProcessResult(0, b"0.44.2", b"")
+        return ProcessResult(0, b"1.2.1", b"")
 
     collector = ExternalTokenOptimizationCollector(
         executable_resolver=resolver, process_runner=run
@@ -234,7 +234,7 @@ async def test_tool_failures_are_stable_and_do_not_hide_the_other_tool(
         if "gain" in argv:
             raise failure
         if "--version" in argv:
-            return ProcessResult(0, b"0.40.0", b"")
+            return ProcessResult(0, b"0.46.0", b"")
         return ProcessResult(0, fixture_bytes("headroom_populated.json"), b"")
 
     collector = ExternalTokenOptimizationCollector(
@@ -260,7 +260,7 @@ async def test_invalid_json_and_missing_fields_have_distinct_semantics(
             return ProcessResult(0, output, b"")
         if "savings" in argv:
             return ProcessResult(0, fixture_bytes("headroom_zero.json"), b"")
-        return ProcessResult(0, b"0.44.2", b"")
+        return ProcessResult(0, b"1.2.1", b"")
 
     collector = ExternalTokenOptimizationCollector(
         executable_resolver=resolver, process_runner=run

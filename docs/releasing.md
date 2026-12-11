@@ -455,7 +455,9 @@ Optional components follow an ownership-aware lifecycle recorded in
 - **Pins** live in `src/modelglot/config/optimizer_pins.py`
   (`RTK_VERSION`, `HEADROOM_VERSION`). The pinned versions are release-owned:
   bump them in the same change that requires the newer component, and update
-  the pinned asset digests (`RTK_ASSETS`) together.
+  the pinned asset digests (`RTK_ASSETS`) together. The current pins are RTK
+  `1.2.1` and Headroom `0.46.0`; the installers and smoke expectations use the
+  same versions.
 - **Ownership** distinguishes `modelglot-managed` (ModelGlot installed the
   artifact and recorded its identity: RTK records a SHA-256, Headroom the uv
   package) from `external` (found on PATH). Updates and removals only touch
@@ -475,6 +477,26 @@ Optional components follow an ownership-aware lifecycle recorded in
   notifications) update the core first in core-only mode
   (`MODELGLOT_INSTALLER_CORE_ONLY=1`), then apply release-owned pins to
   managed components. Component flags are rejected in core-only mode.
+
+### Optimizer pin verification — 2026-12-11
+
+RTK `1.2.1` and Headroom `0.46.0` were requalified against the collector and
+lifecycle boundaries:
+
+- All five RTK release archives match the pinned SHA-256 values in
+  `RTK_ASSETS`. They contain the executable plus `LICENSE` and
+  `LICENSE-ENGINE`. The POSIX installer and updater allow exactly those three
+  root files; the Windows installer and updater install only the executable.
+  Unexpected entries, duplicates, and directories are rejected where the strict
+  layout contract applies.
+- On Windows, RTK reports `1.2.1`, passes `rtk verify` with 151/151 tests, and
+  its summary/daily reports remain compatible with the ModelGlot parser.
+- Headroom's savings report remains compatible and sanitized, and its STDIO
+  server returns exactly `headroom_compress`, `headroom_retrieve`, and
+  `headroom_stats` during initialize/tools-list.
+- Sanitized candidate fixtures cover the observed schemas. POSIX archive
+  checksums and extraction layouts are verified, but POSIX execution and shell
+  smoke remain a separate required gate on a POSIX host.
 
 ## Install manifest and teardown
 

@@ -1,6 +1,7 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: in progress; S0.1 implemented on 2026-12-11; remaining steps proposed
+Status: in progress; S0.1 implemented and S0.2 implemented on Windows with its POSIX execution gate
+open; remaining steps proposed
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -131,6 +132,10 @@ Status: implemented 2026-12-11. The regression assertion failed before the fix w
 path or report payload changes.
 
 ### S0.2 — Qualify and update optimizer pins
+
+Status: implemented on Windows 2026-12-11; POSIX execution gate open. All five release checksums
+and archive layouts are verified. The new license entries exposed and fixed a real extraction
+compatibility requirement; POSIX execution is still required before calling the step complete.
 
 **PR title:** `patch: Refresh RTK and Headroom component pins`
 
