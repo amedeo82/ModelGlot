@@ -40,6 +40,7 @@ from .code_sessions_sqlite import SQLiteCodeStore
 from .codex_app_server import CodexHarnessFactory
 from .codex_catalog import CodexModelCatalogPublisher
 from .configuration import ConfigurationService
+from .connector_detection import ConnectorDetectionService
 from .provider_manager import ProviderRuntimeManager
 from .sqlite_database import SQLiteDatabase
 from .token_optimization import ExternalTokenOptimizationCollector
@@ -104,6 +105,7 @@ def build_asgi_app(
         restart_callback=restart_callback,
         connected_accounts={"openai": openai_auth, "github_copilot": copilot_auth},
         token_optimization_collector=ExternalTokenOptimizationCollector(),
+        connector_detection=ConnectorDetectionService(),
         usage_store=SQLiteUsageEventStore(database),
     )
     services = ApiServices(

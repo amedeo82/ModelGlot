@@ -49,6 +49,7 @@ from modelglot.providers.credential_validation import (
 )
 
 from .configuration import ConfigurationService
+from .connector_detection import ConnectorDetectionService
 from .folder_picker import NativeFolderPicker
 from .integration_service import IntegrationService
 from .lifecycle import best_effort
@@ -129,6 +130,7 @@ class ApplicationRuntime:
         restart_callback: RestartCallback | None = None,
         connected_accounts: Mapping[str, ConnectedAccountPort] | None = None,
         token_optimization_collector: ExternalTokenOptimizationCollector | None = None,
+        connector_detection: ConnectorDetectionService | None = None,
         usage_store: UsageEventStore | None = None,
     ) -> None:
         self.provider_manager = provider_manager
@@ -138,6 +140,7 @@ class ApplicationRuntime:
         self._token_optimization = token_optimization_collector or (
             ExternalTokenOptimizationCollector(executable_resolver=lambda _: None)
         )
+        self._connector_detection = connector_detection or ConnectorDetectionService()
         self._usage_store = usage_store or InMemoryUsageEventStore()
         self._folder_picker = NativeFolderPicker()
         self._restart_callback = restart_callback
@@ -176,6 +179,10 @@ class ApplicationRuntime:
     @property
     def integrations(self) -> IntegrationService:
         return self._integrations
+
+    @property
+    def connector_detection(self) -> ConnectorDetectionService:
+        return self._connector_detection
 
     @property
     def instance_id(self) -> str:
@@ -445,6 +452,9 @@ class ApplicationRuntime:
     async def token_optimization(self) -> JsonObject:
         return await self._token_optimization.collect()
 
+    async def detect_connectors(self, *, force_refresh: bool = False) -> JsonObject:
+        return await self._connector_detection.detect(force_refresh=force_refresh)
+
     async def record_usage(
         self,
         record: RequestUsageRecord,
@@ -573,6 +583,10 @@ class ApplicationRuntime:
         return result
 
     async def _close_owned_resources(self) -> bool:
+        if not await best_effort(
+            "connector_detection.close", self._connector_detection.close()
+        ):
+            return False
         if not await best_effort(
             "token_optimization.close", self._token_optimization.close()
         ):

@@ -1,7 +1,7 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
 Status: in progress; S0.1 implemented, S0.2 implemented on Windows with its POSIX execution gate
-open, S0.3 implemented on Windows with its POSIX execution gate open, and S1.1 implemented;
+open, S0.3 implemented on Windows with its POSIX execution gate open, and S1.1–S1.2 implemented;
 remaining steps proposed
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
@@ -288,6 +288,10 @@ runtime configuration.
 configuration.
 
 ### S1.2 — Read-only connector detection service
+
+Status: implemented 2026-12-12. The runtime-owned service combines the immutable catalog,
+existing optimizer ownership records, Desktop profile inspection, and bounded vendor probes. Its
+public payload contains no executable path, command, environment value, or journal location.
 
 **PR title:** `minor: Detect connector availability and configuration`
 

@@ -633,6 +633,25 @@ async def test_token_optimization_delegates_and_close_drains_collector() -> None
 
 
 @pytest.mark.asyncio
+async def test_connector_detection_delegates_and_close_drains_service() -> None:
+    manager = ProviderRuntimeManager(_settings("nvidia_nim/model"))
+    detection = MagicMock()
+    detection.detect = AsyncMock(return_value={"connectors": []})
+    detection.close = AsyncMock()
+    runtime = ApplicationRuntime(
+        manager,
+        configuration=AsyncMock(spec=ConfigurationService),
+        transcriber=None,
+        connector_detection=detection,
+    )
+
+    assert await runtime.detect_connectors(force_refresh=True) == {"connectors": []}
+    detection.detect.assert_awaited_once_with(force_refresh=True)
+    assert await runtime.close() is True
+    detection.close.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
 async def test_usage_delegates_and_adds_separate_context_populations() -> None:
     now = datetime(2026, 11, 18, 12, tzinfo=UTC)
     sample = RequestUsageRecord(
