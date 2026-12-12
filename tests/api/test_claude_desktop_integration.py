@@ -242,7 +242,19 @@ def test_desktop_local_connector_choices_are_additive_and_preserve_omitted_state
         string_payload(object_payload(entry)["name"]): object_payload(entry)
         for entry in entries
     }
-    assert object_payload(by_name["ModelGlot Cua Driver"]["toolPolicy"]) == {"*": "ask"}
+    assert object_payload(by_name["ModelGlot Cua Driver"]["toolPolicy"]) == {
+        "*": "ask",
+        "check_for_update": "allow",
+        "health_report": "allow",
+        "check_permissions": "allow",
+        "get_config": "allow",
+        "get_screen_size": "allow",
+        "get_cursor_position": "allow",
+        "get_session": "allow",
+        "list_sessions": "allow",
+        "get_recording_state": "allow",
+        "get_agent_cursor_state": "allow",
+    }
     assert "ModelGlot Headroom" in by_name
 
     response = client.put(
