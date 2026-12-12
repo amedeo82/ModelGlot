@@ -1,4 +1,4 @@
-"""The DSH Desktop card uses real isolated native configuration files."""
+"""The DeepSeek Harness Desktop card uses real isolated native configuration files."""
 
 import asyncio
 import json

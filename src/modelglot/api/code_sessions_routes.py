@@ -96,7 +96,7 @@ async def bootstrap(services: ApiServices = Depends(get_services)) -> JsonObject
         "message": message,
         "storage": code.storage_status(),
         "startup": services.requests.catalog_status(),
-        "harnesses": [{"id": "codex", "name": "Codex"}],
+        "harnesses": [{"id": "codex", "name": "Codex CLI"}],
         "epoch": code.epoch,
         "models": [model.model_dump(mode="json") for model in catalog.models],
         "default_model": catalog.default_model,

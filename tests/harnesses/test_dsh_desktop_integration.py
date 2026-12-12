@@ -1,4 +1,4 @@
-"""ModelGlot compares and changes only its native DSH Desktop entries."""
+"""ModelGlot compares and changes only its native DeepSeek Harness Desktop entries."""
 
 import copy
 import json

@@ -635,15 +635,15 @@ function Read-CodingAgentSelection {
 
 function Invoke-CodingAgentWizard {
     $agents = @(
-        [pscustomobject]@{ Id = "claude"; Label = "Claude Code"; Requirement = ""; RequirementShort = "" },
-        [pscustomobject]@{ Id = "codex"; Label = "Codex"; Requirement = ""; RequirementShort = "" },
-        [pscustomobject]@{ Id = "pi"; Label = "Pi"; Requirement = ""; RequirementShort = "" },
-        [pscustomobject]@{ Id = "opencode"; Label = "OpenCode"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "claude"; Label = "Claude Code CLI"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "codex"; Label = "Codex CLI"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "pi"; Label = "Pi CLI"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "opencode"; Label = "OpenCode CLI"; Requirement = ""; RequirementShort = "" },
         [pscustomobject]@{ Id = "cline"; Label = "Cline CLI"; Requirement = "richiede npm"; RequirementShort = "richiede npm" },
-        [pscustomobject]@{ Id = "hermes"; Label = "Hermes Agent"; Requirement = ""; RequirementShort = "" },
-        [pscustomobject]@{ Id = "dsh"; Label = "DeepSeek Harness"; Requirement = "richiede Node >= 22.19"; RequirementShort = "Node >= 22.19" },
-        [pscustomobject]@{ Id = "grok"; Label = "Grok Build"; Requirement = ""; RequirementShort = "" },
-        [pscustomobject]@{ Id = "muse"; Label = "Muse Code"; Requirement = "solo macOS/Linux/WSL"; RequirementShort = "macOS/Linux" },
+        [pscustomobject]@{ Id = "hermes"; Label = "Hermes Agent CLI"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "dsh"; Label = "DeepSeek Harness CLI"; Requirement = "richiede Node >= 22.19"; RequirementShort = "Node >= 22.19" },
+        [pscustomobject]@{ Id = "grok"; Label = "Grok Build TUI"; Requirement = ""; RequirementShort = "" },
+        [pscustomobject]@{ Id = "muse"; Label = "Muse Code CLI"; Requirement = "solo macOS/Linux/WSL"; RequirementShort = "macOS/Linux" },
         [pscustomobject]@{ Id = "aider"; Label = "Aider"; Requirement = ""; RequirementShort = "" },
         [pscustomobject]@{ Id = "agy"; Label = "Antigravity CLI"; Requirement = "richiede CLI >= 1.5.9"; RequirementShort = "CLI >= 1.5.9" }
     )
@@ -752,15 +752,15 @@ function Select-CodingAgents {
     }
     else {
         while ($true) {
-            $script:InstallClaudeCode = Read-CodingAgentSelection claude "Claude Code" modelglot-claude
-            $script:InstallCodex = Read-CodingAgentSelection codex Codex modelglot-codex
-            $script:InstallPi = Read-CodingAgentSelection pi Pi modelglot-pi
-            $script:InstallOpenCode = Read-CodingAgentSelection opencode OpenCode modelglot-opencode
+            $script:InstallClaudeCode = Read-CodingAgentSelection claude "Claude Code CLI" modelglot-claude
+            $script:InstallCodex = Read-CodingAgentSelection codex "Codex CLI" modelglot-codex
+            $script:InstallPi = Read-CodingAgentSelection pi "Pi CLI" modelglot-pi
+            $script:InstallOpenCode = Read-CodingAgentSelection opencode "OpenCode CLI" modelglot-opencode
             $script:InstallCline = Read-CodingAgentSelection cline "Cline CLI" modelglot-cline
-            $script:InstallHermes = Read-CodingAgentSelection hermes "Hermes Agent" modelglot-hermes
-            $script:InstallDsh = Read-CodingAgentSelection dsh "DeepSeek Harness" modelglot-dsh
-            $script:InstallGrok = Read-CodingAgentSelection grok "Grok Build" modelglot-grok
-            $script:InstallMuse = Read-CodingAgentSelection muse "Muse Code" modelglot-muse
+            $script:InstallHermes = Read-CodingAgentSelection hermes "Hermes Agent CLI" modelglot-hermes
+            $script:InstallDsh = Read-CodingAgentSelection dsh "DeepSeek Harness CLI" modelglot-dsh
+            $script:InstallGrok = Read-CodingAgentSelection grok "Grok Build TUI" modelglot-grok
+            $script:InstallMuse = Read-CodingAgentSelection muse "Muse Code CLI" modelglot-muse
             $script:InstallAider = Read-CodingAgentSelection aider Aider modelglot-aider
             $script:InstallAgy = Read-CodingAgentSelection agy "Antigravity CLI" modelglot-agy
 
@@ -1675,14 +1675,14 @@ function Install-OpenCode {
     $assetName = Get-OpenCodeWindowsAssetName
     $installDirectory = Join-Path $env:USERPROFILE ".opencode\bin"
     if ($DryRun) {
-        Write-UiCommand "+ resolve latest stable OpenCode 2 and download $assetName"
+        Write-UiCommand "+ resolve latest stable OpenCode CLI version 2 and download $assetName"
         Write-UiCommand "+ extract and install opencode.exe to $(Format-Argument $installDirectory)"
         return
     }
 
     $release = Invoke-RestMethod -Uri "https://opencode.ai/update/api/latest/cli/npm" -ErrorAction Stop
     if ($release.version -isnot [string] -or $release.version -notmatch '^2\.\d+\.\d+$') {
-        throw "The OpenCode release channel did not return a stable OpenCode 2 version."
+        throw "The OpenCode release channel did not return a stable OpenCode CLI version 2 version."
     }
     $archiveUrl = "$OpenCodeReleaseBaseUrl/$($release.version)/$assetName"
 
@@ -1761,7 +1761,7 @@ function Invoke-OpenCodeUpgrade {
         if (-not $command) { throw "OpenCode is missing from PATH." }
         $version = Get-OpenCodeVersion $command.Source
         if ($Target -eq "--major" -and $version -notmatch '^2\.') {
-            throw "Found '$version' at '$($command.Source)' instead of stable OpenCode 2."
+            throw "Found '$version' at '$($command.Source)' instead of stable OpenCode CLI version 2."
         }
         return [pscustomobject] @{ Command = $command; Version = $version }
     }
@@ -1811,7 +1811,7 @@ function Ensure-OpenCode {
     $nativePath = Join-Path $env:USERPROFILE ".opencode\bin\opencode.exe"
     if ($DryRun) {
         Write-UiCommand "+ opencode --version"
-        Write-Host "Install stable OpenCode 2 if absent; retain stable v2."
+        Write-Host "Install stable OpenCode CLI version 2 if absent; retain stable v2."
         Write-Host "For v1 below 1.19.0: discover latest stable v1 and run opencode upgrade <latest-v1>, then verify."
         Write-Host "For remaining stable v1 at or above 1.19.0: run opencode upgrade --major, then verify stable v2."
         Write-Host "Check and back up the recognized old OpenCode RTK plugin if present."
@@ -1825,7 +1825,7 @@ function Ensure-OpenCode {
         Install-OpenCode
         Add-KnownBinDirectories
         if ((Get-OpenCodeVersion $nativePath) -notmatch '^2\.') {
-            throw "The OpenCode installer did not install stable OpenCode 2 at '$nativePath'."
+            throw "The OpenCode installer did not install stable OpenCode CLI version 2 at '$nativePath'."
         }
     }
     elseif ($state.Action -eq "upgrade") {
@@ -1852,7 +1852,7 @@ function Ensure-OpenCode {
     if (-not $command) { throw "OpenCode is not available on PATH after installation." }
     $version = Get-OpenCodeVersion $command.Source
     if ($version -notmatch '^2\.') {
-        throw "OpenCode at '$($command.Source)' is not stable OpenCode 2 (found '$version'). Correct PATH or finish the official upgrade manually, then rerun the installer."
+        throw "OpenCode CLI at '$($command.Source)' is not version 2 (found '$version'). Correct PATH or finish the official upgrade manually, then rerun the installer."
     }
     Write-Host "Verified OpenCode $version at '$($command.Source)'."
     if ($state.Action -eq "install") {
@@ -1868,7 +1868,7 @@ function Ensure-OpenCode {
         $backupPath = Join-Path (Split-Path -Parent (Split-Path -Parent $pluginPath)) ("rtk-v1-" + [guid]::NewGuid().ToString("N") + ".bak")
         Assert-NoOpenCodeProcessesRunning
         Move-Item -LiteralPath $pluginPath -Destination $backupPath -ErrorAction Stop
-        Write-Host "OpenCode 2 RTK support is unavailable; the old plugin was saved at '$backupPath'."
+        Write-Host "OpenCode CLI version 2 RTK support is unavailable; the old plugin was saved at '$backupPath'."
     }
 }
 
@@ -2954,31 +2954,31 @@ function Show-InstallerNextSteps {
     }
     Write-Host "For terminal use, start the proxy with: modelglot-server"
     if ($script:InstallClaudeCode) {
-        Write-Host "Run Claude Code with: modelglot-claude"
+        Write-Host "Run Claude Code CLI with: modelglot-claude"
     }
     if ($script:InstallCodex) {
-        Write-Host "Run Codex with: modelglot-codex"
+        Write-Host "Run Codex CLI with: modelglot-codex"
     }
     if ($script:PiAvailable) {
-        Write-Host "Run Pi with: modelglot-pi"
+        Write-Host "Run Pi CLI with: modelglot-pi"
     }
     if ($script:InstallOpenCode) {
-        Write-Host "Run OpenCode with: modelglot-opencode"
+        Write-Host "Run OpenCode CLI with: modelglot-opencode"
     }
     if ($script:InstallCline) {
-        Write-Host "Run Cline with: modelglot-cline"
+        Write-Host "Run Cline CLI with: modelglot-cline"
     }
     if ($script:InstallHermes) {
-        Write-Host "Run Hermes Agent with: modelglot-hermes"
+        Write-Host "Run Hermes Agent CLI with: modelglot-hermes"
     }
     if ($script:InstallDsh) {
-        Write-Host "Run DeepSeek Harness with: modelglot-dsh"
+        Write-Host "Run DeepSeek Harness CLI with: modelglot-dsh"
     }
     if ($script:InstallGrok) {
-        Write-Host "Run Grok Build with: modelglot-grok"
+        Write-Host "Run Grok Build TUI with: modelglot-grok"
     }
     if ($script:MuseAvailable) {
-        Write-Host "Run Muse Code with: modelglot-muse"
+        Write-Host "Run Muse Code CLI with: modelglot-muse"
     }
     if ($script:InstallAider) {
         Write-Host "Run Aider with: modelglot-aider"
@@ -3231,11 +3231,11 @@ try {
     $selectedAgents = @()
     if (-not $script:CoreOnly) {
         foreach ($choice in @(
-            @("Claude Code", $script:InstallClaudeCode), @("Codex", $script:InstallCodex),
-            @("Pi", $script:InstallPi), @("OpenCode", $script:InstallOpenCode),
-            @("Cline", $script:InstallCline), @("Hermes", $script:InstallHermes),
-            @("DeepSeek Harness", $script:InstallDsh), @("Grok", $script:InstallGrok),
-            @("Muse", $script:InstallMuse), @("Aider", $script:InstallAider),
+            @("Claude Code CLI", $script:InstallClaudeCode), @("Codex CLI", $script:InstallCodex),
+            @("Pi CLI", $script:InstallPi), @("OpenCode CLI", $script:InstallOpenCode),
+            @("Cline CLI", $script:InstallCline), @("Hermes Agent CLI", $script:InstallHermes),
+            @("DeepSeek Harness CLI", $script:InstallDsh), @("Grok Build TUI", $script:InstallGrok),
+            @("Muse Code CLI", $script:InstallMuse), @("Aider", $script:InstallAider),
             @("Antigravity CLI", $script:InstallAgy)
         )) {
             if ($choice[1]) {

@@ -112,15 +112,15 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
                 paths.claude_vscode, url, token
             ),
         ),
-        ("VS Code chat", lambda: vscode_chat_integration.disconnect(paths.vscode_chat)),
+        ("VS Code Chat", lambda: vscode_chat_integration.disconnect(paths.vscode_chat)),
         (
-            "Codex",
+            "Codex CLI, Codex IDE extension & ChatGPT desktop app",
             lambda: codex_integration.configure(
                 paths.codex, paths.codex_catalog, url or "", False
             ),
         ),
         (
-            "JetBrains ACP",
+            "Claude Agent in JetBrains (ACP)",
             lambda: jetbrains_acp_integration.configure(
                 paths.jetbrains, url or "", token or "", False
             ),
@@ -140,7 +140,7 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
             ),
         ),
         (
-            "DSH Desktop",
+            "DeepSeek Harness Desktop",
             lambda: (
                 dsh_desktop_integration.disconnect(paths.dsh)
                 if _path_exists(paths.dsh)

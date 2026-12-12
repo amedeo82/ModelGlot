@@ -174,7 +174,7 @@ heuristics, and duplicate disambiguation (`application/model_titles.py`). Provid
 packaged assets; only lab logos are downloaded and validated from models.dev.
 
 `IntegrationService` owns asynchronous state and refresh workflows for VS Code, Claude VS
-Code/Desktop, DSH Desktop, Codex, and JetBrains integrations (`runtime/integration_service.py`).
+Code/Desktop, DeepSeek Harness Desktop, Codex, and JetBrains integrations (`runtime/integration_service.py`).
 Harness-specific modules implement managed configuration and native onboarding under
 `harnesses/`. The Claude Desktop profile can also merge explicit, opt-in Composio and Microsoft
 365 managed-connector templates without storing OAuth tokens or Composio API keys. Native update

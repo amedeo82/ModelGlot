@@ -1,4 +1,4 @@
-"""Write, compare, and remove ModelGlot's entries in DSH Desktop's native files."""
+"""Write, compare, and remove ModelGlot's entries in DeepSeek Harness Desktop's native files."""
 
 import copy
 import os
@@ -137,7 +137,7 @@ def configure(
     home = home.resolve()
     if not auth_token.strip():
         raise DshConfigError(
-            "Set an ModelGlot proxy authentication token before connecting DSH Desktop."
+            "Set a ModelGlot proxy authentication token before connecting DeepSeek Harness Desktop."
         )
     with _locked(home):
         if only_existing and not has_provider(home):

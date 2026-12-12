@@ -102,14 +102,16 @@ def test_codex_connect_disconnect_and_modal_paths(
     )
     opener = page.locator("#openCodexIntegration")
     dialog = page.get_by_role(
-        "dialog", name="Codex CLI, IDE & ChatGPT Desktop", exact=True
+        "dialog",
+        name="Codex CLI, Codex IDE extension & ChatGPT desktop app",
+        exact=True,
     )
     opener.click()
     expect(dialog).to_be_visible()
     expect(page.locator("#claudeIntegrationDialog")).not_to_be_visible()
     expect(dialog.get_by_role("button", name="Close", exact=True)).to_be_focused()
     expect(dialog).to_contain_text(
-        "Configure the local Codex workspace in Codex CLI, the VS Code extension, and ChatGPT Desktop to use ModelGlot."
+        "Configure the local Codex workspace in Codex CLI, the Codex IDE extension, and ChatGPT desktop app to use ModelGlot."
     )
     expect(dialog).to_contain_text("Chat and cloud features stay on OpenAI services.")
     assert dialog.evaluate("element => element.scrollWidth <= element.clientWidth")
@@ -145,7 +147,7 @@ def test_codex_connect_disconnect_and_modal_paths(
             assert len({buttons[index]["y"] for index in row}) == 1
         assert len({button["height"] for button in buttons}) == 1
     expect(page.locator("#codexIntegrationMessage")).to_contain_text(
-        "Settings saved. Restart Codex or ChatGPT Desktop and select an ModelGlot model."
+        "Settings saved. Restart Codex CLI or ChatGPT desktop app and select a ModelGlot model."
     )
     assert tomllib.loads(path.read_text())["model"] == "my-choice"
     assert "# Keep this" in path.read_text()
@@ -423,7 +425,7 @@ def test_background_update_spinner_failure_retry_and_completion(
     expect(message).to_have_text(
         "Settings updated. Reload VS Code."
         if prefix == "Claude"
-        else "Settings updated. Restart Codex or ChatGPT Desktop."
+        else "Settings updated. Restart Codex CLI or ChatGPT desktop app."
     )
 
 

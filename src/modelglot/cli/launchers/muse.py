@@ -52,7 +52,7 @@ def _configure(
 
 SPEC = HarnessSpec(
     binary_name="muse",
-    display_name="Muse Code",
+    display_name="Muse Code CLI",
     install_hint=_INSTALL_HINT,
     configure=_configure,
     catalog_view="responses",

@@ -13,7 +13,8 @@ from modelglot.core.json_types import JsonObject
 from modelglot.harnesses.claude import HOST_MANAGED, claude_proxy_values
 from modelglot.harnesses.config_file import atomic_write_text, decode_json
 
-_NAME = "Claude Code (ModelGlot)"
+_NAME = "Claude Agent (ModelGlot)"
+_LEGACY_NAME = "Claude Code (ModelGlot)"
 _MARKER = "MODELGLOT_JETBRAINS_ACP"
 _PACKAGE = "@agentclientprotocol/claude-agent-acp"
 _MISSING = (
@@ -73,20 +74,32 @@ def _read(path: Path) -> JsonObject:
     return value
 
 
-def _entry(document: JsonObject) -> tuple[JsonObject, JsonObject | None]:
+def _entry(document: JsonObject) -> tuple[JsonObject, JsonObject | None, str | None]:
     agents = _object(document.get("agent_servers", {}))
-    if _NAME not in agents:
-        return agents, None
-    entry = _object(agents[_NAME])
+    name = (
+        _NAME if _NAME in agents else _LEGACY_NAME if _LEGACY_NAME in agents else None
+    )
+    if name is None:
+        return agents, None, None
+    entry = _object(agents[name])
     env = _object(entry.get("env", {}))
     if any(not isinstance(value, str) for value in env.values()):
         raise ValueError("Environment values must be strings")
     if env.get(_MARKER) != "1":
         raise SetupError(
-            "An unrelated agent already uses the name Claude Code (ModelGlot). "
+            f"An unrelated agent already uses the name {name}. "
             "Rename that entry in acp.json before connecting."
         )
-    return agents, entry
+    return agents, entry, name
+
+
+def _is_owned(agents: JsonObject, name: str) -> bool:
+    try:
+        entry = _object(agents[name])
+        env = _object(entry.get("env", {}))
+    except KeyError, ValueError:
+        return False
+    return env.get(_MARKER) == "1"
 
 
 def _version(value: str) -> tuple[int, int, int] | None:
@@ -211,6 +224,8 @@ def _connect(
         _MARKER: "1",
     }
     agents[_NAME] = entry
+    if _is_owned(agents, _LEGACY_NAME):
+        agents.pop(_LEGACY_NAME, None)
     document["agent_servers"] = agents
     if json.dumps(document, allow_nan=False) == before:
         return False
@@ -221,7 +236,7 @@ def _connect(
 def refresh_connected(path: Path, url: str, token: str) -> bool:
     path = path.resolve()
     document = _read(path)
-    agents, entry = _entry(document)
+    agents, entry, _ = _entry(document)
     return entry is not None and _connect(path, document, agents, entry, url, token)
 
 
@@ -230,11 +245,15 @@ def configure(
 ) -> JsonObject:
     path = path.resolve()
     document = _read(path)
-    agents, entry = _entry(document)
+    agents, entry, name = _entry(document)
     if connected is True:
         _connect(path, document, agents, entry or {}, url, token)
-    elif connected is False and entry is not None:
-        del agents[_NAME]
+    elif connected is False and entry is not None and name is not None:
+        agents.pop(name, None)
+        if name == _NAME and _is_owned(agents, _LEGACY_NAME):
+            agents.pop(_LEGACY_NAME, None)
         atomic_write_text(path, json.dumps(document, indent=2, allow_nan=False) + "\n")
-    _, entry = _entry(_read(path)) if connected is not None else (agents, entry)
+    _, entry, _ = (
+        _entry(_read(path)) if connected is not None else (agents, entry, name)
+    )
     return {"connected": entry is not None, "paths": {"acp_config": str(path)}}

@@ -112,7 +112,7 @@ def test_lifecycle_preserves_other_agents_and_refreshes_owned_settings(
     assert jb.configure(config, "http://localhost:16969", "token", True)["connected"]
     assert registry.read_bytes() == original
     saved = decode_object(config.read_text())
-    entry = object_payload(saved["agent_servers"])["Claude Code (ModelGlot)"]
+    entry = object_payload(saved["agent_servers"])["Claude Agent (ModelGlot)"]
     assert object_payload(entry)["command"] == str(node)
     assert object_payload(entry)["args"] == [str(script), "--hide-claude-auth"]
     assert (
@@ -133,7 +133,7 @@ def test_lifecycle_preserves_other_agents_and_refreshes_owned_settings(
     _, updated = install(registry, systems, version="0.80.0")
     assert jb.refresh_connected(config, "http://localhost:9090", "rotated")
     refreshed = object_payload(decode_object(config.read_text())["agent_servers"])[
-        "Claude Code (ModelGlot)"
+        "Claude Agent (ModelGlot)"
     ]
     assert array_payload(object_payload(refreshed)["args"])[0] == str(updated)
     assert (
@@ -185,6 +185,70 @@ def test_lifecycle_preserves_other_agents_and_refreshes_owned_settings(
     ]
 
 
+def test_legacy_owned_name_migrates_to_canonical_name(
+    files: tuple[Path, Path, Path],
+) -> None:
+    config, registry, systems = files
+    node, script = install(registry, systems)
+    write(
+        config,
+        {
+            "agent_servers": {
+                "Claude Code (ModelGlot)": {
+                    "command": "old-node",
+                    "args": ["old-script"],
+                    "env": {
+                        "MODELGLOT_JETBRAINS_ACP": "1",
+                        "KEEP": "yes",
+                    },
+                }
+            }
+        },
+    )
+
+    assert jb.configure(config, "http://localhost:16969", "token", True)["connected"]
+
+    agents = object_payload(decode_object(config.read_text())["agent_servers"])
+    assert set(agents) == {"Claude Agent (ModelGlot)"}
+    entry = object_payload(agents["Claude Agent (ModelGlot)"])
+    assert object_payload(entry)["command"] == str(node)
+    assert array_payload(object_payload(entry)["args"]) == [
+        str(script),
+        "--hide-claude-auth",
+    ]
+    env = object_payload(object_payload(entry)["env"])
+    assert env["KEEP"] == "yes"
+    assert env["ANTHROPIC_AUTH_TOKEN"] == "token"
+
+
+def test_unrelated_legacy_name_is_not_removed(
+    files: tuple[Path, Path, Path],
+) -> None:
+    config, registry, systems = files
+    install(registry, systems)
+    write(
+        config,
+        {
+            "agent_servers": {
+                "Claude Agent (ModelGlot)": {
+                    "command": "old-node",
+                    "env": {"MODELGLOT_JETBRAINS_ACP": "1"},
+                },
+                "Claude Code (ModelGlot)": {"command": "user-entry"},
+            }
+        },
+    )
+
+    assert jb.configure(config, "http://localhost:16969", "token", True)["connected"]
+
+    agents = object_payload(decode_object(config.read_text())["agent_servers"])
+    assert set(agents) == {
+        "Claude Agent (ModelGlot)",
+        "Claude Code (ModelGlot)",
+    }
+    assert object_payload(agents["Claude Code (ModelGlot)"])["command"] == "user-entry"
+
+
 def test_missing_installation_never_creates_config(
     files: tuple[Path, Path, Path],
 ) -> None:
@@ -201,6 +265,7 @@ def test_missing_installation_never_creates_config(
         "{",
         "[]",
         '{"agent_servers":[]}',
+        '{"agent_servers":{"Claude Agent (ModelGlot)":{"command":"other"}}}',
         '{"agent_servers":{"Claude Code (ModelGlot)":{"command":"other"}}}',
         '{"agent_servers":{},"agent_servers":{}}',
     ],
@@ -294,7 +359,7 @@ def test_platform_layout_and_launch(
     node, script = install(registry, systems)
     jb.configure(config, "http://localhost:16969", "token", True)
     entry = object_payload(decode_object(config.read_text())["agent_servers"])[
-        "Claude Code (ModelGlot)"
+        "Claude Agent (ModelGlot)"
     ]
     assert object_payload(entry)["command"] == str(node)
     assert array_payload(object_payload(entry)["args"])[0] == str(script)
@@ -318,7 +383,7 @@ def test_previous_ide_is_preferred_and_system_node_is_fallback(
     monkeypatch.setattr(jb.shutil, "which", replace_which)
     jb.refresh_connected(config, "http://localhost:16969", "token")
     entry = object_payload(decode_object(config.read_text())["agent_servers"])[
-        "Claude Code (ModelGlot)"
+        "Claude Agent (ModelGlot)"
     ]
     assert object_payload(entry)["command"] == str(system.resolve())
     assert array_payload(object_payload(entry)["args"])[0] == str(script)

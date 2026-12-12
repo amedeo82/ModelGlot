@@ -106,7 +106,7 @@ def _configure(
 
 SPEC = HarnessSpec(
     binary_name="dsh",
-    display_name="DeepSeek Harness",
+    display_name="DeepSeek Harness CLI",
     install_hint="Install DeepSeek Harness with: npm install -g @deepseek-ai/dsh@latest",
     configure=_configure,
     catalog_view="responses",

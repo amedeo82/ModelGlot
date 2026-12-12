@@ -76,7 +76,7 @@ SPEC = HarnessSpec(
     compatibility_check=NativeCheck(
         ("--version",),
         lambda output: _VERSION_PATTERN.search(output) is not None,
-        "ModelGlot requires stable OpenCode 2.",
+        "ModelGlot requires stable OpenCode CLI version 2.",
     ),
 )
 

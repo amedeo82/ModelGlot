@@ -101,7 +101,7 @@ def _configure(
 
 SPEC = HarnessSpec(
     binary_name="grok",
-    display_name="Grok Build",
+    display_name="Grok Build TUI",
     install_hint=_INSTALL_HINT,
     configure=_configure,
     catalog_view="responses",

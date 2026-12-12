@@ -1,4 +1,4 @@
-"""Real installed DSH Desktop, isolated profiles, and scripted local inference."""
+"""Real installed DeepSeek Harness Desktop, isolated profiles, and scripted local inference."""
 
 import copy
 import json
@@ -207,7 +207,7 @@ def test_dsh_desktop_live_catalog_credentials_and_restart_e2e(
         or not (node := shutil.which("node"))
     ):
         pytest.skip(
-            "missing_env: installed DSH Desktop and Node required; set MODELGLOT_SMOKE_DSH_DESKTOP_BIN for a custom installation"
+            "missing_env: installed DeepSeek Harness Desktop and Node required; set MODELGLOT_SMOKE_DSH_DESKTOP_BIN for a custom installation"
         )
     credentials = _provider_credential_env_keys()
     env = _isolated_dsh_env(

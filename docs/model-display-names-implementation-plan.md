@@ -635,16 +635,16 @@ observable metadata-only update is skipped.
 | Native Code sessions | `CodexHarnessFactory.prepare()` and temporary Codex catalog | Retain the already-complete snapshot; title/capabilities and selected default refer to one revision, including during refresh. |
 | Claude Code Terminal | `GET /v1/models`, `claude` view | Only documented `id`, `display_name`, `description` and no-thinking identity; real isolated cache test and documented reload boundary. |
 | Claude Desktop | `claude-desktop` discovery | Same pre-personalization facts as Terminal, hex IDs and `supports_1m`; user pins/`labelOverride` remain unchanged and visually authoritative. Live discovery/reload is explicit. |
-| VS Code Claude and JetBrains ACP | Existing connection configuration plus Claude discovery | Reuse Claude discovery without another projection; verify the integration does not cache or rewrite separate model metadata. |
-| Persistent Codex CLI/IDE/ChatGPT Desktop | `~/.modelglot/codex-model-catalog.json` | Complete manager snapshot, existing slugs/aliases/capabilities, and `description = model_description` with provider-attribution fallback instead of generic text. One validated file/reload contract for all three surfaces. |
+| Claude Code in VS Code and Claude Agent in JetBrains (ACP) | Existing connection configuration plus Claude discovery | Reuse Claude discovery without another projection; verify the integration does not cache or rewrite separate model metadata. |
+| Persistent Codex CLI/Codex IDE extension/ChatGPT desktop app | `~/.modelglot/codex-model-catalog.json` | Complete manager snapshot, existing slugs/aliases/capabilities, and `description = model_description` with provider-attribution fallback instead of generic text. One validated file/reload contract for all three surfaces. |
 | Ephemeral `modelglot-codex` | Responses HTTP -> process-local catalog | Keep complete Responses acquisition and cleanup; observe the file during the real process and verify title/capability/default coherence. |
 | Messages API | `/v1/models?view=messages` | Preserve native Anthropic passthrough, aliases, provider attribution, runtime fields, and omitted unknowns; add model-purpose text only in an existing supported field. |
 | Responses API | `/v1/models?view=responses` | Preserve existing backend/retry fields; unknown reasoning must not become advertised `supportsReasoningEffort=true` with every level. Add no catalog backfill. |
 | Muse Code | Launcher Responses + `/muse-code/models` native envelope/cache | Keep required Muse envelope and visibility; correlate the two acquisitions, and extend real cache assertions to title/provider/runtime facts. |
-| OpenCode 2 | Responses -> process-local `opencode.json`/overlay | Preserve `name = display_name`, tools/modalities/limits supported by the schema; derived output budgets remain documented client defaults. Verify the native model list where available. |
+| OpenCode CLI | Responses -> process-local `opencode.json`/overlay | Preserve `name = display_name`, tools/modalities/limits supported by the schema; derived output budgets remain documented client defaults. Verify the native model list where available. |
 | Cline | Responses -> temporary provider/model/hub JSON | Preserve native names and supported fields; unknown reasoning cannot be presented as provider-confirmed `supportsReasoning=true`. Use a documented conservative native default if omission is invalid. |
-| DSH CLI | Responses -> temporary patch/credentials | Preserve IDs and supported runtime fields with exact unknown policy; no second metadata source. |
-| DSH Desktop | Shared snapshot/revision -> `cordis.patch.yml` | Title-only revision triggers sync; file/status converge after the write and disconnect remains disconnected. |
+| DeepSeek Harness CLI | Responses -> temporary patch/credentials | Preserve IDs and supported runtime fields with exact unknown policy; no second metadata source. |
+| DeepSeek Harness Desktop | Shared snapshot/revision -> `cordis.patch.yml` | Title-only revision triggers sync; file/status converge after the write and disconnect remains disconnected. |
 | Aider | Messages -> model settings/metadata files | Bare and `anthropic/` aliases resolve to the same canonical model; project only supported runtime limits/capabilities and no invented display/description field. |
 | Hermes | Responses -> managed `config.yaml` | Preserve the native model map keyed by `wire_slug`; no title/description/capability field is invented without a documented Hermes schema. |
 | Antigravity CLI/Gemini | Responses -> native `settings.json` | Preserve `ModelGlot: <display_name>` and `modelName` routing identity; unknown images/thinking do not become optimistic provider support, and unsupported output limits remain omitted. |
@@ -665,7 +665,7 @@ discovered consumer is added to the same contract rather than given a parallel m
   visible title and must remain user-owned and visually authoritative.
 - Codex schema/capability validation remains conservative for each supported client version; the
   persistent file carries the actual model-purpose/provider description and Pi carries `displayName`.
-- DSH Desktop and VS Code Chat receive a title-only update through their real sync path; Admin Code
+- DeepSeek Harness Desktop and VS Code Chat receive a title-only update through their real sync path; Admin Code
   catalog/status are barrier-tested against mixed revisions.
 - Muse and Grok receive different A/B responses across their two acquisitions and must apply the
   chosen retry/realign/reject policy rather than silently mixing default and visible inventory.
@@ -705,14 +705,14 @@ different partner values into each harness suite.
 - Unit/provider tests prove exact source+host+model lookup and no cross-provider fallback.
 - Application tests prove field-level authority, unknown semantics, and routing invariance.
 - API and native-builder tests cover every projection in S5.2 and their complete key sets/negative
-  fields, including OpenCode, Cline, DSH, Aider, Hermes, Antigravity, Pi, Grok, and VS Code Chat.
-- The real manager-to-Codex-publisher test covers initial and metadata-only publication; DSH Desktop,
+  fields, including OpenCode CLI, Cline CLI, DeepSeek Harness CLI, Aider, Hermes Agent CLI, Antigravity CLI, Pi CLI, Grok Build TUI, and VS Code Chat.
+- The real manager-to-Codex-publisher test covers initial and metadata-only publication; DeepSeek Harness Desktop,
   VS Code Chat, Admin Code, Muse, and Grok have their own revision-race regressions.
 - Admin Model Config browser tests cover partner details, canonical Apply/reload, and provider
   qualification; separate Code-session tests cover model selection and session creation.
 - Claude Terminal/Desktop tests cover shared presentation and client-owned cache reload boundaries;
   Desktop also verifies final user-label precedence.
-- Codex CLI/IDE/ChatGPT Desktop validation covers the same generated file and supported client schema.
+- Codex CLI/Codex IDE extension/ChatGPT desktop app validation covers the same generated file and supported client schema.
 
 **Acceptance.** Changing one fixture's host-specific fact exposes any cross-host fallback or consumer
  divergence; all deterministic harness suites pass before live qualification.
@@ -728,17 +728,17 @@ different partner values into each harness suite.
 - Complete the isolated real Claude Code scenario in
   [`claude-terminal-model-display-names-implementation-plan.md`](claude-terminal-model-display-names-implementation-plan.md)
   S2.3 using the shared hosted-partner and unmapped fixtures.
-- Complete Codex CLI/IDE/ChatGPT Desktop catalog validation in
+- Complete Codex CLI/Codex IDE extension/ChatGPT desktop app catalog validation in
   [`chatgpt-desktop-codex-desktop-integration-implementation-plan.md`](chatgpt-desktop-codex-desktop-integration-implementation-plan.md)
   S08/S11 using the same generated revision.
 - Verify Claude Desktop discovery and preservation of user-owned `inferenceModels`/`labelOverride`.
 - Extend the isolated product smoke/manual matrix to persistent and ephemeral Codex, Muse, OpenCode,
-  Cline, DSH CLI/Desktop, Aider, Hermes, Antigravity, Pi, Grok, VS Code Chat, VS Code Claude, and
-  JetBrains ACP. Use each client's actual model-list/picker/cache output where available; a client
+  Cline CLI, DeepSeek Harness CLI/Desktop, Aider, Hermes Agent CLI, Antigravity CLI, Pi CLI, Grok Build TUI, VS Code Chat, Claude Code in VS Code, and
+  Claude Agent in JetBrains (ACP). Use each client's actual model-list/picker/cache output where available; a client
   without a documented display field is checked for canonical inventory and absence of invented
   metadata, not forced to show a title.
 - The required live set is the finite list above plus Claude Terminal/Desktop and persistent Codex
-  CLI/IDE/ChatGPT Desktop. Messages/Responses are protocol projections verified at their API boundary,
+  CLI/Codex IDE extension/ChatGPT desktop app. Messages/Responses are protocol projections verified at their API boundary,
   not a claim to test every arbitrary SDK. Gemini generation and Kilo require only the documented
   negative contract because no corresponding downstream discovery/harness exists.
 - Before executing each live scenario, record the client/version-specific reload contract: cold load,

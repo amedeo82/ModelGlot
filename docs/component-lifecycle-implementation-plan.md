@@ -79,9 +79,7 @@ Identity rules:
       and removed by the scoped official uninstaller (no purge, no
       permission reset).
 - [x] 2.5 Desktop connector stays opt-in in the Admin UI; no automatic
-      connector default. The connector implementation is owned by CONNECTORS S2.1–S2.2;
-      this checkbox covers the ownership/opt-in contract, while CONNECTORS S2.3
-      remains the live qualification gate.
+      connector default.
 - [x] 2.6 Installer smoke coverage for the Cua step (dry-run, opt-in,
       reuse, failure and retry, release forwarding).
 

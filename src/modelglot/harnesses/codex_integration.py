@@ -172,15 +172,15 @@ def _diagnostics(
     if connected:
         if not catalog_available:
             warnings.append(
-                "The ModelGlot model catalog is unavailable. Refresh models, reconnect Codex, then restart Codex or ChatGPT Desktop."
+                "The ModelGlot model catalog is unavailable. Refresh models, reconnect Codex, then restart Codex CLI or ChatGPT desktop app."
             )
         if selected_model is None:
             warnings.append(
-                "No Codex model is selected. Restart Codex or ChatGPT Desktop and choose an ModelGlot model in the Codex model picker."
+                "No Codex model is selected. Restart Codex CLI or ChatGPT desktop app and choose a ModelGlot model in the Codex model picker."
             )
         elif catalog_available and not selected_model_available:
             warnings.append(
-                "The selected Codex model is not in the ModelGlot catalog. Restart Codex or ChatGPT Desktop and choose an ModelGlot model in the Codex model picker."
+                "The selected Codex model is not in the ModelGlot catalog. Restart Codex CLI or ChatGPT desktop app and choose a ModelGlot model in the Codex model picker."
             )
         if provider != "modelglot":
             warnings.append(

@@ -577,7 +577,7 @@ CAPABILITY_CONTRACTS: tuple[CapabilityContract, ...] = (
         "opencode_cli_integration",
         "opencode_cli_integration",
         "modelglot.cli.launchers.opencode",
-        "OpenCode 2 binary, live ModelGlot model catalog, and child-process config",
+        "OpenCode CLI binary, live ModelGlot model catalog, and child-process config",
         "Responses provider scoped to ModelGlot with bearer authentication",
         "version, proxy, config conflict, or catalog failure exits without fallback",
         (

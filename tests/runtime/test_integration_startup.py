@@ -128,9 +128,11 @@ async def test_jetbrains_startup_refresh_and_failed_discovery_allow_disconnect(
         status = await runtime.integrations.jetbrains_acp_status()
         assert status["connected"] is True
         assert object_payload(status["update"])["changed"] is True
-        entry = object_payload(
+        agents = object_payload(
             decode_object(jb.config_path().read_text())["agent_servers"]
-        )["Claude Code (ModelGlot)"]
+        )
+        assert set(agents) == {"Claude Agent (ModelGlot)"}
+        entry = agents["Claude Agent (ModelGlot)"]
         assert (
             object_payload(object_payload(entry)["env"])["ANTHROPIC_AUTH_TOKEN"]
             == TOKEN

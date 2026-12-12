@@ -505,8 +505,8 @@ def test_branded_summary_goes_to_stderr_and_stdout_stays_json(
     assert "✓ Providers" in captured.err
     assert "1 configured" in captured.err
     assert "✓ Model catalog" in captured.err
-    assert "✓ Claude Code" in captured.err
-    assert "✗ Codex" in captured.err
+    assert "✓ Claude Code CLI" in captured.err
+    assert "✗ Codex CLI" in captured.err
     assert "4 passed  0 warning  1 failed" in captured.err
 
 

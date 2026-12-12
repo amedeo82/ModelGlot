@@ -76,7 +76,7 @@ def test_cleanup_disconnects_native_connections_and_preserves_unrelated_settings
         json.dumps(
             {
                 "agent_servers": {
-                    "Claude Code (ModelGlot)": {
+                    "Claude Agent (ModelGlot)": {
                         "env": {"MODELGLOT_JETBRAINS_ACP": "1"}
                     },
                     "Other": {"command": "keep"},
@@ -302,7 +302,7 @@ def test_vscode_cleanup_uses_gateway_identity_without_optional_flags(
         ("env", "connection settings"),
         ("desktop", "Claude Desktop"),
         ("desktop_disconnect", "Claude Desktop"),
-        ("dsh", "DSH Desktop"),
+        ("dsh", "DeepSeek Harness Desktop"),
     ],
 )
 @pytest.mark.parametrize("failure", [PermissionError, OSError])

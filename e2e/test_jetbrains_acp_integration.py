@@ -53,7 +53,7 @@ def test_connect_retry_disconnect_and_modal_dismissal(
     expect(dialog).not_to_be_visible()
     expect(opener).to_have_text("Disconnect")
     assert (
-        "Claude Code (ModelGlot)"
+        "Claude Agent (ModelGlot)"
         in json.loads(jb.config_path().read_text())["agent_servers"]
     )
     page.reload()
