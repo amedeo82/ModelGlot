@@ -151,15 +151,32 @@ La entry Cua Driver usa una policy tollerante alle versioni:
   "transport": "stdio",
   "command": "<percorso assoluto di cua-driver>",
   "args": ["mcp"],
-  "toolPolicy": { "*": "ask" }
+  "toolPolicy": {
+    "*": "ask",
+    "check_for_update": "allow",
+    "health_report": "allow",
+    "check_permissions": "allow",
+    "get_config": "allow",
+    "get_screen_size": "allow",
+    "get_cursor_position": "allow",
+    "get_session": "allow",
+    "list_sessions": "allow",
+    "get_recording_state": "allow",
+    "get_agent_cursor_state": "allow"
+  }
 }
 ```
 
-La wildcard richiede approvazione anche per i tool introdotti da versioni successive.
-ModelGlot non salva un elenco dei tool, un conteggio statico o metadati di
-autorizzazione; `page` e gli altri tool non ricevono eccezioni automatiche. Claude
-Desktop scopre il catalogo corrente via `initialize`/`tools/list` e deve essere
-riavviato o riconnesso dopo un aggiornamento di Cua.
+La wildcard `"*": "ask"` richiede approvazione anche per i tool introdotti da versioni
+successive. Le sole eccezioni esatte in `allow` sono i tool di manutenzione e lettura di stato
+revisionati dal piano (verifica aggiornamenti, diagnostica, permessi, configurazione, dimensioni
+schermo, posizione cursore e stato di sessioni, recording e cursore agente): nessuno guida il
+computer, cattura schermo o finestre, legge o scrive la clipboard o modifica la configurazione.
+Un tool rinominato o rimosso ricade silenziosamente in `"*": "ask"`. ModelGlot non salva un
+elenco dei tool, un conteggio statico o metadati di autorizzazione; `page` e gli altri tool non
+ricevono eccezioni automatiche, e nessun `allow` deriva da `readOnlyHint`. Claude Desktop scopre
+il catalogo corrente via `initialize`/`tools/list` e deve essere riavviato o riconnesso dopo un
+aggiornamento di Cua.
 
 Headroom usa invece `headroom mcp serve` con `HEADROOM_BEACON=off` e
 `HEADROOM_OFFLINE=1`. Non comprime e non instrada il traffico dei modelli ModelGlot.
