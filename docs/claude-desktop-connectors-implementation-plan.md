@@ -1,8 +1,6 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: in progress; S0.1 implemented, S0.2 implemented on Windows with its POSIX execution gate
-open, S0.3 implemented on Windows with its POSIX execution gate open, and S1.1–S1.3 implemented;
-remaining steps proposed
+Status: in progress; S0.1–S1.3 and S2.1 implemented; POSIX and live gates remain open
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -324,7 +322,7 @@ inventory through a loopback/no-store endpoint, serves the four packaged connect
 through an exact allowlist, and renders read-only cards grouped by connectors and token
 optimization. Focused API/runtime/contract tests, responsive browser coverage, release
 contracts, formatting, lint, type checking, and the complete local CI sequence pass.
-Next implemented step: S2.1, ownership-safe Desktop STDIO templates and profile merge.
+Next implemented step: S2.2, explicit Enable/Disable actions and persistent opt-out.
 
 **PR title:** `minor: Show detected connectors in the Admin dashboard`
 
@@ -352,6 +350,13 @@ Next implemented step: S2.1, ownership-safe Desktop STDIO templates and profile 
 ## Wave 2 — Local connectors in Claude Desktop 3P
 
 ### S2.1 — STDIO templates and ownership-safe profile merge
+
+Status: implemented 2026-12-12. The harness now emits the fixed Cua Driver and Headroom STDIO
+entries from runtime-resolved absolute component paths, preserves user-owned profile content,
+rejects malformed reserved shapes, and removes only selected ModelGlot-owned local entries. The
+Admin mutation surface remains unchanged until S2.2. Focused connector, API, runtime, and release
+contract tests passed, as did Ruff formatting and lint checks, Pyrefly, and the complete local CI
+sequence. POSIX and live Desktop/Claude Code gates remain open.
 
 **PR title:** `minor: Provision local MCP connectors in Claude Desktop`
 
@@ -597,6 +602,7 @@ only after the target-specific provisioning and rollback contracts are stable.
 - `src/modelglot/config/connector_catalog.py`: static typed definitions.
 - `src/modelglot/application/`: pure public-state and transition models, if needed.
 - `src/modelglot/runtime/`: detection, bounded process orchestration, journal, composition.
+- `src/modelglot/runtime/connector_components.py`: runtime resolution of installed component paths.
 - `src/modelglot/harnesses/claude_desktop_integration.py`: Desktop STDIO templates and merge.
 - `src/modelglot/harnesses/`: Cua/Headroom/Claude CLI adapters.
 - `src/modelglot/cli/optimizers.py`: existing component lifecycle; no duplicate ownership store.

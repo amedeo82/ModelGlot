@@ -114,6 +114,8 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert response_object(client.get(ROOT))["connectors"] == {
         "composio": {"enabled": False},
         "microsoft_365": {"mode": "disabled"},
+        "cua_driver": {"enabled": False},
+        "headroom": {"enabled": False},
         "configuration_error": False,
     }
     disconnected = client.put(
@@ -136,6 +138,8 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert response_object(response)["connectors"] == {
         "composio": {"enabled": True},
         "microsoft_365": {"mode": "remote"},
+        "cua_driver": {"enabled": False},
+        "headroom": {"enabled": False},
         "configuration_error": False,
     }
     profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
