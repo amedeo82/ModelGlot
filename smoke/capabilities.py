@@ -772,6 +772,22 @@ CAPABILITY_CONTRACTS: tuple[CapabilityContract, ...] = (
         ),
     ),
     CapabilityContract(
+        "api_compatibility",
+        "claude_desktop_local_connectors",
+        "claude_desktop_local_connectors",
+        "modelglot.harnesses.claude_desktop_integration and modelglot.runtime.integration_service",
+        "Admin connector selections, detected local connector identities, and bounded component executables",
+        "ModelGlot-owned Cua Driver and Headroom entries in the Claude Desktop profile with preserved user entries",
+        "Unsupported or mismatched connector entries are reported as drifted and never removed from the client profile",
+        (
+            "tests/harnesses/test_claude_desktop_integration.py",
+            "tests/runtime/test_connector_components.py",
+            "tests/runtime/test_integration_startup.py",
+            "tests/api/test_claude_desktop_integration.py",
+            "e2e/test_claude_desktop_integration.py",
+        ),
+    ),
+    CapabilityContract(
         "extensibility",
         "provider_platform_abcs",
         "extensible_provider_platform_abcs",
