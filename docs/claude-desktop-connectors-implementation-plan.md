@@ -1,7 +1,7 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: in progress; S0.1 implemented and S0.2 implemented on Windows with its POSIX execution gate
-open; remaining steps proposed
+Status: in progress; S0.1 implemented, S0.2 implemented on Windows with its POSIX execution gate
+open, and S0.3 implemented on Windows with its POSIX execution gate open; remaining steps proposed
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -167,6 +167,10 @@ validation path.
 
 **Type:** manual gate; no production PR required.
 
+**Status:** implemented on Windows 2026-12-12; POSIX execution gate open. The live evidence below
+qualifies Desktop STDIO, direct MCP initialization, tool discovery, Cua permission behavior, and
+selective Claude Code rollback. POSIX rows remain explicitly open.
+
 **Steps.**
 
 1. On an isolated Desktop 3P profile, create local Cua and Headroom entries with absolute commands.
@@ -182,6 +186,73 @@ validation path.
 
 **Acceptance.** STDIO and rollback are demonstrated on at least one real Desktop/Claude Code setup;
 POSIX gaps remain explicitly open until executed. Failure blocks S2/S3, not S1 read-only work.
+
+#### S0.3 Windows live evidence (2026-12-12)
+
+**Environment.**
+
+- Windows 11 build `26300`; Claude Desktop `19.9903.1.0`; Claude Code `2.1.341`.
+- Cua Driver `0.73.7`; Headroom candidate `0.46.0`; external Headroom `0.40.0` preserved.
+- Claude Desktop ran from an isolated qualification profile. Claude Code used isolated `HOME`,
+  `USERPROFILE`, and `CLAUDE_CONFIG_DIR` values under the temporary test root. The original Desktop
+  `ModelGlot` profile and its Composio entry were restored after the run.
+
+**Desktop STDIO and direct MCP.**
+
+- The Desktop qualification profile contained two absolute-path `managedMcpServers` STDIO entries:
+  Cua with args `["mcp"]`, and Headroom with args `["mcp", "serve"]` and env
+  `HEADROOM_BEACON=off`, `HEADROOM_OFFLINE=1`.
+- Desktop displayed both local managed connectors as `Connected`, enumerated the Cua tools in
+  separate read-only and write/delete groups, and displayed the Headroom privacy variables as
+  redacted values. Desktop exposed `Prova nella chat` rather than a separate
+  `Test this connection` action for these managed entries; the direct MCP probes below therefore
+  supplied the connection test.
+- Direct Cua MCP probe: initialize succeeded with protocol `2025-06-18`; `tools/list` returned 63
+  tools. The Desktop qualification policy covered exactly those 63 tools: 21 `allow`, 35 `ask`,
+  and 7 `blocked`, with no missing or extra tool names.
+- Direct Headroom MCP probe with both privacy variables set: initialize succeeded with protocol
+  `2024-11-05`; `tools/list` returned exactly `headroom_compress`, `headroom_retrieve`, and
+  `headroom_stats`. The Desktop profile exposed the same three tools.
+- The qualified Cua policy allows observational reads, requires approval for interaction and
+  privacy-sensitive reads such as `clipboard_read` and `get_desktop_state`, and blocks destructive
+  or configuration operations. No blanket approval was used. `page` remained explicitly allowed in
+  the qualification policy despite the server not marking it read-only; S2.2 must resolve this
+  mismatch from the observed contract before adopting the policy.
+
+**Cua dry-run and conflict behavior.**
+
+- Absent isolated registration: `would_connect`.
+- Matching isolated registration: `already_connected`; it confers no removal right.
+- Registration naming another Cua Driver binary: `other_driver`; the entry was preserved.
+- No qualification mutation used `--replace`.
+
+**Claude Code creation and selective rollback.**
+
+- Cua `connect --client claude` created only the `cua-driver` MCP registration. A separate
+  `cua-driver skills install` created only the isolated Claude Code skill link; the existing Hermes
+  link was preserved. The scoped Claude Code skill link and local skill copy were removed directly
+  during rollback, without `cua-driver skills uninstall` or `--all`.
+- `claude mcp remove cua-driver --scope user` removed only the ModelGlot-created Cua registration.
+  The unrelated `sentinel-mcp` registration remained.
+- `headroom mcp install --agent claude` created only the `headroom` MCP registration.
+  `headroom mcp uninstall --agent claude` removed only that registration; `cua-driver` and
+  `sentinel-mcp` remained.
+- Headroom resolves the command through `PATH`. When the candidate binary was first on the isolated
+  `PATH`, the resulting registration used the candidate absolute path. A later qualification run
+  without that ordering resolved the external `0.40.0` binary; the candidate was then restored by
+  an explicit, scoped re-registration. S3.1 must preserve the resolved managed binary identity in
+  its journal and must not assume that invoking a candidate executable fixes the command recorded
+  by the vendor CLI.
+- The isolated Claude Code configuration returned to only `sentinel-mcp` after rollback. The
+  original Desktop profile was restored and the qualification profile removed from the live
+  `configLibrary` metadata after Desktop restart.
+
+**Open gates.**
+
+- Repeat this matrix on macOS and Linux before declaring the S0.3 gate cross-platform complete.
+- Re-run a live `Prova nella chat` tool call for each Desktop connector when a client-side
+  inference route is available; initialize/tools-list and Desktop connection status are qualified,
+  but an end-to-end model tool invocation is not recorded here.
 
 ---
 
@@ -555,4 +626,5 @@ These checks cover existing code and candidate dependencies, not the proposed im
 - Cua 0.73.0: `connect --client claude --dry-run --json` reported `already_connected`; `mcp` is the
   STDIO invocation; no `disconnect` or per-client `skills uninstall` command was found.
 
-Do not mark any S-step complete from this evidence alone.
+The S0.3 Windows live evidence is recorded in §Wave 0. Do not mark any later S-step complete from
+this evidence alone.
