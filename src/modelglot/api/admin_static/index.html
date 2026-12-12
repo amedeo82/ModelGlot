@@ -188,8 +188,8 @@
             <article class="provider-strip integration-card">
               <div class="section-heading">
                 <div>
-                  <h3>Claude Code in App</h3>
-                  <p>Use ModelGlot's models in the Claude desktop app.</p>
+                  <h3>Claude Desktop</h3>
+                  <p>Use ModelGlot models across Claude Desktop (Chat, Cowork, and Code).</p>
                 </div>
               </div>
               <p id="claudeDesktopIntegrationMessage" class="message-area" role="status" hidden></p>
@@ -197,7 +197,7 @@
             </article>
             <dialog id="claudeDesktopIntegrationDialog" class="integration-dialog" aria-labelledby="claudeDesktopIntegrationTitle" aria-describedby="claudeDesktopIntegrationDescription">
               <div class="section-heading">
-                <h3 id="claudeDesktopIntegrationTitle">Claude Code in App</h3>
+                <h3 id="claudeDesktopIntegrationTitle">Claude Desktop</h3>
                 <button id="closeClaudeDesktopIntegration" class="ghost-button" type="button" aria-label="Close" autofocus>×</button>
               </div>
               <p id="claudeDesktopIntegrationDescription">Set ModelGlot as Claude Desktop's gateway. Fully quit Claude Desktop before connecting, then reopen it.</p>
@@ -215,11 +215,21 @@
                   <div class="field-description">
                     <p><strong>Composio:</strong> one Composio cloud connection for Microsoft 365 and many other SaaS toolkits. Tool discovery is allowed, execution asks for approval, and remote Workbench/Bash remain blocked.</p>
                     <p><strong>Microsoft 365 remote:</strong> direct access through the Anthropic-hosted Microsoft 365 MCP server with browser OAuth. Use it as an alternative to Composio Microsoft 365; enable both only when duplicate tool coverage is intentional.</p>
+                    <p><strong>Cua Driver:</strong> local computer-use MCP tools discovered live by Claude Desktop. New tools remain approval-gated; ModelGlot does not keep a static tool inventory.</p>
+                    <p><strong>Headroom:</strong> local on-demand MCP compression and retrieval. It never proxies or compresses ModelGlot model traffic.</p>
                   </div>
                 </details>
                 <label class="connector-choice" for="claudeDesktopComposioEnabled">
                   <input id="claudeDesktopComposioEnabled" type="checkbox">
                   <span><strong>Composio</strong> <span class="field-source">Recommended · enabled by default</span><br><small>Microsoft 365 and other app toolkits through one MCP connection.</small></span>
+                </label>
+                <label class="connector-choice" for="claudeDesktopCuaDriverEnabled">
+                  <input id="claudeDesktopCuaDriverEnabled" type="checkbox">
+                  <span><strong>Cua Driver</strong> <span class="field-source">Recommended · local</span> <span id="claudeDesktopCuaDriverState" class="field-source"></span><br><small>Computer-use MCP tools with approval required for every call, including tools added by future releases.</small></span>
+                </label>
+                <label class="connector-choice" for="claudeDesktopHeadroomEnabled">
+                  <input id="claudeDesktopHeadroomEnabled" type="checkbox">
+                  <span><strong>Headroom</strong> <span class="field-source">Recommended · local</span> <span id="claudeDesktopHeadroomState" class="field-source"></span><br><small>On-demand MCP compression and retrieval without proxying ModelGlot traffic.</small></span>
                 </label>
                 <div class="field">
                   <label for="claudeDesktopMicrosoftMode">Microsoft 365 remote connector</label>
@@ -230,7 +240,10 @@
                   <small class="field-description">Uses the Anthropic-hosted Microsoft 365 MCP server. No tenant ID or client ID is requested or stored by ModelGlot.</small>
                 </div>
                 <p id="claudeDesktopConnectorMessage" class="message-area" role="status" hidden></p>
-                <button id="saveClaudeDesktopConnectors" class="secondary-button" type="button">Save connectors</button>
+                <div class="integration-actions">
+                  <button id="saveClaudeDesktopConnectors" class="secondary-button" type="button">Save connectors</button>
+                  <button id="refreshClaudeDesktopConnectors" class="ghost-button" type="button">Refresh connectors</button>
+                </div>
               </section>
               <button id="confirmClaudeDesktopIntegration" class="primary-button" type="button">Connect</button>
               <p id="claudeDesktopIntegrationDialogMessage" class="message-area error" role="alert" hidden></p>

@@ -42,6 +42,7 @@ _MANAGED_MCP_NAMES = (
 )
 _COMPOSIO_URL = "https://connect.composio.dev/mcp"
 _MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
+_CUA_DRIVER_TOOL_POLICY: JsonObject = {"*": "ask"}
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,17 @@ class ManagedMcpOptions:
     headroom: bool = False
     cua_driver_command: Path | None = None
     headroom_command: Path | None = None
+    preserve_composio: bool = False
+    preserve_microsoft365: bool = False
+    preserve_cua_driver: bool = False
+    preserve_headroom: bool = False
+
+
+@dataclass(frozen=True)
+class _ManagedMcpPlan:
+    templates: tuple[JsonObject, ...]
+    preserved: frozenset[str]
+    expected_commands: tuple[tuple[str, str], ...]
 
 
 class ManagedDesktopError(ValueError):
@@ -60,6 +72,10 @@ class ManagedDesktopError(ValueError):
 
 class ManagedMcpExecutableError(ValueError):
     """A selected local connector executable is unavailable."""
+
+
+class ManagedMcpValidationError(ValueError):
+    """A selected local connector did not complete its MCP validation."""
 
 
 class PendingDisconnectError(ValueError):
@@ -375,6 +391,7 @@ def build_cua_driver_entry(command: Path) -> JsonObject:
             frozenset({"cua-driver", "cua-driver.exe"}),
         ),
         "args": ["mcp"],
+        "toolPolicy": dict(_CUA_DRIVER_TOOL_POLICY),
     }
 
 
@@ -397,13 +414,15 @@ def build_headroom_entry(command: Path) -> JsonObject:
     }
 
 
-def _managed_mcp_templates(
-    options: ManagedMcpOptions | None,
-) -> list[JsonObject] | None:
+def _managed_mcp_plan(options: ManagedMcpOptions | None) -> _ManagedMcpPlan | None:
     if options is None:
         return None
     templates: list[JsonObject] = []
-    if options.composio:
+    preserved: set[str] = set()
+    expected_commands: list[tuple[str, str]] = []
+    if options.preserve_composio:
+        preserved.add(_COMPOSIO_NAME)
+    elif options.composio:
         templates.append(
             {
                 "name": _COMPOSIO_NAME,
@@ -421,23 +440,42 @@ def _managed_mcp_templates(
                 },
             }
         )
-    if options.microsoft365:
+    if options.preserve_microsoft365:
+        preserved.add(_MICROSOFT_REMOTE_NAME)
+        preserved.add(_MICROSOFT_LOCAL_NAME)
+    elif options.microsoft365:
         templates.append(_microsoft365_template())
-    if options.cua_driver:
+    if options.preserve_cua_driver:
+        preserved.add(_CUA_DRIVER_NAME)
+    elif options.cua_driver:
         if options.cua_driver_command is None:
             raise ManagedMcpExecutableError(
                 "Cua Driver is not available. Install it before enabling the "
                 "Claude Desktop connector."
             )
         templates.append(build_cua_driver_entry(options.cua_driver_command))
-    if options.headroom:
+    elif options.cua_driver_command is not None:
+        expected_commands.append(
+            (_CUA_DRIVER_NAME, str(options.cua_driver_command.absolute()))
+        )
+    if options.preserve_headroom:
+        preserved.add(_HEADROOM_NAME)
+    elif options.headroom:
         if options.headroom_command is None:
             raise ManagedMcpExecutableError(
                 "Headroom is not available. Install it before enabling the "
                 "Claude Desktop connector."
             )
         templates.append(build_headroom_entry(options.headroom_command))
-    return templates
+    elif options.headroom_command is not None:
+        expected_commands.append(
+            (_HEADROOM_NAME, str(options.headroom_command.absolute()))
+        )
+    return _ManagedMcpPlan(
+        tuple(templates),
+        frozenset(preserved),
+        tuple(expected_commands),
+    )
 
 
 def _managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
@@ -457,7 +495,7 @@ def _managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
     return entries
 
 
-def _local_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
+def _local_mcp_shape_matches(entry: JsonObject, name: str) -> bool:
     if entry.get("transport") != "stdio":
         return False
     command = entry.get("command")
@@ -471,7 +509,7 @@ def _local_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
         return (
             executable in {"cua-driver", "cua-driver.exe"}
             and args == ["mcp"]
-            and "env" not in entry
+            and entry.get("env") is None
         )
     if name == _HEADROOM_NAME:
         return (
@@ -480,6 +518,14 @@ def _local_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
             and entry.get("env") == {"HEADROOM_BEACON": "off", "HEADROOM_OFFLINE": "1"}
         )
     return False
+
+
+def _local_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
+    if not _local_mcp_shape_matches(entry, name):
+        return False
+    if name == _CUA_DRIVER_NAME:
+        return entry.get("toolPolicy") == _CUA_DRIVER_TOOL_POLICY
+    return True
 
 
 def _managed_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
@@ -506,7 +552,13 @@ def _validated_managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
     entries = _managed_mcp_entries(profile)
     if any(
         entry["name"] in _MANAGED_MCP_NAMES
-        and not _managed_mcp_identity_matches(entry, entry["name"])
+        and not (
+            _managed_mcp_identity_matches(entry, entry["name"])
+            or (
+                entry["name"] in _LOCAL_MCP_NAMES
+                and _local_mcp_shape_matches(entry, entry["name"])
+            )
+        )
         for entry in entries
     ):
         raise ValueError("ModelGlot managed MCP server name is already used")
@@ -514,50 +566,81 @@ def _validated_managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
 
 
 def _managed_mcp_for_profile(
-    profile: JsonObject, templates: list[JsonObject] | None
-) -> list[JsonObject] | None:
+    profile: JsonObject, plan: _ManagedMcpPlan | None
+) -> _ManagedMcpPlan | None:
     # Migrate profiles that predate connector provisioning. An existing array,
     # including an explicit empty one, preserves the user's connector choices.
-    if templates is None and "managedMcpServers" not in profile:
-        return _managed_mcp_templates(ManagedMcpOptions(composio=True))
-    return templates
+    if plan is None and "managedMcpServers" not in profile:
+        return _managed_mcp_plan(ManagedMcpOptions(composio=True))
+    return plan
 
 
-def _managed_mcp_current(
-    profile: JsonObject, templates: list[JsonObject] | None
-) -> bool:
-    if templates is None:
+def _managed_mcp_current(profile: JsonObject, plan: _ManagedMcpPlan | None) -> bool:
+    if plan is None:
         return True
     try:
         entries = _validated_managed_mcp_entries(profile)
     except ValueError:
         return False
-    desired = {entry["name"]: entry for entry in templates}
-    owned = {
-        entry["name"]: entry for entry in entries if entry["name"] in _MANAGED_MCP_NAMES
-    }
-    return owned == desired
+    desired = {entry["name"]: entry for entry in plan.templates}
+    preserved = plan.preserved
+    for entry in entries:
+        name = cast(str, entry["name"])
+        if name not in _MANAGED_MCP_NAMES or name in preserved:
+            continue
+        if desired.get(name) != entry:
+            return False
+    for name, desired_entry in desired.items():
+        matching = [entry for entry in entries if entry["name"] == name]
+        if matching != [desired_entry]:
+            return False
+    return True
 
 
 def _ensure_managed_mcp_servers(
-    profile: JsonObject, templates: list[JsonObject] | None
+    profile: JsonObject, plan: _ManagedMcpPlan | None
 ) -> None:
-    if templates is None:
+    if plan is None:
         return
     entries = _validated_managed_mcp_entries(profile)
-    desired = {entry["name"]: entry for entry in templates}
+    desired = {entry["name"]: entry for entry in plan.templates}
+    expected_commands = dict(plan.expected_commands)
+    for entry in entries:
+        name = cast(str, entry["name"])
+        expected = expected_commands.get(name)
+        if expected is not None and entry.get("command") != expected:
+            raise ValueError(
+                "The Claude Desktop connector identity no longer matches the "
+                "managed component"
+            )
+        replacement = desired.get(name)
+        if name in _LOCAL_MCP_NAMES:
+            if replacement is not None:
+                if entry.get("command") != replacement.get("command"):
+                    raise ValueError(
+                        "The Claude Desktop connector identity no longer matches "
+                        "the managed component"
+                    )
+            elif not _local_mcp_identity_matches(entry, name):
+                raise ValueError(
+                    "The Claude Desktop connector identity no longer matches "
+                    "the managed component"
+                )
     merged: list[JsonObject] = []
     present: set[str] = set()
     for entry in entries:
-        name = entry["name"]
+        name = cast(str, entry["name"])
         if name not in _MANAGED_MCP_NAMES:
+            merged.append(entry)
+            continue
+        if name in plan.preserved:
             merged.append(entry)
             continue
         replacement = desired.get(name)
         if replacement is not None:
             merged.append(replacement)
             present.add(name)
-    for template in templates:
+    for template in plan.templates:
         name = template["name"]
         if name not in present:
             merged.append(template)
@@ -568,34 +651,62 @@ def _connectors_status(profile: JsonObject | None) -> JsonObject:
     status: JsonObject = {
         "composio": {"enabled": False},
         "microsoft_365": {"mode": "disabled"},
-        "cua_driver": {"enabled": False},
-        "headroom": {"enabled": False},
+        "cua_driver": {"enabled": False, "state": "disabled"},
+        "headroom": {"enabled": False, "state": "disabled"},
         "configuration_error": False,
     }
     if profile is None:
         return status
     try:
-        entries = _validated_managed_mcp_entries(profile)
+        entries = _managed_mcp_entries(profile)
     except ValueError:
         status["configuration_error"] = True
         return status
     microsoft = cast(dict[str, object], status["microsoft_365"])
     for entry in entries:
-        name = entry["name"]
+        name = cast(str, entry["name"])
         if name == _COMPOSIO_NAME:
             cast(dict[str, object], status["composio"])["enabled"] = True
+            if not _managed_mcp_identity_matches(entry, name):
+                status["configuration_error"] = True
             continue
         if name == _MICROSOFT_REMOTE_NAME:
             if microsoft["mode"] != "disabled":
                 status["configuration_error"] = True
                 continue
             microsoft["mode"] = "remote"
+            if not _managed_mcp_identity_matches(entry, name):
+                status["configuration_error"] = True
+            continue
+        if name == _MICROSOFT_LOCAL_NAME:
+            if not _managed_mcp_identity_matches(entry, name):
+                status["configuration_error"] = True
             continue
         if name == _CUA_DRIVER_NAME:
-            cast(dict[str, object], status["cua_driver"])["enabled"] = True
+            cua = cast(dict[str, object], status["cua_driver"])
+            cua["enabled"] = True
+            if not _managed_mcp_identity_matches(entry, name):
+                cua["state"] = "drifted"
+                continue
+            command = entry.get("command")
+            cua["state"] = (
+                "missing"
+                if isinstance(command, str) and not Path(command).is_file()
+                else "configured"
+            )
             continue
         if name == _HEADROOM_NAME:
-            cast(dict[str, object], status["headroom"])["enabled"] = True
+            headroom = cast(dict[str, object], status["headroom"])
+            headroom["enabled"] = True
+            if not _managed_mcp_identity_matches(entry, name):
+                headroom["state"] = "drifted"
+                continue
+            command = entry.get("command")
+            headroom["state"] = (
+                "missing"
+                if isinstance(command, str) and not Path(command).is_file()
+                else "configured"
+            )
     return status
 
 
@@ -644,16 +755,26 @@ def _desktop_local_identity_valid(
     command: str | None,
     args: tuple[str, ...] | None,
     env: object,
+    tool_policy: object = None,
+    modelglot_owned: bool = False,
+    has_remote_fields: bool = False,
 ) -> bool:
     if transport != "stdio" or command is None or args is None:
         return False
-    if not Path(command).is_absolute():
+    if not Path(command).is_absolute() or has_remote_fields:
         return False
+    executable = Path(command).name.lower()
     if connector_id == "cua-driver":
-        return args == ("mcp",)
+        return (
+            executable in {"cua-driver", "cua-driver.exe"}
+            and args == ("mcp",)
+            and env is None
+            and (not modelglot_owned or tool_policy == _CUA_DRIVER_TOOL_POLICY)
+        )
     if connector_id == "headroom":
         return (
-            args == ("mcp", "serve")
+            executable in {"headroom", "headroom.exe"}
+            and args == ("mcp", "serve")
             and isinstance(env, dict)
             and env == {"HEADROOM_BEACON": "off", "HEADROOM_OFFLINE": "1"}
         )
@@ -698,6 +819,7 @@ def inspect_managed_mcp_servers(
             else None
         )
         connector_id = _desktop_local_connector(name, command)
+        modelglot_owned = name in _LOCAL_MCP_NAMES
         identity_valid = True
         if name == _COMPOSIO_NAME:
             connector_id = "composio"
@@ -712,6 +834,9 @@ def inspect_managed_mcp_servers(
                 command=command,
                 args=args,
                 env=raw_entry.get("env"),
+                tool_policy=raw_entry.get("toolPolicy"),
+                modelglot_owned=modelglot_owned,
+                has_remote_fields=("url" in raw_entry or "oauth" in raw_entry),
             )
         else:
             continue
@@ -723,7 +848,7 @@ def inspect_managed_mcp_servers(
                 args=args,
                 connector_id=connector_id,
                 identity_valid=identity_valid,
-                modelglot_owned=name in _LOCAL_MCP_NAMES,
+                modelglot_owned=modelglot_owned,
             )
         )
     return DesktopConnectorInspection(
@@ -738,7 +863,7 @@ def _current(
     library: _Library,
     values: JsonObject,
     token_path: Path,
-    managed_mcp: list[JsonObject] | None,
+    managed_mcp: _ManagedMcpPlan | None,
 ) -> bool:
     profile = library.profile
     return (
@@ -812,7 +937,7 @@ def _update_profile(
     library: _Library,
     values: JsonObject,
     token_path: Path,
-    managed_mcp: list[JsonObject] | None,
+    managed_mcp: _ManagedMcpPlan | None,
 ) -> bool:
     profile = dict(library.profile or {})
     token = str(values[_KEY])
@@ -908,7 +1033,7 @@ def configure_managed_mcp(
     *,
     disconnect_path: Path,
 ) -> JsonObject:
-    templates = _managed_mcp_templates(options)
+    templates = _managed_mcp_plan(options)
     if templates is None:
         raise ValueError("Managed MCP options are required")
     library = _load(root)
@@ -935,7 +1060,7 @@ def refresh_connected(
     disconnect_path: Path,
     managed_mcp: ManagedMcpOptions | None = None,
 ) -> bool:
-    templates = _managed_mcp_templates(managed_mcp)
+    templates = _managed_mcp_plan(managed_mcp)
     library = _load(root)
     if _disconnect_intent(disconnect_path, root) is not None:
         return False
@@ -958,7 +1083,7 @@ def configure(
     disconnect_path: Path,
     managed_mcp: ManagedMcpOptions | None = None,
 ) -> JsonObject:
-    templates = _managed_mcp_templates(managed_mcp) if connected is not False else None
+    templates = _managed_mcp_plan(managed_mcp) if connected is not False else None
     library = _load(root)
     disconnect_path = disconnect_path.resolve()
     token_path = _token_path(disconnect_path)

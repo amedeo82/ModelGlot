@@ -121,11 +121,19 @@ class Microsoft365ConnectorPayload(BaseModel):
     mode: Literal["disabled", "remote"]
 
 
+class LocalConnectorPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
+
+
 class ClaudeDesktopConnectorsPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    composio: ComposioConnectorPayload
-    microsoft_365: Microsoft365ConnectorPayload
+    composio: ComposioConnectorPayload | None = None
+    microsoft_365: Microsoft365ConnectorPayload | None = None
+    cua_driver: LocalConnectorPayload | None = None
+    headroom: LocalConnectorPayload | None = None
 
 
 def _asset_path(filename: str) -> Path:
@@ -573,12 +581,30 @@ async def configure_claude_desktop_connectors(
     services: ApiServices = Depends(get_services),
 ):
     require_loopback_admin(request)
+    if all(
+        selection is None
+        for selection in (
+            payload.composio,
+            payload.microsoft_365,
+            payload.cua_driver,
+            payload.headroom,
+        )
+    ):
+        raise HTTPException(
+            status_code=422, detail="At least one connector selection is required."
+        )
     microsoft = payload.microsoft_365
     return await _integration_response(
         partial(
             services.integrations.configure_claude_desktop_connectors,
-            composio=payload.composio.enabled,
-            microsoft_365_mode=microsoft.mode,
+            composio=payload.composio.enabled if payload.composio is not None else None,
+            microsoft_365_mode=(microsoft.mode if microsoft is not None else None),
+            cua_driver=(
+                payload.cua_driver.enabled if payload.cua_driver is not None else None
+            ),
+            headroom=(
+                payload.headroom.enabled if payload.headroom is not None else None
+            ),
         )
     )
 
@@ -596,8 +622,18 @@ async def connect_claude_desktop(
     return await _integration_response(
         partial(
             services.integrations.connect_claude_desktop,
-            composio=payload.composio.enabled,
-            microsoft_365_mode=microsoft.mode,
+            composio=(
+                payload.composio.enabled if payload.composio is not None else True
+            ),
+            microsoft_365_mode=(
+                microsoft.mode if microsoft is not None else "disabled"
+            ),
+            cua_driver=(
+                payload.cua_driver.enabled if payload.cua_driver is not None else None
+            ),
+            headroom=(
+                payload.headroom.enabled if payload.headroom is not None else None
+            ),
         )
     )
 
