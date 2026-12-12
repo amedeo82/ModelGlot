@@ -1,7 +1,7 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
 Status: in progress; S0.1 implemented, S0.2 implemented on Windows with its POSIX execution gate
-open, S0.3 implemented on Windows with its POSIX execution gate open, and S1.1–S1.2 implemented;
+open, S0.3 implemented on Windows with its POSIX execution gate open, and S1.1–S1.3 implemented;
 remaining steps proposed
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
@@ -318,6 +318,13 @@ public payload contains no executable path, command, environment value, or journ
 starting connector actions.
 
 ### S1.3 — Read-only Admin connector inventory and icons
+
+Status: implemented and verified 2026-12-12. The Admin now exposes the aggregated connector
+inventory through a loopback/no-store endpoint, serves the four packaged connector icons
+through an exact allowlist, and renders read-only cards grouped by connectors and token
+optimization. Focused API/runtime/contract tests, responsive browser coverage, release
+contracts, formatting, lint, type checking, and the complete local CI sequence pass.
+Next implemented step: S2.1, ownership-safe Desktop STDIO templates and profile merge.
 
 **PR title:** `minor: Show detected connectors in the Admin dashboard`
 

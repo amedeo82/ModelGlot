@@ -738,6 +738,22 @@ FEATURE_INVENTORY: tuple[FeatureCoverage, ...] = (
         "local-only optional-tool reporting needs no live external-tool smoke; unit, API, and Playwright contracts own the product behavior",
     ),
     FeatureCoverage(
+        "connector_inventory_admin",
+        "Read-only Admin inventory shows detected connector and optimizer state",
+        (
+            "tests/config/test_connector_catalog.py",
+            "tests/runtime/test_connector_service.py",
+            "tests/api/test_connector_inventory_admin.py",
+            "e2e/test_connector_inventory_admin.py",
+        ),
+        (),
+        (),
+        (),
+        (),
+        "always runnable with deterministic local detection and browser route fixtures",
+        "local-only connector detection needs no live client or component smoke",
+    ),
+    FeatureCoverage(
         "descriptive_model_display_names",
         "Client model discovery shows descriptive titles without changing routing identity",
         (

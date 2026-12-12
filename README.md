@@ -38,6 +38,7 @@ free, paid, subscription and local — without changing how you work.</p>
   - Free-tier availability and limits are controlled by each provider and may change.
 - Use through the terminal, desktop apps ([Codex App](https://learn.chatgpt.com/docs/app), [Claude Desktop](https://claude.ai/download), and [DeepSeek Desktop](https://github.com/deepseek-ai/deepseek-harness)), IDE extensions ([VS Code](https://code.visualstudio.com/) and [JetBrains](https://www.jetbrains.com/)), [your phone](#use-from-your-phone) ([Discord](https://discord.com/) and [Telegram](https://telegram.org/)), or your browser through native Code sessions.
   - Voice notes supported for Discord and Telegram using local [Whisper](https://github.com/openai/whisper) or [NVIDIA NIM](https://docs.nvidia.com/nim/speech/latest/asr/deploy-asr-models/whisper.html).
+- Read-only connector inventory for Composio, Microsoft 365, Cua Driver, Headroom, and RTK, including availability, ownership, and target configuration without changing local clients.
 - Token usage optimization through [RTK](https://github.com/rtk-ai/rtk) and [Headroom](https://github.com/headroomlabs-ai/headroom), reported by each tool separately in the read-only Admin usage dashboard.
 - Reliability features so you can keep coding through provider outages:
   - Automatic retries.
@@ -87,6 +88,7 @@ observability and a set of product improvements.
 | --- | --- |
 | **Own identity and state** | `modelglot-*` commands, `~/.modelglot` state, port `16969`, branded desktop app, tray, notifications and icons. Nothing collides with an upstream installation. |
 | **Readable model catalog** | Descriptive titles, provider logos, capability badges, context limits, release state, provenance and freshness in the picker — while every canonical model ID and route stays unchanged. |
+| **Connector inventory** | A read-only Admin view groups connectors and command optimizers separately and reports their detected availability, ownership, versions, and per-target configuration without enabling or changing them. |
 | **Token optimization and usage dashboard** | A read-only Admin page that shows RTK and Headroom reports, provider-observed usage per model/provider/day, and Code session context occupancy — each with its own basis, never merged into one number. |
 | **Guided desktop experience** | Check for updates from the tray, install a stable release and reopen automatically, with branded native notifications and update logs. |
 | **Claude Desktop 3P profile** | A ModelGlot-owned profile that prefers 1M context for compatible models, registers Anthropic's official plugin marketplaces and optionally provisions Composio or Microsoft 365 MCP connectors. |
@@ -576,6 +578,26 @@ The error names each file and key to remove. ModelGlot also leaves
 the credentials that the gateway provided.
 
 </details>
+
+## Connector Inventory
+
+Open **Admin UI → Connectors** for a local-only, read-only inventory grouped into
+**Connectors** and **Token optimization**. It reports the detected state of Composio,
+Microsoft 365, Cua Driver, Headroom, and RTK, including availability, ownership,
+installed and supported versions, and the configuration of each supported client target.
+
+- Detection is side-effect free. Opening, refreshing, or reading the inventory never
+  installs, updates, configures, enables, disables, or removes a component or connector.
+- **Recommended**, **External**, **Managed**, **Configured**, **Missing**, and **Error**
+  appear only when the detected read model supports them. RTK remains a command
+  optimizer and is not presented as an MCP connector.
+- The inventory exposes safe status and messages only. It does not return executable
+  paths, command arguments, environment values, OAuth tokens, or journal locations.
+- The endpoint is loopback-only and uses `Cache-Control: no-store`. The four connector
+  icons are served through an exact packaged-file allowlist.
+
+The inventory does not replace the separate **Admin UI → Integrations** actions for the
+existing Claude Desktop profile or the **Token optimization** savings dashboard.
 
 ## Token Optimization And Usage
 

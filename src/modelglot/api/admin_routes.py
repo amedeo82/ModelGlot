@@ -76,6 +76,12 @@ _ADMIN_ASSET_FILENAMES = frozenset(
         "session_ui.js",
         "token_optimization.css",
         "token_optimization.js",
+        "connectors.css",
+        "connectors.js",
+        "connectors/composio.png",
+        "connectors/microsoft-365.png",
+        "connectors/cua-driver.png",
+        "connectors/headroom.png",
         "model_picker_details.js",
         "model_combobox.js",
         "api_key_editor.js",
@@ -123,7 +129,11 @@ class ClaudeDesktopConnectorsPayload(BaseModel):
 
 
 def _asset_path(filename: str) -> Path:
-    asset_dir = PACKAGE_ASSETS_DIR if filename == "app-icon.svg" else STATIC_DIR
+    asset_dir = (
+        PACKAGE_ASSETS_DIR
+        if filename == "app-icon.svg" or filename.startswith("connectors/")
+        else STATIC_DIR
+    )
     path = asset_dir / filename
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Admin asset not found")
@@ -146,6 +156,7 @@ def admin_page_response() -> HTMLResponse:
 @router.get("/admin/model_config", include_in_schema=False)
 @router.get("/admin/messaging", include_in_schema=False)
 @router.get("/admin/integrations", include_in_schema=False)
+@router.get("/admin/connectors", include_in_schema=False)
 @router.get("/admin/token_optimization", include_in_schema=False)
 def admin_page(request: Request):
     require_loopback_admin(request)
@@ -223,6 +234,22 @@ async def admin_status(
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Vary"] = "Origin"
     return await services.admin.admin_status()
+
+
+@router.get("/admin/api/connectors")
+async def admin_connectors(
+    request: Request,
+    services: ApiServices = Depends(get_services),
+):
+    require_loopback_admin(request)
+    try:
+        return await services.admin.detect_connectors()
+    except Exception as exc:
+        logger.warning("Connector detection failed: exc_type={}", type(exc).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Connector inventory is unavailable."},
+        )
 
 
 @router.get("/admin/api/token-optimization")

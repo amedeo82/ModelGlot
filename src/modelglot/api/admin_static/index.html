@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/admin/assets/__MODELGLOT_VERSION__/admin.css" />
     <link rel="stylesheet" href="/admin/assets/__MODELGLOT_VERSION__/code_sessions.css" />
     <link rel="stylesheet" href="/admin/assets/__MODELGLOT_VERSION__/token_optimization.css" />
+    <link rel="stylesheet" href="/admin/assets/__MODELGLOT_VERSION__/connectors.css" />
     <link rel="stylesheet" href="/admin/assets/__MODELGLOT_VERSION__/session_layout.css" />
   </head>
   <body>
@@ -263,6 +264,69 @@
           </section>
 
           <section
+            id="view-connectors"
+            class="admin-view connector-inventory-view"
+            data-view="connectors"
+            aria-labelledby="connectorInventoryHeading"
+            hidden
+          >
+            <div id="connectorInventoryRoot" class="connector-inventory-root">
+              <div class="connector-inventory-toolbar">
+                <div>
+                  <h3 id="connectorInventoryHeading">Connector inventory</h3>
+                  <p>Read-only availability, ownership, and configuration detected on this computer.</p>
+                </div>
+                <div class="connector-inventory-actions">
+                  <p id="connectorInventoryLastRefresh" class="connector-inventory-last-refresh">
+                    Last refresh: <time id="connectorInventoryGeneratedAt">Not available</time>
+                  </p>
+                  <button
+                    id="connectorInventoryRefresh"
+                    class="secondary-button"
+                    type="button"
+                    aria-controls="connectorInventoryCards"
+                    aria-busy="false"
+                  >Refresh</button>
+                </div>
+              </div>
+              <p class="connector-inventory-readonly">
+                Opening this view never installs, updates, configures, enables, or removes a connector.
+              </p>
+              <p
+                id="connectorInventoryLoading"
+                class="connector-inventory-region"
+                role="status"
+                aria-live="polite"
+                hidden
+              >Loading connector inventory…</p>
+              <p
+                id="connectorInventoryError"
+                class="connector-inventory-region error"
+                role="alert"
+                hidden
+              ></p>
+              <div id="connectorInventoryCards" class="connector-inventory-groups" hidden>
+                <section
+                  id="connectorInventoryConnectors"
+                  class="connector-inventory-group"
+                  aria-labelledby="connectorInventoryConnectorsTitle"
+                >
+                  <h4 id="connectorInventoryConnectorsTitle">Connectors</h4>
+                  <div class="connector-inventory-grid" data-connector-group="connectors"></div>
+                </section>
+                <section
+                  id="connectorInventoryTokenOptimization"
+                  class="connector-inventory-group"
+                  aria-labelledby="connectorInventoryTokenOptimizationTitle"
+                >
+                  <h4 id="connectorInventoryTokenOptimizationTitle">Token optimization</h4>
+                  <div class="connector-inventory-grid" data-connector-group="token_optimization"></div>
+                </section>
+              </div>
+            </div>
+          </section>
+
+          <section
             id="view-token_optimization"
             class="admin-view token-optimization-view"
             data-view="token_optimization"
@@ -502,6 +566,7 @@
     <script src="/admin/assets/__MODELGLOT_VERSION__/session_ui.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/code_sessions.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/token_optimization.js"></script>
+    <script src="/admin/assets/__MODELGLOT_VERSION__/connectors.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/admin.js"></script>
   </body>
 </html>
