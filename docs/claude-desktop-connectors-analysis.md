@@ -1,6 +1,7 @@
 # Claude Desktop connectors: analisi e decisioni consolidate
 
-Status: analisi consolidata il 2026-12-11; implementazione non iniziata
+Status: analisi consolidata il 2026-12-11; implementazione in corso, con S0.1–S0.3 qualificati su
+Windows e S1.1 implementato
 Baseline: commit `39aa261d`
 Piano operativo: [`claude-desktop-connectors-implementation-plan.md`](claude-desktop-connectors-implementation-plan.md)
 Audience: maintainers and contributors
