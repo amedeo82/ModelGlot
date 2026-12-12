@@ -39,6 +39,7 @@ presentati come esecuzioni correnti.
 | GATEWAY | [Reversible Claude Desktop Gateway](claude-desktop-gateway-login-implementation-plan.md) | Lifecycle reversibile non implementato; S0.1/S2.3/S3.3/S4.1 parziali; connector C2 completo | S0–S4 del lifecycle; connector C0/C1/C4 aperti o parziali, C3 condizionale | Chiudere baseline S0.1/S0.2, decidere S0.3 e completare la validazione C1 |
 | CLAUDE-IMPORT | [Claude Desktop 1M e marketplace](claude-desktop-1m-context-and-official-marketplace.md) | 1M e marketplace implementati; import one-time progettato ma non attivato | Attivazione opzionale `claudeAiImport`, stato Admin, conservazione opt-out, rollback e test live | Decidere se attivare la capability; nessun default per export o import automatico |
 | CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 e S0.2 implementati su Windows; gate POSIX S0.2 aperto; S0.3 qualificato su Windows; S1.1–S1.3 e S2.1–S2.2 implementati con discovery MCP bounded e policy Cua version-tolerant (`"*": "ask"`) | Esecuzione POSIX S0.2/S0.3, S2.3 live, S3–S4 e matrice live Desktop 3P/Claude Code | Eseguire i gate POSIX e live, qualificare Enable → restart → tool call → Disable e completare il provisioning Claude Code Wave 3 |
+| HARNESS-GAPS | [Desktop e CLI integration qualification gaps](desktop-client-integration-gaps-implementation-plan.md) | Proposed; sei limiti reali tracciati: qualificazione live CODEX, lifecycle reversibile Claude Desktop, card/inventory/semantica Antigravity e requisiti minimi di versione | G0.1–G0.2, G1.1–G1.2, G2.1–G2.2, G3.1–G3.3, G4.1–G4.2; i gate CODEX e GATEWAY restano nei piani proprietari | Eseguire G0.1–G0.2 e completare in parallelo i gate CODEX e GATEWAY |
 | TOKEN | [Token Optimization and Usage](token-optimization-admin-implementation-plan.md) | S0–S4.2 e S4.4–S4.5 funzionalmente completi e verificati; S2.3 superato da SQLite | Gate S1.4; S5.1/S5.2/S5.4 parziali; S5.3/S5.5 aperti; S4.3 differito | Chiudere S1.4, poi S5.1 → S5.2; S5.5 solo dopo misurazioni |
 | LIFECYCLE | [Ownership-aware component lifecycle](component-lifecycle-implementation-plan.md) | Phase 1–3 e documentazione implementate | Gate della sequenza CI locale completa e qualificazione smoke POSIX | Eseguire il gate completo e chiudere la qualificazione POSIX |
 | NOTIFY | [Desktop Branded Notifications](desktop-branded-notifications-analysis.md) | Contratto semantico e backend nativi Windows/macOS implementati; acceptance live ancora parziale | Notifica ricevuta su macOS reale e test ICO completo | Eseguire l'acceptance macOS e chiudere il set completo ICO |
@@ -109,6 +110,10 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
 - **NOTIFY**: il backend nativo macOS `UNUserNotificationCenter` e il suo flusso di autorizzazione
   sono implementati. Il piano non va considerato chiuso senza una notifica ricevuta su macOS reale;
   resta inoltre da completare il test ICO sull'intero set 16–256 px.
+- **HARNESS-GAPS**: consolida sei limiti senza duplicare i piani proprietari. CODEX S01/S05/S08/S11 e
+  GATEWAY S0.2–S4.3 restano i gate authoritative; i nuovi interventi riguardano la card Admin
+  Antigravity, la sua voce nel feature inventory smoke, la separazione tra proiezione del catalogo e
+  protocollo wire e la registry unica dei requisiti minimi di versione.
 
 ## 4. Gate live e manuali centralizzati
 
@@ -123,6 +128,7 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
 | GATEWAY S0.2/S4.3 | Baseline, poi lifecycle S2.x | Matrice Claude Desktop per versione e lifecycle reversibile | Compatibilità e ripristino non dimostrati |
 | GATEWAY C0/C4 | Template e UI già presenti | `initialize`, `tools/list`, OAuth e workflow Microsoft 365 reali, più matrice §7.6 | Connector non qualificati; C4 resta parziale |
 | CONNECTORS S0.2/S0.3/S2.3/S3.3 | Pin e catalogo/provisioning per target | Esecuzione POSIX S0.2; STDIO, tool call, restart, opt-out, rollback selettivo e policy organizzative su Desktop/Claude Code; rediscovery del tool set Cua dopo update/reconnect e tool futuro approval-gated senza catalogo statico | Wave interessata non qualificata; nessuna chiusura cross-platform |
+| HARNESS-GAPS G0.2/G1/G2/G4.2 | Baseline client, CODEX/GATEWAY, registry versioni | Matrici live riproducibili per Codex/ChatGPT Desktop e Claude Desktop; versione minima e versione qualificata distinte per Antigravity | Limiti G01, G02 e G06 restano aperti; Antigravity non può essere dichiarato qualificato |
 | ADMIN S6.5 / NAMES S5.4 | S6.1–S6.4 e S5.1–S5.3 | Matrice live finita, versioni e reload boundary per ogni harness | Wave 5 e Wave 6 restano non qualificate |
 | TOKEN S1.4 | Funzionalità e verifica S4.5 già presenti | Full gate corrente unitario e browser | Final Acceptance non dimostrato |
 | SUMMARY | Decisioni §10, NAMES S5.2/S5.3 | Leggibilità e troncamento nei picker Terminal/Desktop reali; nessuna capability inventata | Formatter non qualificato sui client |
@@ -154,6 +160,9 @@ gate. Il report deve distinguere errore di ambiente, errore del prodotto e scena
   esplicita; la qualificazione live dei connector resta coperta dal gate GATEWAY C0.
 - [Code Sessions](code-sessions.md) e [Web Tools](web-tools.md): implementati; le limitazioni note non
   diventano automaticamente nuovi task senza una proposta esplicita.
+- [Desktop e CLI integration qualification gaps](desktop-client-integration-gaps-implementation-plan.md):
+  piano proposed che tiene insieme i sei limiti reali già identificati, riusa i gate CODEX e GATEWAY e
+  traccia i futuri interventi Antigravity e versioni senza duplicare i piani specialistici.
 - [Model picker metadata research](model-picker-metadata-research.md) e
   [Model picker info enrichments](model-picker-info-enrichments.md): la ricerca è valida, ma il sommario
   P0 Terminal/Desktop resta aperto come SUMMARY. Il contratto va incorporato in ADMIN/NAMES/TERMINAL e
