@@ -231,9 +231,12 @@ def test_validate_connector_mcp_sanitizes_protocol_failure(tmp_path: Path) -> No
     assert message == ("The Claude Desktop connector MCP validation failed.")
 
 
-def test_validate_connector_mcp_rejects_incomplete_tools_list(tmp_path: Path) -> None:
-    executable = tmp_path / "cua-driver.exe"
+def test_validate_connector_mcp_retries_transient_missing_tools_list(
+    tmp_path: Path,
+) -> None:
+    executable = tmp_path / "headroom.exe"
     executable.write_text("test executable", encoding="utf-8")
+    attempts: list[int] = []
 
     def runner(
         argv: Sequence[str],
@@ -244,6 +247,38 @@ def test_validate_connector_mcp_rejects_incomplete_tools_list(tmp_path: Path) ->
         input_text: str | None = None,
     ) -> ProcessResult:
         del argv, env, timeout, max_output_bytes, input_text
+        attempts.append(len(attempts))
+        if len(attempts) == 1:
+            stdout = (
+                b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05"}}\n'
+            )
+        else:
+            stdout = (
+                b'{"jsonrpc":"2.0","id":1,'
+                b'"result":{"protocolVersion":"2024-11-05"}}\n'
+                b'{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}\n'
+            )
+        return ProcessResult(0, stdout, b"")
+
+    assert validate_connector_mcp("headroom", executable, process_runner=runner) is None
+    assert len(attempts) == 2
+
+
+def test_validate_connector_mcp_rejects_incomplete_tools_list(tmp_path: Path) -> None:
+    executable = tmp_path / "cua-driver.exe"
+    executable.write_text("test executable", encoding="utf-8")
+    attempts: list[int] = []
+
+    def runner(
+        argv: Sequence[str],
+        *,
+        env: dict[str, str],
+        timeout: float,
+        max_output_bytes: int,
+        input_text: str | None = None,
+    ) -> ProcessResult:
+        del argv, env, timeout, max_output_bytes, input_text
+        attempts.append(len(attempts))
         stdout = (
             b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18"}}\n'
             b'{"jsonrpc":"2.0","id":2,"result":{}}\n'
@@ -252,3 +287,5 @@ def test_validate_connector_mcp_rejects_incomplete_tools_list(tmp_path: Path) ->
 
     with pytest.raises(ManagedMcpValidationError, match="invalid MCP tool catalog"):
         validate_connector_mcp("cua-driver", executable, process_runner=runner)
+
+    assert len(attempts) == 3

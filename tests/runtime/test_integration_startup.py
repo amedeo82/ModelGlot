@@ -612,6 +612,50 @@ async def test_desktop_refresh_updates_only_modelglot_local_entries(
 
 
 @pytest.mark.asyncio
+async def test_desktop_refresh_migrates_legacy_cua_driver_policy(
+    runtime: ApplicationRuntime,
+    tmp_path: Path,
+) -> None:
+    root = desktop.config_root()
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_bytes(b"")
+    desktop.configure(
+        root,
+        "http://localhost:9999",
+        "old-token",
+        True,
+        disconnect_path=claude_desktop_disconnect_path(),
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    profile = root / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    config = decode_object(profile.read_text())
+    entries = array_payload(config["managedMcpServers"])
+    object_payload(entries[0])["toolPolicy"] = {"*": "ask"}
+    profile.write_text(json.dumps(config), encoding="utf-8")
+    runtime.integrations._connector_executable_resolver = lambda _connector_id: cua
+    runtime.integrations._connector_mcp_validator = lambda _connector_id, _command: None
+
+    try:
+        await runtime.integrations.refresh_claude_desktop()
+        await require_present(runtime.integrations._desktop_update.task)
+        assert runtime.integrations._desktop_update.state == "ready"
+        refreshed = decode_object(profile.read_text())
+        policy = object_payload(
+            object_payload(array_payload(refreshed["managedMcpServers"])[0])[
+                "toolPolicy"
+            ]
+        )
+        assert policy["*"] == "ask"
+        assert policy["check_for_update"] == "allow"
+        assert len(policy) == 11
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
 async def test_desktop_refresh_validation_failure_does_not_mutate_profile(
     runtime: ApplicationRuntime,
     tmp_path: Path,
