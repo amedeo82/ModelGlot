@@ -103,6 +103,26 @@ def _headroom_result(configured: bool) -> ProcessResult:
     return ProcessResult(0, output.encode(), b"")
 
 
+def _headroom_not_configured_result() -> ProcessResult:
+    output = (
+        "Headroom MCP Status\n"
+        "Agent Config:\n"
+        "  Claude Code: ✗ Not configured\n"
+        "  OpenAI Codex CLI: ✗ Not detected\n"
+    )
+    return ProcessResult(0, output.encode(), b"")
+
+
+def _rtk_result(configured: bool) -> ProcessResult:
+    marker = (
+        "[ok] settings.json: RTK hook configured"
+        if configured
+        else "[--] settings.json: not found"
+    )
+    output = f"rtk Configuration:\n\n{marker}\n"
+    return ProcessResult(0, output.encode(), b"")
+
+
 def _connector(payload: JsonObject, connector_id: str) -> JsonObject:
     connectors = object_array(payload["connectors"])
     matches = [
@@ -577,6 +597,95 @@ async def test_headroom_configured_status_reports_external_ownership(
     target = _target(payload, "headroom", "claude_code")
     assert target["state"] == "configured"
     assert target["ownership"] == "external"
+
+
+@pytest.mark.asyncio
+async def test_headroom_not_configured_status_is_not_an_error(
+    tmp_path: Path,
+) -> None:
+    executable = tmp_path / "headroom.exe"
+    executable.write_bytes(b"")
+    service = ConnectorDetectionService(
+        optimizer_status_reader=lambda: _optimizer_status(
+            headroom=_tool(
+                installed=True,
+                ownership="external",
+                path=str(executable),
+                version="0.46.0",
+                supported="0.46.0",
+            )
+        ),
+        desktop_profile_reader=lambda: DesktopConnectorInspection(
+            False, True, False, ()
+        ),
+        process_runner=_static_runner(_headroom_not_configured_result()),
+    )
+
+    payload = await service.detect()
+
+    target = _target(payload, "headroom", "claude_code")
+    assert target["state"] == "available"
+    assert target["configuration"] == "not_configured"
+    assert target["ownership"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_rtk_vendor_status_detects_existing_claude_configuration(
+    tmp_path: Path,
+) -> None:
+    executable = tmp_path / "rtk.exe"
+    executable.write_bytes(b"")
+    service = ConnectorDetectionService(
+        optimizer_status_reader=lambda: _optimizer_status(
+            rtk=_tool(
+                installed=True,
+                ownership="external",
+                path=str(executable),
+                version="1.2.1",
+                supported="1.2.1",
+            )
+        ),
+        desktop_profile_reader=lambda: DesktopConnectorInspection(
+            False, True, False, ()
+        ),
+        process_runner=_static_runner(_rtk_result(True)),
+    )
+
+    payload = await service.detect()
+
+    target = _target(payload, "rtk", "claude_code")
+    assert target["state"] == "configured"
+    assert target["configuration"] == "configured"
+    assert target["ownership"] == "external"
+
+
+@pytest.mark.asyncio
+async def test_rtk_vendor_status_detects_missing_claude_configuration(
+    tmp_path: Path,
+) -> None:
+    executable = tmp_path / "rtk.exe"
+    executable.write_bytes(b"")
+    service = ConnectorDetectionService(
+        optimizer_status_reader=lambda: _optimizer_status(
+            rtk=_tool(
+                installed=True,
+                ownership="external",
+                path=str(executable),
+                version="1.2.1",
+                supported="1.2.1",
+            )
+        ),
+        desktop_profile_reader=lambda: DesktopConnectorInspection(
+            False, True, False, ()
+        ),
+        process_runner=_static_runner(_rtk_result(False)),
+    )
+
+    payload = await service.detect()
+
+    target = _target(payload, "rtk", "claude_code")
+    assert target["state"] == "available"
+    assert target["configuration"] == "not_configured"
 
 
 @pytest.mark.asyncio

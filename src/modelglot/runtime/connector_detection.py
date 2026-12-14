@@ -51,8 +51,12 @@ _ExecutableResolver = Callable[[str], str | None]
 
 _REMOTE_COMPONENTS = {"composio", "microsoft365"}
 _HEADROOM_STATUS = re.compile(
-    r"^\s*Claude Code:\s*(?:[✓✔✗]\s*)?(Configured|Not detected)\b",
-    re.MULTILINE,
+    r"^\s*Claude Code:\s*(?:[✓✔✗]\s*)?(Configured|Not configured|Not detected)\b",
+    re.MULTILINE | re.IGNORECASE,
+)
+_RTK_CLAUDE_CONFIGURED = re.compile(
+    r"^\s*\[ok\]\s+(?:Hook:\s+rtk hook claude|settings\.json:\s+RTK hook configured)\b",
+    re.MULTILINE | re.IGNORECASE,
 )
 _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+\-]{0,63}")
 _AGENT = re.compile(r"[a-z][a-z0-9_\-]{0,31}")
@@ -155,9 +159,10 @@ class ConnectorDetectionService:
         optimizer_status = await self._read_optimizer_status()
         desktop = await self._read_desktop_profile()
         components = self._components(optimizer_status)
-        cua_probe, headroom_probe = await asyncio.gather(
+        cua_probe, headroom_probe, rtk_probe = await asyncio.gather(
             self._probe_cua(components["cua-driver"]),
             self._probe_headroom(components["headroom"]),
+            self._probe_rtk(components["rtk"]),
         )
         connectors = tuple(
             self._connector_status(
@@ -166,6 +171,7 @@ class ConnectorDetectionService:
                 desktop=desktop,
                 cua_probe=cua_probe,
                 headroom_probe=headroom_probe,
+                rtk_probe=rtk_probe,
             )
             for definition in CONNECTOR_CATALOG.values()
         )
@@ -270,6 +276,7 @@ class ConnectorDetectionService:
         desktop: DesktopConnectorInspection,
         cua_probe: _Probe | None,
         headroom_probe: _Probe | None,
+        rtk_probe: _Probe | None,
     ) -> ConnectorStatus:
         component = components[definition.connector_id]
         targets: list[ConnectorTargetStatus] = []
@@ -290,7 +297,7 @@ class ConnectorDetectionService:
             elif definition.connector_id == "headroom":
                 target_status = self._probe_target(component, headroom_probe)
             else:
-                target_status = self._rtk_target(component)
+                target_status = self._rtk_target(component, rtk_probe)
             targets.append(target_status)
         return ConnectorStatus(
             connector_id=definition.connector_id,
@@ -529,7 +536,9 @@ class ConnectorDetectionService:
             probe.message,
         )
 
-    def _rtk_target(self, component: _Component) -> ConnectorTargetStatus:
+    def _rtk_target(
+        self, component: _Component, probe: _Probe | None
+    ) -> ConnectorTargetStatus:
         if component.availability is ConnectorAvailability.ERROR:
             return _target(
                 ConnectorTarget.CLAUDE_CODE,
@@ -546,11 +555,22 @@ class ConnectorDetectionService:
                 ConnectorOwnership.UNKNOWN,
                 "The connector component is not available.",
             )
-        if "claude" in component.configured_agents:
+        if probe is None or probe.configuration is ConnectorConfiguration.ERROR:
+            return _target(
+                ConnectorTarget.CLAUDE_CODE,
+                ConnectorAvailability.AVAILABLE,
+                ConnectorConfiguration.ERROR,
+                ConnectorOwnership.UNKNOWN,
+                "The RTK configuration status could not be read.",
+            )
+        recorded = "claude" in component.configured_agents
+        if probe.configuration is ConnectorConfiguration.CONFIGURED:
             ownership = (
                 ConnectorOwnership.MODELGLOT
-                if component.ownership is ConnectorOwnership.MODELGLOT
+                if component.ownership is ConnectorOwnership.MODELGLOT and recorded
                 else ConnectorOwnership.EXTERNAL
+                if component.ownership is ConnectorOwnership.EXTERNAL
+                else ConnectorOwnership.UNKNOWN
             )
             return _target(
                 ConnectorTarget.CLAUDE_CODE,
@@ -559,6 +579,14 @@ class ConnectorDetectionService:
                 ownership,
                 "The optimizer is configured for Claude Code.",
             )
+        if recorded:
+            return _target(
+                ConnectorTarget.CLAUDE_CODE,
+                ConnectorAvailability.AVAILABLE,
+                ConnectorConfiguration.DRIFTED,
+                component.ownership,
+                "The recorded RTK configuration is missing from Claude Code.",
+            )
         return _target(
             ConnectorTarget.CLAUDE_CODE,
             ConnectorAvailability.AVAILABLE,
@@ -566,6 +594,25 @@ class ConnectorDetectionService:
             ConnectorOwnership.UNKNOWN,
             "The optimizer is available but is not configured for Claude Code.",
         )
+
+    async def _probe_rtk(self, component: _Component) -> _Probe | None:
+        if component.availability is not ConnectorAvailability.AVAILABLE:
+            return None
+        executable = self._executable(component, "rtk")
+        if executable is None:
+            return _error_probe("The RTK executable could not be located.")
+        try:
+            result = await asyncio.to_thread(
+                self._run, [executable, "init", "--show"], "rtk"
+            )
+            return _parse_rtk_status(result)
+        except subprocess.TimeoutExpired:
+            return _error_probe("The RTK status probe timed out.")
+        except OutputLimitExceeded, UnicodeError:
+            return _error_probe("The RTK status probe returned invalid output.")
+        except Exception as exc:
+            logger.debug("RTK status unavailable: exc_type={}", type(exc).__name__)
+            return _error_probe("The RTK status probe failed.")
 
     async def _probe_cua(self, component: _Component) -> _Probe | None:
         if component.availability is not ConnectorAvailability.AVAILABLE:
@@ -638,6 +685,8 @@ class ConnectorDetectionService:
         if component == "headroom":
             env["HEADROOM_BEACON"] = "off"
             env["HEADROOM_OFFLINE"] = "1"
+        elif component == "rtk":
+            env["RTK_TELEMETRY_DISABLED"] = "1"
         return self._runner(
             argv,
             env=env,
@@ -722,6 +771,25 @@ def _error_probe(message: str) -> _Probe:
     )
 
 
+def _parse_rtk_status(result: ProcessResult) -> _Probe:
+    if result.returncode != 0:
+        return _error_probe("The RTK status probe failed.")
+    text = result.stdout.decode("utf-8", errors="strict")
+    if _RTK_CLAUDE_CONFIGURED.search(text) is not None:
+        return _Probe(
+            state=ConnectorState.CONFIGURED,
+            configuration=ConnectorConfiguration.CONFIGURED,
+            ownership=ConnectorOwnership.UNKNOWN,
+            message="RTK is configured for Claude Code.",
+        )
+    return _Probe(
+        state=ConnectorState.AVAILABLE,
+        configuration=ConnectorConfiguration.NOT_CONFIGURED,
+        ownership=ConnectorOwnership.UNKNOWN,
+        message="RTK is available but is not configured for Claude Code.",
+    )
+
+
 def _parse_cua_status(result: ProcessResult) -> _Probe:
     if result.returncode != 0:
         return _error_probe("The Cua Driver status probe failed.")
@@ -782,7 +850,7 @@ def _parse_headroom_status(result: ProcessResult) -> _Probe:
     match = _HEADROOM_STATUS.search(text)
     if match is None:
         return _error_probe("The Headroom status probe returned invalid output.")
-    if match.group(1) == "Configured":
+    if match.group(1).casefold() == "configured":
         return _Probe(
             state=ConnectorState.CONFIGURED,
             configuration=ConnectorConfiguration.CONFIGURED,
