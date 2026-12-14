@@ -3,6 +3,8 @@ from typing import Any
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from modelglot.config.connector_catalog import CONNECTOR_CATALOG
+
 CONNECTOR_ENDPOINT = "**/admin/api/connectors"
 CONNECTOR_PATH = "/admin/connectors"
 
@@ -38,11 +40,7 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "composio",
                 "name": "Composio",
-                "description": (
-                    "One Composio cloud connection for Microsoft 365 and many"
-                    " other SaaS toolkits, with tool discovery allowed and"
-                    " execution approval-gated."
-                ),
+                "description": CONNECTOR_CATALOG["composio"].description,
                 "kind": "remote_oauth",
                 "transport": "http",
                 "default_policy": "enabled_by_default",
@@ -66,11 +64,7 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "microsoft365",
                 "name": "Microsoft 365",
-                "description": (
-                    "Direct access through the Anthropic-hosted Microsoft 365"
-                    " MCP server with browser OAuth; an alternative to the"
-                    " Composio Microsoft 365 toolkit."
-                ),
+                "description": CONNECTOR_CATALOG["microsoft365"].description,
                 "kind": "remote_oauth",
                 "transport": "http",
                 "default_policy": "opt_in",
@@ -94,11 +88,7 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "cua-driver",
                 "name": "Cua Driver",
-                "description": (
-                    "Local computer-use MCP tools discovered live by the"
-                    " client; every call, including tools added by future"
-                    " releases, stays approval-gated."
-                ),
+                "description": CONNECTOR_CATALOG["cua-driver"].description,
                 "kind": "local_mcp",
                 "transport": "stdio",
                 "default_policy": "recommended_opt_in",
@@ -130,10 +120,7 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "headroom",
                 "name": "Headroom",
-                "description": (
-                    "Local on-demand MCP compression and retrieval that never"
-                    " proxies or compresses ModelGlot model traffic."
-                ),
+                "description": CONNECTOR_CATALOG["headroom"].description,
                 "kind": "local_mcp",
                 "transport": "stdio",
                 "default_policy": "recommended_opt_in",
@@ -157,11 +144,7 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "rtk",
                 "name": "RTK",
-                "description": (
-                    "Command optimizer that filters CLI output such as Git,"
-                    " test, and log noise before it reaches the model; it is"
-                    " not an MCP connector."
-                ),
+                "description": CONNECTOR_CATALOG["rtk"].description,
                 "kind": "command_optimizer",
                 "transport": "none",
                 "default_policy": "opt_in",
@@ -243,7 +226,9 @@ def test_connector_inventory_shows_real_states_without_mutation_actions(
         "rtk",
     ):
         card = page.locator(f'[data-connector-card="{connector_id}"]')
-        expect(card.locator(".connector-inventory-description")).to_be_visible()
+        expect(card.locator(".connector-inventory-description")).to_have_text(
+            CONNECTOR_CATALOG[connector_id].description
+        )
 
     buttons = page.locator("#view-connectors button").all_inner_texts()
     assert buttons == ["Refresh"]

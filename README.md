@@ -598,6 +598,9 @@ and the configuration of each supported client target.
   visible even if the optional ownership record is absent.
 - The inventory exposes safe status and messages only. It does not return executable
   paths, command arguments, environment values, OAuth tokens, or journal locations.
+- Connector descriptions come from one shared catalog. The same text is rendered in the
+  inventory cards, in the Claude Desktop integration dialog, and in the token
+  optimization overview, so the three Admin surfaces cannot drift apart.
 - The endpoint is loopback-only and uses `Cache-Control: no-store`. The five connector
   icons, including the official RTK icon, are served through an exact packaged-file
   allowlist.
@@ -766,9 +769,11 @@ extensions already installed on the device.
 | **Headroom** | Local on-demand MCP compression and retrieval. | Runs locally as STDIO with telemetry disabled and offline mode enabled. It does not proxy or compress ModelGlot model traffic. |
 
 The integration dialog includes a short **What these connectors provide** guide before
-**Connect**. Claude Desktop's managed-profile schema can declare these servers and
-their OAuth behavior, but cannot embed a custom ModelGlot documentation page inside
-the app; this README and the linked profile guide contain the detailed explanation.
+**Connect**. The guide text is rendered from the shared connector catalog, so it always
+matches the descriptions shown in **Admin UI → Connectors**. Claude Desktop's
+managed-profile schema can declare these servers and their OAuth behavior, but cannot
+embed a custom ModelGlot documentation page inside the app; this README and the linked
+profile guide contain the detailed explanation.
 
 Authorize each account-backed connector in **Claude Desktop → Customize → Connectors → Connect**.
 ModelGlot stores only non-secret connector configuration, never OAuth tokens or

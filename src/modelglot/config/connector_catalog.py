@@ -71,8 +71,8 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
             display_name="Composio",
             description=(
                 "One Composio cloud connection for Microsoft 365 and many other"
-                " SaaS toolkits, with tool discovery allowed and execution"
-                " approval-gated."
+                " SaaS toolkits, with tool discovery allowed, execution"
+                " approval-gated, and remote Workbench and Bash tools blocked."
             ),
             kind=ConnectorKind.REMOTE_OAUTH,
             transport=ConnectorTransport.HTTP,
@@ -103,8 +103,8 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
             display_name="Cua Driver",
             description=(
                 "Local computer-use MCP tools discovered live by the client;"
-                " every call, including tools added by future releases, stays"
-                " approval-gated."
+                " actions and screen or clipboard reads require approval, while"
+                " reviewed read-only maintenance and state tools do not."
             ),
             kind=ConnectorKind.LOCAL_MCP,
             transport=ConnectorTransport.STDIO,

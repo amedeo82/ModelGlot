@@ -116,6 +116,7 @@ def test_every_catalog_entry_has_a_non_empty_description() -> None:
         assert description
         assert description.strip() == description
         assert description.endswith(".")
+        assert len(description) <= 512
         assert "/" not in description
         assert "\\" not in description
 
@@ -123,6 +124,13 @@ def test_every_catalog_entry_has_a_non_empty_description() -> None:
     assert "not an MCP connector" in rtk.description
     headroom = CONNECTOR_CATALOG["headroom"]
     assert "never proxies" in headroom.description
+    composio = CONNECTOR_CATALOG["composio"]
+    assert "remote Workbench and Bash tools blocked" in composio.description
+    cua_driver = CONNECTOR_CATALOG["cua-driver"]
+    assert (
+        "reviewed read-only maintenance and state tools do not"
+        in cua_driver.description
+    )
 
 
 def test_local_connectors_are_recommended_but_opt_in() -> None:

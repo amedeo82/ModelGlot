@@ -5,6 +5,7 @@ from typing import cast
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from modelglot.config.connector_catalog import CONNECTOR_CATALOG
 from modelglot.core.json_types import JsonObject
 from modelglot.harnesses import claude_desktop_integration as desktop
 from tests.wire_payload import (
@@ -320,8 +321,14 @@ def test_desktop_connector_configuration_lifecycle(
     expect(guide).to_be_visible()
     guide.locator("summary").click()
     expect(guide).to_have_js_property("open", True)
-    expect(guide).to_contain_text("Composio cloud")
-    expect(guide).to_contain_text("Anthropic-hosted Microsoft 365")
+    expect(guide).to_contain_text(CONNECTOR_CATALOG["composio"].description)
+    expect(guide).to_contain_text(CONNECTOR_CATALOG["microsoft365"].description)
+    expect(guide).to_contain_text(CONNECTOR_CATALOG["cua-driver"].description)
+    expect(guide).to_contain_text(CONNECTOR_CATALOG["headroom"].description)
+    for connector_id in ("composio", "cua-driver", "headroom", "microsoft365"):
+        expect(
+            dialog.locator(f'[data-connector-catalog-description="{connector_id}"]')
+        ).to_have_text(CONNECTOR_CATALOG[connector_id].description)
     expect(composio).to_be_checked()
     expect(mode).to_have_value("disabled")
     expect(dialog.locator("#claudeDesktopMicrosoftIds")).to_have_count(0)

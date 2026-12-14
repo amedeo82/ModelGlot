@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -5,7 +6,8 @@ import pytest
 from fastapi.applications import FastAPI
 from fastapi.testclient import TestClient
 
-from modelglot.core.json_types import JsonObject
+from modelglot.config.connector_catalog import CONNECTOR_CATALOG
+from modelglot.core.json_types import JsonObject, load_json_value
 from modelglot.core.version import package_version
 from tests.api.support import create_test_app, runtime_for_app
 from tests.wire_payload import object_array, object_payload, response_object
@@ -220,3 +222,56 @@ def test_connector_inventory_page_is_loopback_only() -> None:
     assert _local_client(app).get("/admin/connectors").status_code == 200
     remote = TestClient(app, client=("203.0.113.10", 50000))
     assert remote.get("/admin/connectors").status_code == 403
+
+
+def test_admin_page_embeds_the_shared_connector_catalog() -> None:
+    response = _local_client(create_test_app()).get("/admin")
+
+    assert response.status_code == 200
+    assert "__MODELGLOT_CONNECTOR_CATALOG__" not in response.text
+    match = re.search(
+        r'<script type="application/json" id="modelglotConnectorCatalog">'
+        r"(.*?)</script>",
+        response.text,
+        re.DOTALL,
+    )
+    assert match is not None
+    payload = object_payload(load_json_value(match.group(1).replace("<\\/", "</")))
+    entries = {
+        str(object_payload(entry)["id"]): object_payload(entry)
+        for entry in object_array(payload["connectors"])
+    }
+
+    assert set(entries) == set(CONNECTOR_CATALOG)
+    for connector_id, definition in CONNECTOR_CATALOG.items():
+        entry = entries[connector_id]
+        assert entry["name"] == definition.display_name
+        assert entry["description"] == definition.description
+        assert entry["kind"] == definition.kind.value
+        assert entry["icon"] == definition.icon_filename
+
+
+def test_admin_page_binds_connector_surfaces_to_the_catalog() -> None:
+    response = _local_client(create_test_app()).get("/admin")
+
+    assert response.status_code == 200
+    assert (
+        'data-connector-catalog-list="composio,microsoft365,cua-driver,headroom"'
+        in response.text
+    )
+    assert 'data-connector-catalog-list="rtk,headroom"' in response.text
+    assert 'data-connector-catalog-description="composio"' in response.text
+    assert 'data-connector-catalog-description="cua-driver"' in response.text
+    assert 'data-connector-catalog-description="headroom"' in response.text
+    assert 'data-connector-catalog-description="microsoft365"' in response.text
+    assert "What these connectors provide" in response.text
+
+
+def test_connector_catalog_asset_is_served_from_the_allowlist() -> None:
+    response = _local_client(create_test_app()).get(
+        f"/admin/assets/{package_version()}/connector_catalog.js"
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/javascript")
+    assert "modelglotConnectorCatalog" in response.text

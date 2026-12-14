@@ -415,6 +415,7 @@ def test_admin_versioned_logo_reuses_packaged_app_icon(
         f"/admin/assets/{package_version()}/code_sessions.js",
         f"/admin/assets/{package_version()}/token_optimization.css",
         f"/admin/assets/{package_version()}/token_optimization.js",
+        f"/admin/assets/{package_version()}/connector_catalog.js",
         f"/admin/assets/{package_version()}/model_picker_details.js",
         f"/admin/assets/{package_version()}/model_combobox.js",
         "/admin/api/config",

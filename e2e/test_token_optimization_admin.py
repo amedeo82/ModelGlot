@@ -3,6 +3,7 @@ from typing import NotRequired, Required, TypedDict, cast
 import pytest
 from playwright.sync_api import Error, Page, Request, Route, expect
 
+from modelglot.config.connector_catalog import CONNECTOR_CATALOG
 from modelglot.core.json_types import JsonValue
 from tests.assertions import require_present
 
@@ -278,8 +279,8 @@ def test_detected_versions_and_tool_explanations_are_explicit(
         ).to_have_text("Installed version")
 
     overview = page.locator("#tokenOptimizationOverview")
-    expect(overview).to_contain_text("filters repetitive command output")
-    expect(overview).to_contain_text("on-demand compression and retrieval")
+    expect(overview).to_contain_text(CONNECTOR_CATALOG["rtk"].description)
+    expect(overview).to_contain_text(CONNECTOR_CATALOG["headroom"].description)
     expect(overview).to_contain_text("does not route model traffic through either tool")
     expect(overview).to_contain_text("read from the detected executables")
 
