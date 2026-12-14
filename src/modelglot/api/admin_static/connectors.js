@@ -20,6 +20,7 @@
     microsoft365: "microsoft-365.png",
     "cua-driver": "cua-driver.png",
     headroom: "headroom.png",
+    rtk: "rtk.png",
   };
   const KINDS = new Set(["remote_oauth", "local_mcp", "command_optimizer"]);
   const TRANSPORTS = new Set(["http", "stdio", "none"]);
@@ -153,6 +154,7 @@
     return {
       id,
       name: CONNECTOR_NAMES[id],
+      description: boundedString(value.description, 512),
       kind: enumValue(value.kind, KINDS),
       transport: enumValue(value.transport, TRANSPORTS),
       default_policy: enumValue(value.default_policy, POLICIES),
@@ -265,6 +267,9 @@
     const title = document.createElement("h5");
     title.textContent = connector.name;
     identity.appendChild(title);
+    const description = document.createElement("p");
+    description.className = "connector-inventory-description";
+    description.textContent = connector.description;
     const badges = document.createElement("div");
     badges.className = "connector-inventory-badges";
     connectorBadges(connector).forEach((value) => badges.appendChild(value));
@@ -283,7 +288,7 @@
     const targets = document.createElement("div");
     targets.className = "connector-inventory-targets";
     connector.targets.forEach((target) => targets.appendChild(renderTarget(target)));
-    card.append(heading, details, targets);
+    card.append(heading, description, details, targets);
     return card;
   }
 

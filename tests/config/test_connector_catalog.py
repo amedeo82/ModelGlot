@@ -107,7 +107,22 @@ def test_rtk_is_not_an_mcp_connector() -> None:
     assert rtk.kind is ConnectorKind.COMMAND_OPTIMIZER
     assert rtk.transport is ConnectorTransport.NONE
     assert rtk.supported_targets == (ConnectorTarget.CLAUDE_CODE,)
-    assert rtk.icon_filename is None
+    assert rtk.icon_filename == "rtk.png"
+
+
+def test_every_catalog_entry_has_a_non_empty_description() -> None:
+    for definition in CONNECTOR_CATALOG.values():
+        description = definition.description
+        assert description
+        assert description.strip() == description
+        assert description.endswith(".")
+        assert "/" not in description
+        assert "\\" not in description
+
+    rtk = CONNECTOR_CATALOG["rtk"]
+    assert "not an MCP connector" in rtk.description
+    headroom = CONNECTOR_CATALOG["headroom"]
+    assert "never proxies" in headroom.description
 
 
 def test_local_connectors_are_recommended_but_opt_in() -> None:

@@ -82,6 +82,7 @@ _ADMIN_ASSET_FILENAMES = frozenset(
         "connectors/microsoft-365.png",
         "connectors/cua-driver.png",
         "connectors/headroom.png",
+        "connectors/rtk.png",
         "model_picker_details.js",
         "model_combobox.js",
         "api_key_editor.js",

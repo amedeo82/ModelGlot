@@ -26,6 +26,7 @@ def _connector(
     configuration: str = "not_configured",
     ownership: str = "external",
     icon: str | None = None,
+    description: str = "Safe connector description.",
 ) -> JsonObject:
     availability = (
         "missing"
@@ -37,6 +38,7 @@ def _connector(
     return {
         "id": connector_id,
         "name": connector_id,
+        "description": description,
         "kind": "local_mcp",
         "transport": "stdio",
         "default_policy": "recommended_opt_in",
@@ -72,7 +74,7 @@ def _inventory() -> JsonObject:
                 icon="cua-driver.png",
             ),
             _connector("headroom", state="missing", icon="headroom.png"),
-            _connector("rtk", state="error", ownership="unknown"),
+            _connector("rtk", state="error", ownership="unknown", icon="rtk.png"),
         ],
     }
 
@@ -125,6 +127,7 @@ def test_connector_inventory_payload_has_no_executable_or_journal_fields() -> No
         assert set(connector_payload) == {
             "id",
             "name",
+            "description",
             "kind",
             "transport",
             "default_policy",
@@ -159,6 +162,7 @@ def test_connector_inventory_payload_has_no_executable_or_journal_fields() -> No
         "microsoft-365.png",
         "cua-driver.png",
         "headroom.png",
+        "rtk.png",
     ),
 )
 def test_connector_icons_are_served_from_the_exact_packaged_allowlist(

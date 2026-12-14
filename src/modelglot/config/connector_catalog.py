@@ -54,6 +54,7 @@ class ConnectorDefinition:
 
     connector_id: str
     display_name: str
+    description: str
     kind: ConnectorKind
     transport: ConnectorTransport
     supported_targets: tuple[ConnectorTarget, ...]
@@ -68,6 +69,11 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
         "composio": ConnectorDefinition(
             connector_id="composio",
             display_name="Composio",
+            description=(
+                "One Composio cloud connection for Microsoft 365 and many other"
+                " SaaS toolkits, with tool discovery allowed and execution"
+                " approval-gated."
+            ),
             kind=ConnectorKind.REMOTE_OAUTH,
             transport=ConnectorTransport.HTTP,
             supported_targets=(ConnectorTarget.CLAUDE_DESKTOP_3P,),
@@ -79,6 +85,11 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
         "microsoft365": ConnectorDefinition(
             connector_id="microsoft365",
             display_name="Microsoft 365",
+            description=(
+                "Direct access through the Anthropic-hosted Microsoft 365 MCP"
+                " server with browser OAuth; an alternative to the Composio"
+                " Microsoft 365 toolkit."
+            ),
             kind=ConnectorKind.REMOTE_OAUTH,
             transport=ConnectorTransport.HTTP,
             supported_targets=(ConnectorTarget.CLAUDE_DESKTOP_3P,),
@@ -90,6 +101,11 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
         "cua-driver": ConnectorDefinition(
             connector_id="cua-driver",
             display_name="Cua Driver",
+            description=(
+                "Local computer-use MCP tools discovered live by the client;"
+                " every call, including tools added by future releases, stays"
+                " approval-gated."
+            ),
             kind=ConnectorKind.LOCAL_MCP,
             transport=ConnectorTransport.STDIO,
             supported_targets=(
@@ -104,6 +120,10 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
         "headroom": ConnectorDefinition(
             connector_id="headroom",
             display_name="Headroom",
+            description=(
+                "Local on-demand MCP compression and retrieval that never"
+                " proxies or compresses ModelGlot model traffic."
+            ),
             kind=ConnectorKind.LOCAL_MCP,
             transport=ConnectorTransport.STDIO,
             supported_targets=(
@@ -118,11 +138,16 @@ CONNECTOR_CATALOG: Mapping[str, ConnectorDefinition] = MappingProxyType(
         "rtk": ConnectorDefinition(
             connector_id="rtk",
             display_name="RTK",
+            description=(
+                "Command optimizer that filters CLI output such as Git, test,"
+                " and log noise before it reaches the model; it is not an MCP"
+                " connector."
+            ),
             kind=ConnectorKind.COMMAND_OPTIMIZER,
             transport=ConnectorTransport.NONE,
             supported_targets=(ConnectorTarget.CLAUDE_CODE,),
             default_policy=ConnectorDefaultPolicy.OPT_IN,
-            icon_filename=None,
+            icon_filename="rtk.png",
             optimizer_tool="rtk",
             provisioning_owner=ConnectorProvisioningOwner.MODELGLOT,
         ),
