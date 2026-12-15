@@ -1,6 +1,6 @@
 # Indice dei piani di implementazione
 
-Status: indice master attivo; allineamento statico aggiornato il 2026-12-12
+Status: indice master attivo; allineamento statico aggiornato il 2026-12-14
 Baseline: stato del repository nel commit che contiene questo documento; ultima release pubblicata `v8.0.2` (`9a1d74d1`)
 Audience: maintainers and contributors
 
@@ -32,6 +32,7 @@ presentati come esecuzioni correnti.
 | --- | --- | --- | --- | --- |
 | ARCH | [Architecture Analysis Backlog](implementation-plan.md) | Attivo: 5 step parziali; nessuno step chiuso secondo la Definition of Done | S0.1; S1.1–S1.5; S2.1–S2.7; S3.1–S3.5 | Avviare S1.1 (rischio Critical) e, in parallelo, la baseline S0.1 |
 | ADMIN | [Admin Model Picker Enrichment](admin-model-picker-enrichment-implementation-plan.md) | 7 step completati; S1.2/S4.3/S4.4/S5.1 parziali per modalità e gate | Wave 6: S6.1–S6.5, inclusa la chiusura dei difetti modalità in S6.4 | S6.1: copertura provider esplicita e fixture hosted-partner |
+| PROVIDERS | [Admin Provider Classification and Filters](admin-provider-classification-implementation-plan.md) | Proposed; classificazione economica e di ruolo, badge, ricerca e filtri non implementati | PC0.1–PC0.2, PC1.1–PC1.2, PC2.1–PC2.3, PC3.1–PC3.3 | Eseguire il baseline e l'audit della tassonomia prima di modificare il payload Admin |
 | NAMES | [Descriptive Model Names](model-display-names-implementation-plan.md) | 10 step completati; S0.1/S3.3 parziali; proiezioni S5.2 già presenti ma incomplete | S5.1/S5.3/S5.4 aperti; completamento S5.2 e baseline S0.1 | Chiudere il boundary S5.1 dopo ADMIN S6.3; preparare S5.2/S5.3 in parallelo |
 | TERMINAL | [Claude Code Terminal Model Discovery](claude-terminal-model-display-names-implementation-plan.md) | Titoli descrittivi condivisi già implementati; S3.2 completato, cinque step parziali | S0.1, S1.1–S1.2, S2.1–S2.4, S3.1, S4.1–S4.3 | Registrare S0.1, poi chiudere compatibilità credenziali S1.1/S1.2 |
 | SUMMARY | [Model picker metadata research](model-picker-metadata-research.md) e [info enrichments](model-picker-info-enrichments.md) | Ricerca disponibile; sommario operativo Terminal/Desktop non implementato | Decisioni di prodotto, formatter P0, provenance/unknown, test e resa reale | Chiudere le decisioni §10 e incorporare il contratto in NAMES S5.2/S5.3, senza un resolver parallelo |
@@ -115,6 +116,19 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
   Antigravity, la sua voce nel feature inventory smoke, la separazione tra proiezione del catalogo e
   protocollo wire e la registry unica dei requisiti minimi di versione.
 
+### 3.4 Classificazione e filtri dei provider Admin
+
+- **PROVIDERS** può procedere in parallelo ai piani ADMIN e NAMES. PC0.1–PC0.2 definiscono il
+  contratto e verificano la classificazione di tutti i provider prima che il payload Admin venga
+  modificato.
+- PC1.1–PC1.2 aggiungono soltanto metadati di presentazione e campi additivi a
+  `provider_status`; non modificano routing, modelli, fallback o wire protocol.
+- PC2.1–PC2.3 possono essere sviluppati dopo il contratto senza dipendere dal model picker.
+  PC3.1–PC3.3 chiudono la copertura del catalogo, l'accessibilità, la documentazione e la quality
+  gate locale.
+- Il piano non introduce prezzi, costi per token o gate live. La classificazione commerciale
+  descrive le opzioni documentate dal provider, non il piano o il saldo dell'utente.
+
 ## 4. Gate live e manuali centralizzati
 
 | Gate | Dipendenza | Evidenza richiesta | Effetto se assente |
@@ -145,6 +159,9 @@ gate. Il report deve distinguere errore di ambiente, errore del prodotto e scena
 - **LIFECYCLE**: ownership, aggiornamento e rimozione dei componenti RTK, Headroom, Cua Driver e
   degli artefatti di installazione sono implementati; il piano resta in corso solo per il gate CI
   completo e la qualificazione smoke POSIX.
+- [Admin Provider Classification and Filters](admin-provider-classification-implementation-plan.md):
+  piano proposed che introduce tassonomia, badge, ricerca e filtri per i provider dell'Admin senza
+  mostrare prezzi o modificare routing, modelli e configurazione runtime.
 - **Desktop shell**: tray e notifiche branded, icone persistenti, finestra Admin riutilizzata e
   massimizzata, UI terminale branded e uninstaller reversibile sono implementati; restano i gate
   live sui sistemi reali dichiarati nei documenti specialistici.
