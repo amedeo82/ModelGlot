@@ -38,7 +38,7 @@ presentati come esecuzioni correnti.
 | CODEX | [ChatGPT Desktop e Codex Desktop](chatgpt-desktop-codex-desktop-integration-implementation-plan.md) | Solo S02 completato; integrazione di base e smoke CLI presenti | S01/S03–S08/S10 parziali; S09 opzionale e S11 aperti | Completare S03/S04/S06/S07/S10; eseguire S01/S05 live; sbloccare S08 con NAMES S5.1 |
 | GATEWAY | [Reversible Claude Desktop Gateway](claude-desktop-gateway-login-implementation-plan.md) | Lifecycle reversibile non implementato; S0.1/S2.3/S3.3/S4.1 parziali; connector C2 completo | S0–S4 del lifecycle; connector C0/C1/C4 aperti o parziali, C3 condizionale | Chiudere baseline S0.1/S0.2, decidere S0.3 e completare la validazione C1 |
 | CLAUDE-IMPORT | [Claude Desktop 1M e marketplace](claude-desktop-1m-context-and-official-marketplace.md) | 1M e marketplace implementati; import one-time progettato ma non attivato | Attivazione opzionale `claudeAiImport`, stato Admin, conservazione opt-out, rollback e test live | Decidere se attivare la capability; nessun default per export o import automatico |
-| CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 privacy collector implementato; S0.2–S0.3 e Waves 1–4 proposti | S0.2–S0.3; Waves 1–4; matrice live Desktop 3P e Claude Code | S0.2 pin qualificati e S0.3 protocollo/rollback; S1.1 catalogo |
+| CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 e S0.2 implementati su Windows; gate POSIX S0.2 aperto; S0.3 e Waves 1–4 proposti | Esecuzione POSIX S0.2, S0.3 e Waves 1–4; matrice live Desktop 3P e Claude Code | Chiudere il gate POSIX S0.2, poi S0.3 protocollo/rollback; S1.1 catalogo |
 | TOKEN | [Token Optimization and Usage](token-optimization-admin-implementation-plan.md) | S0–S4.2 e S4.4–S4.5 funzionalmente completi e verificati; S2.3 superato da SQLite | Gate S1.4; S5.1/S5.2/S5.4 parziali; S5.3/S5.5 aperti; S4.3 differito | Chiudere S1.4, poi S5.1 → S5.2; S5.5 solo dopo misurazioni |
 | LIFECYCLE | [Ownership-aware component lifecycle](component-lifecycle-implementation-plan.md) | Phase 1–3 e documentazione implementate | Gate della sequenza CI locale completa e qualificazione smoke POSIX | Eseguire il gate completo e chiudere la qualificazione POSIX |
 | NOTIFY | [Desktop Branded Notifications](desktop-branded-notifications-analysis.md) | Contratto semantico e backend nativi Windows/macOS implementati; acceptance live ancora parziale | Notifica ricevuta su macOS reale e test ICO completo | Eseguire l'acceptance macOS e chiudere il set completo ICO |
@@ -62,8 +62,8 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
    non con un rollup preventivo. S4.3 resta differito.
 6. **LIFECYCLE**: i passi 1.1–3.6 sono implementati; restano la sequenza CI locale completa e la
    qualificazione della suite smoke POSIX.
-7. **CONNECTORS**: S0.1 ha corretto la privacy del collector; S0.2 qualifica i pin e S0.3 dimostra
-   STDIO/rollback. Il catalogo read-only Wave 1 può procedere in parallelo con S0.3; il provisioning
+7. **CONNECTORS**: S0.1 ha corretto la privacy del collector; S0.2 ha aggiornato i pin su Windows e
+   richiede ancora l'esecuzione POSIX; S0.3 dimostra STDIO/rollback. Il catalogo read-only Wave 1 può procedere in parallelo con S0.3; il provisioning
    Desktop Wave 2 precede Claude Code Wave 3 e i controlli lifecycle Wave 4. Playwright resta fuori
    dal perimetro.
 
@@ -117,7 +117,7 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
 | TERMINAL S4.2/S4.3 | Step S0–S3 e gate integrato | Quality gate effettivo e contratto pubblicato | Piano non chiudibile |
 | GATEWAY S0.2/S4.3 | Baseline, poi lifecycle S2.x | Matrice Claude Desktop per versione e lifecycle reversibile | Compatibilità e ripristino non dimostrati |
 | GATEWAY C0/C4 | Template e UI già presenti | `initialize`, `tools/list`, OAuth e workflow Microsoft 365 reali, più matrice §7.6 | Connector non qualificati; C4 resta parziale |
-| CONNECTORS S0.3/S2.3/S3.3 | Catalogo e provisioning per target | STDIO, tool call, restart, opt-out, rollback selettivo e policy organizzative su Desktop/Claude Code | Wave interessata non qualificata; nessuna chiusura cross-platform |
+| CONNECTORS S0.2/S0.3/S2.3/S3.3 | Pin e catalogo/provisioning per target | Esecuzione POSIX S0.2; STDIO, tool call, restart, opt-out, rollback selettivo e policy organizzative su Desktop/Claude Code | Wave interessata non qualificata; nessuna chiusura cross-platform |
 | ADMIN S6.5 / NAMES S5.4 | S6.1–S6.4 e S5.1–S5.3 | Matrice live finita, versioni e reload boundary per ogni harness | Wave 5 e Wave 6 restano non qualificate |
 | TOKEN S1.4 | Funzionalità e verifica S4.5 già presenti | Full gate corrente unitario e browser | Final Acceptance non dimostrato |
 | SUMMARY | Decisioni §10, NAMES S5.2/S5.3 | Leggibilità e troncamento nei picker Terminal/Desktop reali; nessuna capability inventata | Formatter non qualificato sui client |

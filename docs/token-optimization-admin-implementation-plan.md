@@ -755,3 +755,15 @@ seconds. Real post-change collection and the complete Token optimization browser
 required verification. A persistent timeout after this change should be diagnosed from the
 running server's command resolution and environment rather than hidden by another timeout
 increase.
+
+### 7.4 Optimizer pin refresh — S0.2, 2026-12-11
+
+The release-owned pins are now RTK `1.2.1` and Headroom `0.46.0`. Sanitized candidate fixtures
+under `tests/application/fixtures/token_optimization/` cover the new summary, daily, and savings
+schemas while retaining the historical fixtures and their original version evidence.
+
+Windows verification passed for RTK `verify` (151/151), both RTK report shapes, Headroom savings,
+and Headroom MCP initialize/tools-list. All five RTK archive checksums were downloaded and matched;
+their new executable-plus-licenses layout is covered by extraction tests that still reject unexpected
+entries. POSIX execution remains an open qualification gate and is not inferred from these Windows
+results.

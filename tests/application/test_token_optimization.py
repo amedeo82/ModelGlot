@@ -75,6 +75,22 @@ def test_rtk_observed_reports(
     assert report.as_dict()["basis"] == "tool_reported"
 
 
+def test_rtk_1_2_1_candidate_reports_remain_compatible() -> None:
+    summary = parse_rtk_report(
+        (FIXTURES / "rtk_1_2_1_summary.json").read_text(encoding="utf-8"),
+        version="1.2.1",
+    )
+    daily = parse_rtk_report(
+        (FIXTURES / "rtk_1_2_1_daily.json").read_text(encoding="utf-8"),
+        version="1.2.1",
+    )
+
+    assert summary.state is OptimizationState.AVAILABLE
+    assert summary.version == "1.2.1"
+    assert summary.total_commands == 0
+    assert daily.daily == ()
+
+
 def test_rtk_missing_values_remain_unknown():
     report = parse_rtk_report((FIXTURES / "rtk_missing_fields.json").read_bytes())
     assert report.tokens_saved is None
@@ -126,6 +142,33 @@ def test_headroom_populated_zero_and_private_fields_are_sanitized():
     assert zero.tokens_saved == 0
     assert zero.calls == 0
     assert zero.model_attribution == "unknown"
+
+
+def test_headroom_0_46_0_candidate_report_remains_sanitized() -> None:
+    payload = json_object(
+        load_json_value(
+            (FIXTURES / "headroom_0_46_0_savings.json").read_text(encoding="utf-8")
+        )
+    )
+    payload.update(
+        {
+            "path": "C:/private/ledger.jsonl",
+            "by_client": [{"client": "private-client"}],
+            "cost": {"private": 12.5},
+        }
+    )
+
+    report = parse_headroom_report(payload, version="0.46.0")
+    serialized = json.dumps(report.as_dict())
+
+    assert report.state is OptimizationState.AVAILABLE
+    assert report.version == "0.46.0"
+    assert report.calls == 0
+    assert report.model_attribution == "unknown"
+    assert "private" not in serialized
+    assert "path" not in serialized
+    assert "cost" not in serialized
+    assert "by_client" not in serialized
 
 
 def test_headroom_missing_fields_and_extra_fields_are_tolerated():

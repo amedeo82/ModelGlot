@@ -312,11 +312,40 @@ def test_rtk_archive_rejects_unexpected_layout(tmp_path: Path) -> None:
     archive = tmp_path / "rtk.zip"
     with zipfile.ZipFile(archive, "w") as bundle:
         bundle.writestr("rtk.exe", "binary")
+        bundle.writestr("LICENSE", "license")
+        bundle.writestr("LICENSE-ENGINE", "license")
         bundle.writestr("unexpected.txt", "unexpected")
     manager = _manager(tmp_path, system="win32")
 
     with pytest.raises(OptimizerError, match="unexpected layout"):
         manager._extract_rtk(archive, "rtk.zip", tmp_path / "extracted")
+
+
+@pytest.mark.parametrize("suffix", [".zip", ".tar.gz"])
+def test_rtk_archive_accepts_release_layout_and_extracts_only_executable(
+    tmp_path: Path, suffix: str
+) -> None:
+    archive = tmp_path / f"rtk{suffix}"
+    executable = "rtk.exe" if suffix == ".zip" else "rtk"
+    if suffix == ".zip":
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for name in (executable, "LICENSE", "LICENSE-ENGINE"):
+                bundle.writestr(name, name)
+    else:
+        with tarfile.open(archive, "w:gz") as bundle:
+            for name in (executable, "LICENSE", "LICENSE-ENGINE"):
+                data = name.encode()
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                bundle.addfile(info, io.BytesIO(data))
+    destination = tmp_path / "extracted"
+    destination.mkdir()
+    manager = _manager(tmp_path, system="win32" if suffix == ".zip" else "linux")
+
+    manager._extract_rtk(archive, archive.name, destination)
+
+    assert [path.name for path in destination.iterdir()] == [executable]
+    assert (destination / executable).read_text() == executable
 
 
 def test_rtk_full_validation_failure_rolls_back_executable(
@@ -326,9 +355,10 @@ def test_rtk_full_validation_failure_rolls_back_executable(
     destination.write_bytes(b"previous")
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz") as bundle:
-        info = tarfile.TarInfo("rtk")
-        info.size = 4
-        bundle.addfile(info, io.BytesIO(b"next"))
+        for name, body in (("rtk", b"next"), ("LICENSE", b""), ("LICENSE-ENGINE", b"")):
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            bundle.addfile(info, io.BytesIO(body))
     archive_bytes = data.getvalue()
     monkeypatch.setattr(
         optimizers,

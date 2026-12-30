@@ -929,26 +929,31 @@ class OptimizerManager:
 
     def _extract_rtk(self, archive: Path, asset_name: str, destination: Path) -> None:
         expected_name = self._executable_name("rtk")
+        expected_entries = sorted([expected_name, "LICENSE", "LICENSE-ENGINE"])
         try:
             if asset_name.endswith(".zip"):
                 with zipfile.ZipFile(archive) as bundle:
-                    if bundle.namelist() != [expected_name]:
+                    if sorted(bundle.namelist()) != expected_entries:
                         raise OptimizerError(
                             "The RTK archive has an unexpected layout."
+                        )
+                    if bundle.getinfo(expected_name).is_dir():
+                        raise OptimizerError(
+                            "The RTK executable is missing from its archive."
                         )
                     bundle.extract(expected_name, destination, pwd=None)
             else:
                 with tarfile.open(archive, "r:gz") as bundle:
                     members = bundle.getmembers()
                     if (
-                        len(members) != 1
-                        or members[0].name != "rtk"
-                        or not members[0].isfile()
+                        len(members) != len(expected_entries)
+                        or sorted(member.name for member in members) != expected_entries
+                        or any(not member.isfile() for member in members)
                     ):
                         raise OptimizerError(
                             "The RTK archive has an unexpected layout."
                         )
-                    extracted = bundle.extractfile(members[0])
+                    extracted = bundle.extractfile("rtk")
                     if extracted is None:
                         raise OptimizerError(
                             "The RTK executable is missing from its archive."

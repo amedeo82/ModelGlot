@@ -3066,7 +3066,7 @@ def _token_optimization_payload(state: str = "available") -> JsonObject:
         "optimizations": {
             "rtk": {
                 "state": state,
-                "version": "0.44.2" if state == "available" else None,
+                "version": "1.2.1" if state == "available" else None,
                 "source": "rtk gain --format json",
                 "basis": "tool_reported",
                 "total_commands": 29 if state == "available" else None,
@@ -3080,7 +3080,7 @@ def _token_optimization_payload(state: str = "available") -> JsonObject:
             },
             "headroom": {
                 "state": "available",
-                "version": "0.40.0",
+                "version": "0.46.0",
                 "source": "headroom savings --json",
                 "basis": "tool_reported",
                 "tokens_saved": 0,

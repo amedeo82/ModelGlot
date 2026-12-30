@@ -58,7 +58,7 @@ class _UsagePayload(TypedDict):
 def _rtk() -> _TokenTool:
     return {
         "state": "available",
-        "version": "0.44.2",
+        "version": "1.2.1",
         "source": "rtk gain --format json",
         "basis": "tool_reported",
         "total_commands": 29,
@@ -73,7 +73,7 @@ def _rtk() -> _TokenTool:
 def _headroom() -> _TokenTool:
     return {
         "state": "available",
-        "version": "0.40.0",
+        "version": "0.46.0",
         "source": "headroom savings --json",
         "basis": "tool_reported",
         "tokens_saved": 4_200,
@@ -221,8 +221,8 @@ def test_populated_cards_provenance_and_private_fields_are_not_rendered(
     expect(page.locator("#tokenOptimizationRtkState")).to_have_text("Available")
     expect(page.locator("#tokenOptimizationHeadroomState")).to_have_text("Available")
     for tool, version, source in (
-        ("rtk", "0.44.2", "rtk gain --format json"),
-        ("headroom", "0.40.0", "headroom savings --json"),
+        ("rtk", "1.2.1", "rtk gain --format json"),
+        ("headroom", "0.46.0", "headroom savings --json"),
     ):
         expect(_field(page, tool, "version")).to_have_text(version)
         expect(_field(page, tool, "source")).to_have_text(source)

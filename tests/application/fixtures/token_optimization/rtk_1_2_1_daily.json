@@ -1,0 +1,14 @@
+{
+  "generated_at": "2026-12-11T00:00:00.000Z",
+  "version": 2,
+  "daily": [],
+  "summary": {
+    "total_commands": 0,
+    "total_input": 0,
+    "total_output": 0,
+    "total_saved": 0,
+    "avg_savings_pct": 0.0,
+    "total_time_ms": 0,
+    "avg_time_ms": 0
+  }
+}
