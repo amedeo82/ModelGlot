@@ -289,6 +289,12 @@
                 </div>
               </div>
 
+              <div id="tokenOptimizationOverview" class="token-optimization-overview">
+                <p><strong>RTK</strong> filters repetitive command output before it reaches a supported coding agent. It can reduce context consumption from logs, Git, and test commands, leaving more room for source code and conversation history.</p>
+                <p><strong>Headroom</strong> provides MCP tools for on-demand compression and retrieval of large outputs, plus savings statistics. It is useful when an agent explicitly calls those tools; registering the MCP server alone does not compress ModelGlot traffic.</p>
+                <p>ModelGlot does not route model traffic through either tool. It only collects their independent reports. Installed versions are read from the detected executables and can differ from the release pins supported by the current setup.</p>
+              </div>
+
               <p
                 id="tokenOptimizationLoading"
                 class="token-optimization-region"
@@ -309,6 +315,18 @@
                 hidden
               >No available tool-reported savings. Unavailable or zero counters do not prove tool inactivity.</p>
 
+              <div
+                id="tokenOptimizationSetup"
+                class="token-optimization-setup"
+                role="status"
+                aria-labelledby="tokenOptimizationSetupTitle"
+                hidden
+              >
+                <h4 id="tokenOptimizationSetupTitle">Set up optional token optimization</h4>
+                <p>No RTK or Headroom executable was detected. Rerun the ModelGlot setup and enable <strong>RTK + Headroom token optimization</strong>, then return here and select Refresh.</p>
+                <p>For non-interactive setup, use <code>-RtkHeadroom</code> on Windows or <code>--rtk-headroom</code> on macOS/Linux. Opening this page never installs or updates components automatically.</p>
+              </div>
+
               <div id="tokenOptimizationCards" class="token-optimization-grid" hidden>
                 <article
                   id="tokenOptimizationRtk"
@@ -321,7 +339,7 @@
                     <span id="tokenOptimizationRtkState" class="token-optimization-state">Not loaded</span>
                   </div>
                   <dl class="token-optimization-metadata">
-                    <div><dt>Version</dt><dd data-field="version">Not reported</dd></div>
+                    <div><dt>Installed version</dt><dd data-field="version">Not reported</dd></div>
                     <div><dt>Source</dt><dd><code data-field="source">rtk gain --format json</code></dd></div>
                     <div><dt>Basis</dt><dd data-field="basis">tool_reported</dd></div>
                   </dl>
@@ -346,7 +364,7 @@
                     <span id="tokenOptimizationHeadroomState" class="token-optimization-state">Not loaded</span>
                   </div>
                   <dl class="token-optimization-metadata">
-                    <div><dt>Version</dt><dd data-field="version">Not reported</dd></div>
+                    <div><dt>Installed version</dt><dd data-field="version">Not reported</dd></div>
                     <div><dt>Source</dt><dd><code data-field="source">headroom savings --json</code></dd></div>
                     <div><dt>Basis</dt><dd data-field="basis">tool_reported</dd></div>
                   </dl>
