@@ -38,7 +38,7 @@ presentati come esecuzioni correnti.
 | CODEX | [ChatGPT Desktop e Codex Desktop](chatgpt-desktop-codex-desktop-integration-implementation-plan.md) | Solo S02 completato; integrazione di base e smoke CLI presenti | S01/S03–S08/S10 parziali; S09 opzionale e S11 aperti | Completare S03/S04/S06/S07/S10; eseguire S01/S05 live; sbloccare S08 con NAMES S5.1 |
 | GATEWAY | [Reversible Claude Desktop Gateway](claude-desktop-gateway-login-implementation-plan.md) | Lifecycle reversibile non implementato; S0.1/S2.3/S3.3/S4.1 parziali; connector C2 completo | S0–S4 del lifecycle; connector C0/C1/C4 aperti o parziali, C3 condizionale | Chiudere baseline S0.1/S0.2, decidere S0.3 e completare la validazione C1 |
 | CLAUDE-IMPORT | [Claude Desktop 1M e marketplace](claude-desktop-1m-context-and-official-marketplace.md) | 1M e marketplace implementati; import one-time progettato ma non attivato | Attivazione opzionale `claudeAiImport`, stato Admin, conservazione opt-out, rollback e test live | Decidere se attivare la capability; nessun default per export o import automatico |
-| CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 e S0.2 implementati su Windows; gate POSIX S0.2 aperto; S0.3 e Waves 1–4 proposti | Esecuzione POSIX S0.2, S0.3 e Waves 1–4; matrice live Desktop 3P e Claude Code | Chiudere il gate POSIX S0.2, poi S0.3 protocollo/rollback; S1.1 catalogo |
+| CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 e S0.2 implementati su Windows; gate POSIX S0.2 aperto; S0.3 qualificato su Windows; S1.1 implementato | Esecuzione POSIX S0.2/S0.3 e S1.2–S4; matrice live Desktop 3P e Claude Code | Chiudere il gate POSIX S0.2/S0.3; implementare S1.2 detection read-only |
 | TOKEN | [Token Optimization and Usage](token-optimization-admin-implementation-plan.md) | S0–S4.2 e S4.4–S4.5 funzionalmente completi e verificati; S2.3 superato da SQLite | Gate S1.4; S5.1/S5.2/S5.4 parziali; S5.3/S5.5 aperti; S4.3 differito | Chiudere S1.4, poi S5.1 → S5.2; S5.5 solo dopo misurazioni |
 | LIFECYCLE | [Ownership-aware component lifecycle](component-lifecycle-implementation-plan.md) | Phase 1–3 e documentazione implementate | Gate della sequenza CI locale completa e qualificazione smoke POSIX | Eseguire il gate completo e chiudere la qualificazione POSIX |
 | NOTIFY | [Desktop Branded Notifications](desktop-branded-notifications-analysis.md) | Contratto semantico e backend nativi Windows/macOS implementati; acceptance live ancora parziale | Notifica ricevuta su macOS reale e test ICO completo | Eseguire l'acceptance macOS e chiudere il set completo ICO |
@@ -63,9 +63,10 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
 6. **LIFECYCLE**: i passi 1.1–3.6 sono implementati; restano la sequenza CI locale completa e la
    qualificazione della suite smoke POSIX.
 7. **CONNECTORS**: S0.1 ha corretto la privacy del collector; S0.2 ha aggiornato i pin su Windows e
-   richiede ancora l'esecuzione POSIX; S0.3 dimostra STDIO/rollback. Il catalogo read-only Wave 1 può procedere in parallelo con S0.3; il provisioning
-   Desktop Wave 2 precede Claude Code Wave 3 e i controlli lifecycle Wave 4. Playwright resta fuori
-   dal perimetro.
+   richiede ancora l'esecuzione POSIX; S0.3 dimostra STDIO/rollback; S1.1 ha introdotto il catalogo
+   tipizzato. La detection read-only S1.2 precede l'inventario Admin S1.3; il provisioning Desktop
+   Wave 2 precede Claude Code Wave 3 e i controlli lifecycle Wave 4. Playwright resta fuori dal
+   perimetro.
 
 ### 3.2 Correttezza del catalogo e pubblicazione cross-harness
 

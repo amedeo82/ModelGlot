@@ -1,7 +1,8 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
 Status: in progress; S0.1 implemented, S0.2 implemented on Windows with its POSIX execution gate
-open, and S0.3 implemented on Windows with its POSIX execution gate open; remaining steps proposed
+open, S0.3 implemented on Windows with its POSIX execution gate open, and S1.1 implemented;
+remaining steps proposed
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -259,6 +260,10 @@ POSIX gaps remain explicitly open until executed. Failure blocks S2/S3, not S1 r
 ## Wave 1 — Shared catalog and read-only detection
 
 ### S1.1 — Typed connector catalog
+
+Status: implemented 2026-12-12. The immutable catalog covers Composio, Microsoft 365, Cua Driver,
+Headroom, and RTK as a separate optimizer category without changing existing remote provisioning or
+runtime configuration.
 
 **PR title:** `minor: Add the shared connector catalog`
 
