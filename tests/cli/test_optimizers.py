@@ -114,6 +114,34 @@ def test_state_store_round_trip(tmp_path: Path) -> None:
         assert store.path.stat().st_mode & 0o777 == 0o600
 
 
+def test_status_exposes_configured_targets_without_a_second_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = tmp_path / "rtk"
+    executable.write_bytes(b"")
+    manager = _manager(tmp_path)
+    manager.store.save(
+        OptimizerState(
+            enabled=True,
+            tools={
+                "rtk": ToolState(
+                    ownership="modelglot-managed",
+                    version=RTK_VERSION,
+                    path=str(executable),
+                    install_method="github-release",
+                    configured=("claude",),
+                )
+            },
+        )
+    )
+    monkeypatch.setattr(optimizers.shutil, "which", _no_which)
+
+    status = manager.status()
+
+    tools = cast("dict[str, JsonObject]", status["tools"])
+    assert tools["rtk"]["configured"] == ["claude"]
+
+
 @pytest.mark.parametrize(
     "payload",
     [

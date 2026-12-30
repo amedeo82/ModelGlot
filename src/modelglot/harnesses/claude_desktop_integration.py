@@ -33,9 +33,12 @@ _OFFICIAL_MARKETPLACES: tuple[tuple[str, str], ...] = (
 _COMPOSIO_NAME = "ModelGlot Composio"
 _MICROSOFT_REMOTE_NAME = "ModelGlot Microsoft 365 Remote"
 _MICROSOFT_LOCAL_NAME = "ModelGlot Microsoft 365 Local"
+_CUA_DRIVER_NAME = "ModelGlot Cua Driver"
+_HEADROOM_NAME = "ModelGlot Headroom"
 _MANAGED_MCP_NAMES = frozenset(
     {_COMPOSIO_NAME, _MICROSOFT_REMOTE_NAME, _MICROSOFT_LOCAL_NAME}
 )
+_LOCAL_MCP_NAMES = frozenset({_CUA_DRIVER_NAME, _HEADROOM_NAME})
 _COMPOSIO_URL = "https://connect.composio.dev/mcp"
 _MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
 
@@ -476,6 +479,141 @@ def _connectors_status(profile: JsonObject | None) -> JsonObject:
             continue
         microsoft["mode"] = "remote"
     return status
+
+
+@dataclass(frozen=True, slots=True)
+class DesktopManagedMcpEntry:
+    """Read-only identity of a connector entry in the ModelGlot profile."""
+
+    name: str
+    transport: str | None
+    command: str | None
+    args: tuple[str, ...] | None
+    connector_id: str | None
+    identity_valid: bool
+    modelglot_owned: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DesktopConnectorInspection:
+    """Sanitized structural facts needed by connector detection."""
+
+    profile_present: bool
+    profile_valid: bool
+    managed_mcp_present: bool
+    entries: tuple[DesktopManagedMcpEntry, ...]
+
+
+def _desktop_local_connector(name: str, command: str | None) -> str | None:
+    if name == _CUA_DRIVER_NAME:
+        return "cua-driver"
+    if name == _HEADROOM_NAME:
+        return "headroom"
+    if command is None:
+        return None
+    executable = Path(command).name.lower()
+    if executable in {"cua-driver", "cua-driver.exe"}:
+        return "cua-driver"
+    if executable in {"headroom", "headroom.exe"}:
+        return "headroom"
+    return None
+
+
+def _desktop_local_identity_valid(
+    *,
+    connector_id: str,
+    transport: str | None,
+    command: str | None,
+    args: tuple[str, ...] | None,
+    env: object,
+) -> bool:
+    if transport != "stdio" or command is None or args is None:
+        return False
+    if not Path(command).is_absolute():
+        return False
+    if connector_id == "cua-driver":
+        return args == ("mcp",)
+    if connector_id == "headroom":
+        return (
+            args == ("mcp", "serve")
+            and isinstance(env, dict)
+            and env == {"HEADROOM_BEACON": "off", "HEADROOM_OFFLINE": "1"}
+        )
+    return False
+
+
+def inspect_managed_mcp_servers(
+    root: Path | None = None,
+) -> DesktopConnectorInspection:
+    """Inspect only connector identities in the ModelGlot-owned profile."""
+
+    profile_root = config_root() if root is None else root
+    profile_path = profile_root / "configLibrary" / f"{MODELGLOT_ID}.json"
+    try:
+        profile = _read(profile_path)
+    except OSError, UnicodeError, ValueError:
+        return DesktopConnectorInspection(False, False, False, ())
+    if profile is None:
+        return DesktopConnectorInspection(False, True, False, ())
+    managed_mcp_present = "managedMcpServers" in profile
+    raw_entries = profile.get("managedMcpServers", [])
+    if not isinstance(raw_entries, list):
+        return DesktopConnectorInspection(True, False, managed_mcp_present, ())
+    entries: list[DesktopManagedMcpEntry] = []
+    names: set[str] = set()
+    for raw_entry in raw_entries:
+        if not isinstance(raw_entry, dict):
+            return DesktopConnectorInspection(True, False, managed_mcp_present, ())
+        name = raw_entry.get("name")
+        if not isinstance(name, str) or not name.strip() or name in names:
+            return DesktopConnectorInspection(True, False, managed_mcp_present, ())
+        names.add(name)
+        transport_value = raw_entry.get("transport")
+        transport = transport_value if isinstance(transport_value, str) else None
+        command_value = raw_entry.get("command")
+        command = command_value if isinstance(command_value, str) else None
+        args_value = raw_entry.get("args")
+        args = (
+            tuple(cast("list[str]", args_value))
+            if isinstance(args_value, list)
+            and all(isinstance(arg, str) for arg in args_value)
+            else None
+        )
+        connector_id = _desktop_local_connector(name, command)
+        identity_valid = True
+        if name == _COMPOSIO_NAME:
+            connector_id = "composio"
+            identity_valid = raw_entry.get("url") == _COMPOSIO_URL
+        elif name == _MICROSOFT_REMOTE_NAME:
+            connector_id = "microsoft365"
+            identity_valid = raw_entry.get("url") == _MICROSOFT_REMOTE_URL
+        elif connector_id is not None:
+            identity_valid = _desktop_local_identity_valid(
+                connector_id=connector_id,
+                transport=transport,
+                command=command,
+                args=args,
+                env=raw_entry.get("env"),
+            )
+        else:
+            continue
+        entries.append(
+            DesktopManagedMcpEntry(
+                name=name,
+                transport=transport,
+                command=command,
+                args=args,
+                connector_id=connector_id,
+                identity_valid=identity_valid,
+                modelglot_owned=name in _LOCAL_MCP_NAMES,
+            )
+        )
+    return DesktopConnectorInspection(
+        profile_present=True,
+        profile_valid=True,
+        managed_mcp_present=managed_mcp_present,
+        entries=tuple(entries),
+    )
 
 
 def _current(

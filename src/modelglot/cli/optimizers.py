@@ -519,6 +519,7 @@ class OptimizerManager:
                     "ownership": None,
                     "update_available": False,
                     "supported_version": supported,
+                    "configured": [],
                 }
                 continue
             comparison: str | None
@@ -539,6 +540,7 @@ class OptimizerManager:
                 "comparison": comparison,
                 "update_available": comparison == "older",
                 "managed": record.ownership == "modelglot-managed",
+                "configured": list(record.configured or ()),
             }
         return {
             "enabled": state.enabled,
