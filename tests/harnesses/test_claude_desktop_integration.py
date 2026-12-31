@@ -3,6 +3,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -14,7 +15,12 @@ from modelglot.harnesses.claude_desktop_integration import (
     check_unmanaged,
     config_root,
 )
-from tests.wire_payload import array_payload, decode_object, object_payload
+from tests.wire_payload import (
+    array_payload,
+    decode_object,
+    object_array,
+    object_payload,
+)
 
 URL = "http://127.0.0.1:8000"
 TOKEN = "desktop-test-token"
@@ -347,8 +353,8 @@ def test_composio_connector_merge_is_idempotent_and_hides_user_secrets(
     assert result["connectors"] == {
         "composio": {"enabled": True},
         "microsoft_365": {"mode": "disabled"},
-        "cua_driver": {"enabled": False},
-        "headroom": {"enabled": False},
+        "cua_driver": {"enabled": False, "state": "disabled"},
+        "headroom": {"enabled": False, "state": "disabled"},
         "configuration_error": False,
     }
     custom = {
@@ -414,6 +420,7 @@ def cua_entry(command: Path) -> JsonObject:
         "transport": "stdio",
         "command": str(command.absolute()),
         "args": ["mcp"],
+        "toolPolicy": {"*": "ask"},
     }
 
 
@@ -452,11 +459,156 @@ def test_local_stdio_templates_have_exact_shape_and_are_idempotent(
         headroom_entry(headroom),
     ]
     connectors = object_payload(result["connectors"])
-    assert connectors["cua_driver"] == {"enabled": True}
-    assert connectors["headroom"] == {"enabled": True}
+    assert connectors["cua_driver"] == {"enabled": True, "state": "configured"}
+    assert connectors["headroom"] == {"enabled": True, "state": "configured"}
     before = profile(tmp_path).read_bytes()
     desktop.configure_managed_mcp(tmp_path, URL, TOKEN, options, disconnect_path=record)
     assert profile(tmp_path).read_bytes() == before
+
+
+def test_cua_policy_is_wildcard_approval_only_and_future_tools_ask(
+    tmp_path: Path,
+) -> None:
+    record = claude_desktop_disconnect_path()
+    cua = local_command(tmp_path, "cua-driver.exe")
+    desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        True,
+        disconnect_path=record,
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+
+    entry = cast(
+        JsonObject, array_payload(read(profile(tmp_path))["managedMcpServers"])[0]
+    )
+    policy = object_payload(entry["toolPolicy"])
+
+    assert policy == {"*": "ask"}
+    assert "page" not in policy
+    assert "future-tool" not in policy
+    assert policy.get("future-tool", policy["*"]) == "ask"
+    assert "toolCount" not in entry
+    assert "tools" not in entry
+
+
+def test_local_connector_drift_is_reported_without_rewriting_entry(
+    tmp_path: Path,
+) -> None:
+    record = claude_desktop_disconnect_path()
+    cua = local_command(tmp_path, "cua-driver.exe")
+    desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        True,
+        disconnect_path=record,
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    config = read(profile(tmp_path))
+    entry = cast(JsonObject, array_payload(config["managedMcpServers"])[0])
+    entry["toolPolicy"] = {"page": "allow"}
+    write(profile(tmp_path), config)
+
+    status = desktop.configure(tmp_path, URL, TOKEN, disconnect_path=record)
+
+    assert object_payload(status["connectors"])["cua_driver"] == {
+        "enabled": True,
+        "state": "drifted",
+    }
+    assert read(profile(tmp_path))["managedMcpServers"] == [entry]
+
+    with pytest.raises(ValueError):
+        desktop.configure_managed_mcp(
+            tmp_path,
+            URL,
+            TOKEN,
+            desktop.ManagedMcpOptions(cua_driver=False, cua_driver_command=cua),
+            disconnect_path=record,
+        )
+    assert read(profile(tmp_path))["managedMcpServers"] == [entry]
+
+
+def test_local_connector_refresh_preserves_disabled_opt_out(tmp_path: Path) -> None:
+    record = claude_desktop_disconnect_path()
+    cua = local_command(tmp_path, "cua-driver.exe")
+    desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        True,
+        disconnect_path=record,
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    desktop.configure_managed_mcp(
+        tmp_path,
+        URL,
+        TOKEN,
+        desktop.ManagedMcpOptions(
+            preserve_composio=True,
+            preserve_microsoft365=True,
+            preserve_cua_driver=True,
+            preserve_headroom=True,
+        ),
+        disconnect_path=record,
+    )
+    desktop.configure_managed_mcp(
+        tmp_path,
+        URL,
+        TOKEN,
+        desktop.ManagedMcpOptions(
+            composio=False,
+            microsoft365=False,
+            cua_driver=False,
+            headroom=False,
+            cua_driver_command=cua,
+        ),
+        disconnect_path=record,
+    )
+    assert read(profile(tmp_path))["managedMcpServers"] == []
+
+    assert not desktop.refresh_connected(tmp_path, URL, TOKEN, disconnect_path=record)
+    assert read(profile(tmp_path))["managedMcpServers"] == []
+
+
+def test_missing_configured_executable_is_exposed_without_removal(
+    tmp_path: Path,
+) -> None:
+    record = claude_desktop_disconnect_path()
+    cua = local_command(tmp_path, "cua-driver.exe")
+    desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        True,
+        disconnect_path=record,
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    cua.unlink()
+
+    status = desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        disconnect_path=record,
+    )
+    connectors = object_payload(status["connectors"])
+
+    assert connectors["cua_driver"] == {"enabled": True, "state": "missing"}
+    assert read(profile(tmp_path))["managedMcpServers"] == [cua_entry(cua)]
 
 
 def test_local_connector_merge_preserves_user_entries_and_unknown_profile_fields(
@@ -482,6 +634,47 @@ def test_local_connector_merge_preserves_user_entries_and_unknown_profile_fields
     refreshed = read(profile(tmp_path))
     assert refreshed["customField"] == {"keep": True}
     assert refreshed["managedMcpServers"] == [custom, cua_entry(cua)]
+
+
+def test_local_connector_omitted_selection_preserves_remote_entries(
+    tmp_path: Path,
+) -> None:
+    record = claude_desktop_disconnect_path()
+    cua = local_command(tmp_path, "cua-driver.exe")
+    desktop.configure(
+        tmp_path,
+        URL,
+        TOKEN,
+        True,
+        disconnect_path=record,
+        managed_mcp=desktop.ManagedMcpOptions(
+            composio=True,
+            microsoft365=True,
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    config = read(profile(tmp_path))
+    entries = object_array(config["managedMcpServers"])
+    entries[0]["customField"] = {"preserved": True}
+    write(profile(tmp_path), config)
+
+    desktop.configure_managed_mcp(
+        tmp_path,
+        URL,
+        TOKEN,
+        desktop.ManagedMcpOptions(
+            preserve_composio=True,
+            preserve_microsoft365=True,
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+        disconnect_path=record,
+    )
+
+    refreshed = array_payload(read(profile(tmp_path))["managedMcpServers"])
+    assert object_payload(refreshed[0])["customField"] == {"preserved": True}
+    assert object_payload(refreshed[1])["name"] == "ModelGlot Microsoft 365 Remote"
 
 
 def test_local_connector_refresh_preserves_empty_array_opt_out(tmp_path: Path) -> None:

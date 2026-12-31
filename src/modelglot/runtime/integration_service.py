@@ -35,7 +35,7 @@ from modelglot.harnesses import (
     vscode_chat_integration,
 )
 
-from .connector_components import resolve_connector_executable
+from .connector_components import resolve_connector_executable, validate_connector_mcp
 from .provider_manager import ProviderRuntimeManager
 
 IntegrationAction = Literal["status", "connect", "disconnect", "refresh", "configure"]
@@ -58,6 +58,14 @@ class _IntegrationUpdate:
         self.message = None
 
 
+@dataclass(frozen=True)
+class _ClaudeDesktopConnectorSelection:
+    composio: bool | None
+    microsoft_365_mode: str | None
+    cua_driver: bool | None = None
+    headroom: bool | None = None
+
+
 class IntegrationService:
     """Own integration state and background refreshes, borrowing runtime resources."""
 
@@ -71,12 +79,14 @@ class IntegrationService:
         connector_executable_resolver: Callable[[str], Path] = (
             resolve_connector_executable
         ),
+        connector_mcp_validator: Callable[[str, Path], None] = validate_connector_mcp,
     ) -> None:
         self.provider_manager = provider_manager
         self._config_publication = config_publication
         self._is_draining = is_draining
         self._has_pending_restart = has_pending_restart
         self._connector_executable_resolver = connector_executable_resolver
+        self._connector_mcp_validator = connector_mcp_validator
         self._claude_update = _IntegrationUpdate()
         self._desktop_update = _IntegrationUpdate()
         self._codex_update = _IntegrationUpdate()
@@ -108,7 +118,10 @@ class IntegrationService:
         self.catalog_changed()
         await self.refresh_claude_vscode()
         await self.refresh_codex_integration()
-        await self.refresh_claude_desktop()
+        self._start_integration_update(
+            self._desktop_update,
+            partial(self._claude_desktop, "refresh", validate_mcp=False),
+        )
         await self.refresh_jetbrains_acp()
 
     def cancel_background_tasks(self) -> None:
@@ -191,9 +204,12 @@ class IntegrationService:
                     update.state, update.message = "failed", exc.message
                 except Exception as exc:
                     update.state = "failed"
-                    update.message = "Could not update DSH Desktop. Retry shortly."
+                    update.message = (
+                        "Could not update DeepSeek Harness Desktop. Retry shortly."
+                    )
                     logger.warning(
-                        "DSH Desktop update failed: exc_type={}", type(exc).__name__
+                        "DeepSeek Harness Desktop update failed: exc_type={}",
+                        type(exc).__name__,
                     )
                 if self._dsh_dirty:
                     update.state = "starting"
@@ -321,11 +337,11 @@ class IntegrationService:
             raise InvalidRequestError(str(exc)) from None
         except ValueError:
             raise InvalidRequestError(
-                "Could not read DSH Desktop configuration. Correct the invalid document and retry."
+                "Could not read DeepSeek Harness Desktop configuration. Correct the invalid document and retry."
             ) from None
         except OSError:
             raise ApplicationUnavailableError(
-                "Could not update DSH Desktop files. Finish native configuration edits, check file permissions, and retry."
+                "Could not update DeepSeek Harness Desktop files. Finish native configuration edits, check file permissions, and retry."
             ) from None
 
     async def _vscode_chat(self, action: IntegrationAction) -> JsonObject:
@@ -581,79 +597,158 @@ class IntegrationService:
             raise InvalidRequestError(str(exc)) from None
         except ValueError:
             raise InvalidRequestError(
-                "Could not read JetBrains ACP configuration. Check the JSON in acp.json and the installed Claude Agent metadata."
+                "Could not read Claude Agent in JetBrains (ACP) configuration. Check the JSON in acp.json and the installed Claude Agent metadata."
             ) from None
         except OSError:
             raise ApplicationUnavailableError(
-                "Could not access JetBrains ACP files. Finish any configuration edits, check file permissions, and retry."
+                "Could not access Claude Agent in JetBrains (ACP) files. Finish any configuration edits, check file permissions, and retry."
             ) from None
 
     async def claude_desktop_status(self) -> JsonObject:
         return await self._claude_desktop("status")
 
+    def _resolve_connector_command(
+        self, connector_id: str, *, required: bool
+    ) -> Path | None:
+        try:
+            return self._connector_executable_resolver(connector_id)
+        except claude_desktop_integration.ManagedMcpExecutableError as exc:
+            if required:
+                raise InvalidRequestError(str(exc)) from None
+            return None
+
     def _claude_desktop_connector_options(
         self,
         *,
-        composio: bool,
-        microsoft_365_mode: str,
-        cua_driver: bool = False,
-        headroom: bool = False,
+        composio: bool | None,
+        microsoft_365_mode: str | None,
+        cua_driver: bool | None = None,
+        headroom: bool | None = None,
     ) -> claude_desktop_integration.ManagedMcpOptions:
+        cua_driver_command = (
+            self._resolve_connector_command("cua-driver", required=cua_driver is True)
+            if cua_driver is not None
+            else None
+        )
+        headroom_command = (
+            self._resolve_connector_command("headroom", required=headroom is True)
+            if headroom is not None
+            else None
+        )
         try:
-            cua_driver_command = (
-                self._connector_executable_resolver("cua-driver")
-                if cua_driver
-                else None
-            )
-            headroom_command = (
-                self._connector_executable_resolver("headroom") if headroom else None
-            )
-        except claude_desktop_integration.ManagedMcpExecutableError as exc:
-            raise InvalidRequestError(str(exc)) from None
+            if cua_driver is True and cua_driver_command is not None:
+                self._connector_mcp_validator("cua-driver", cua_driver_command)
+            if headroom is True and headroom_command is not None:
+                self._connector_mcp_validator("headroom", headroom_command)
+        except claude_desktop_integration.ManagedMcpValidationError:
+            raise InvalidRequestError(
+                "The selected Claude Desktop connector did not complete its MCP validation. No profile changes were written."
+            ) from None
         return claude_desktop_integration.ManagedMcpOptions(
-            composio=composio,
+            composio=composio is True,
             microsoft365=microsoft_365_mode == "remote",
-            cua_driver=cua_driver,
-            headroom=headroom,
+            cua_driver=cua_driver is True,
+            headroom=headroom is True,
             cua_driver_command=cua_driver_command,
+            headroom_command=headroom_command,
+            preserve_composio=composio is None,
+            preserve_microsoft365=microsoft_365_mode is None,
+            preserve_cua_driver=cua_driver is None,
+            preserve_headroom=headroom is None,
+        )
+
+    def _claude_desktop_refresh_options(
+        self,
+        *,
+        validate_mcp: bool,
+    ) -> claude_desktop_integration.ManagedMcpOptions | None:
+        inspection = claude_desktop_integration.inspect_managed_mcp_servers(
+            claude_desktop_integration.config_root()
+        )
+        if not inspection.managed_mcp_present:
+            return None
+        local_entries: dict[
+            str, list[claude_desktop_integration.DesktopManagedMcpEntry]
+        ] = {}
+        for entry in inspection.entries:
+            if entry.modelglot_owned and entry.connector_id in {
+                "cua-driver",
+                "headroom",
+            }:
+                local_entries.setdefault(entry.connector_id, []).append(entry)
+        cua_command: Path | None = None
+        headroom_command: Path | None = None
+        for connector_id, entries in local_entries.items():
+            if len(entries) != 1:
+                continue
+            entry = entries[0]
+            if not entry.identity_valid or entry.command is None:
+                continue
+            if not Path(entry.command).is_file():
+                continue
+            try:
+                command = self._connector_executable_resolver(connector_id)
+            except claude_desktop_integration.ManagedMcpExecutableError:
+                continue
+            if Path(command).resolve(strict=False) != Path(entry.command).resolve(
+                strict=False
+            ):
+                continue
+            if validate_mcp:
+                self._connector_mcp_validator(connector_id, command)
+            if connector_id == "cua-driver":
+                cua_command = command
+            else:
+                headroom_command = command
+        return claude_desktop_integration.ManagedMcpOptions(
+            preserve_composio=True,
+            preserve_microsoft365=True,
+            preserve_cua_driver=cua_command is None,
+            preserve_headroom=headroom_command is None,
+            cua_driver=cua_command is not None,
+            headroom=headroom_command is not None,
+            cua_driver_command=cua_command,
             headroom_command=headroom_command,
         )
 
     async def configure_claude_desktop_connectors(
         self,
         *,
-        composio: bool,
-        microsoft_365_mode: str,
-        cua_driver: bool = False,
-        headroom: bool = False,
+        composio: bool | None,
+        microsoft_365_mode: str | None,
+        cua_driver: bool | None = None,
+        headroom: bool | None = None,
     ) -> JsonObject:
-        options = self._claude_desktop_connector_options(
+        selection = _ClaudeDesktopConnectorSelection(
             composio=composio,
             microsoft_365_mode=microsoft_365_mode,
             cua_driver=cua_driver,
             headroom=headroom,
         )
-        return await self._claude_desktop("configure", options)
+        return await self._claude_desktop("configure", selection)
 
     async def connect_claude_desktop(
         self,
         *,
         composio: bool | None = None,
         microsoft_365_mode: str = "disabled",
-        cua_driver: bool = False,
-        headroom: bool = False,
+        cua_driver: bool | None = None,
+        headroom: bool | None = None,
     ) -> JsonObject:
-        options = (
+        selection = (
             None
             if composio is None
-            else self._claude_desktop_connector_options(
-                composio=composio,
+            and microsoft_365_mode == "disabled"
+            and cua_driver is None
+            and headroom is None
+            else _ClaudeDesktopConnectorSelection(
+                composio=composio is True,
                 microsoft_365_mode=microsoft_365_mode,
                 cua_driver=cua_driver,
                 headroom=headroom,
             )
         )
-        return await self._claude_desktop("connect", options)
+        return await self._claude_desktop("connect", selection)
 
     async def disconnect_claude_desktop(self) -> JsonObject:
         return await self._claude_desktop("disconnect")
@@ -666,22 +761,35 @@ class IntegrationService:
     async def _claude_desktop(
         self,
         action: IntegrationAction,
-        managed_mcp: claude_desktop_integration.ManagedMcpOptions | None = None,
+        selection: _ClaudeDesktopConnectorSelection | None = None,
+        *,
+        validate_mcp: bool = True,
     ) -> JsonObject:
         def operate(url: str, token: str, ready: bool) -> JsonObject:
             root = claude_desktop_integration.config_root()
             if action == "refresh":
+                managed_mcp = self._claude_desktop_refresh_options(
+                    validate_mcp=validate_mcp
+                )
                 return {
                     "changed": claude_desktop_integration.refresh_connected(
                         root,
                         url,
                         token,
                         disconnect_path=claude_desktop_disconnect_path(),
+                        managed_mcp=managed_mcp,
                     )
                 }
+
             if action == "configure":
-                if managed_mcp is None:
+                if selection is None:
                     raise ValueError("Managed MCP options are required")
+                managed_mcp = self._claude_desktop_connector_options(
+                    composio=selection.composio,
+                    microsoft_365_mode=selection.microsoft_365_mode,
+                    cua_driver=selection.cua_driver,
+                    headroom=selection.headroom,
+                )
                 return claude_desktop_integration.configure_managed_mcp(
                     root,
                     url,
@@ -689,6 +797,16 @@ class IntegrationService:
                     managed_mcp,
                     disconnect_path=claude_desktop_disconnect_path(),
                 )
+            managed_mcp = (
+                None
+                if selection is None
+                else self._claude_desktop_connector_options(
+                    composio=selection.composio,
+                    microsoft_365_mode=selection.microsoft_365_mode,
+                    cua_driver=selection.cua_driver,
+                    headroom=selection.headroom,
+                )
+            )
             return claude_desktop_integration.configure(
                 root,
                 url,
@@ -716,6 +834,10 @@ class IntegrationService:
             ) from None
         except claude_desktop_integration.ManagedMcpExecutableError as exc:
             raise InvalidRequestError(str(exc)) from None
+        except claude_desktop_integration.ManagedMcpValidationError:
+            raise InvalidRequestError(
+                "The selected Claude Desktop connector did not complete its MCP validation. No profile changes were written."
+            ) from None
         except ValueError:
             raise InvalidRequestError(
                 "Could not configure Claude Desktop. Check its configuration JSON and ModelGlot disconnect record, and ensure ModelGlot uses a localhost address and a nonempty managed token."

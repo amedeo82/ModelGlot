@@ -39,6 +39,7 @@ free, paid, subscription and local — without changing how you work.</p>
 - Use through the terminal, desktop apps ([Codex App](https://learn.chatgpt.com/docs/app), [Claude Desktop](https://claude.ai/download), and [DeepSeek Desktop](https://github.com/deepseek-ai/deepseek-harness)), IDE extensions ([VS Code](https://code.visualstudio.com/) and [JetBrains](https://www.jetbrains.com/)), [your phone](#use-from-your-phone) ([Discord](https://discord.com/) and [Telegram](https://telegram.org/)), or your browser through native Code sessions.
   - Voice notes supported for Discord and Telegram using local [Whisper](https://github.com/openai/whisper) or [NVIDIA NIM](https://docs.nvidia.com/nim/speech/latest/asr/deploy-asr-models/whisper.html).
 - Read-only connector inventory for Composio, Microsoft 365, Cua Driver, Headroom, and RTK, including availability, ownership, and target configuration without changing local clients.
+- Opt-in Cua Driver and Headroom MCP connectors in the ModelGlot-owned Claude Desktop profile, with explicit Enable/Disable, persistent opt-out, live MCP discovery, and approval-gated Cua tools.
 - Token usage optimization through [RTK](https://github.com/rtk-ai/rtk) and [Headroom](https://github.com/headroomlabs-ai/headroom), reported by each tool separately in the read-only Admin usage dashboard.
 - Reliability features so you can keep coding through provider outages:
   - Automatic retries.
@@ -91,7 +92,7 @@ observability and a set of product improvements.
 | **Connector inventory** | A read-only Admin view groups connectors and command optimizers separately and reports their detected availability, ownership, versions, and per-target configuration without enabling or changing them. |
 | **Token optimization and usage dashboard** | A read-only Admin page that shows RTK and Headroom reports, provider-observed usage per model/provider/day, and Code session context occupancy — each with its own basis, never merged into one number. |
 | **Guided desktop experience** | Check for updates from the tray, install a stable release and reopen automatically, with branded native notifications and update logs. |
-| **Claude Desktop 3P profile** | A ModelGlot-owned profile that prefers 1M context for compatible models, registers Anthropic's official plugin marketplaces and optionally provisions Composio or Microsoft 365 MCP connectors. |
+| **Claude Desktop profile** | A ModelGlot-owned profile that prefers 1M context for compatible models, registers Anthropic's official plugin marketplaces, and optionally provisions Composio, Microsoft 365, Cua Driver, or Headroom MCP connectors. |
 | **Clearer Admin UI** | Runtime settings now explain their unit, their effect and when a restart is needed; sections adapt to your platform and your configured providers. |
 | **Cleaner interruptions** | `Ctrl+C` closes the native client and its launcher with exit code 130 and no Python traceback; the local proxy keeps running. |
 | **Safer new data paths** | Admin routes stay loopback-only with `Cache-Control: no-store`; the usage schema stores no prompts, completions, tool arguments or credentials; CSV export neutralizes formula injection. |
@@ -730,7 +731,11 @@ enabled by default on new profiles and migrated into connected profiles that hav
 no `managedMcpServers` field. You can disable it explicitly; an empty array records
 that choice and prevents startup refresh from re-enabling it. The optional direct
 Microsoft 365 connector is remote-only, using `https://microsoft365.mcp.claude.com/mcp`
-and browser OAuth without requesting tenant or client IDs in ModelGlot. The profile
+and browser OAuth without requesting tenant or client IDs in ModelGlot. **Cua Driver**
+and **Headroom** are local, opt-in connectors: ModelGlot never installs either
+component implicitly, and **Save connectors** enables or disables only the entries you
+select. A disabled local connector stays disabled across refreshes, while a configured
+entry whose executable disappears is preserved and reported as missing. The profile
 also sets `isDesktopExtensionEnabled: true`, allowing Claude Desktop to load desktop
 extensions already installed on the device.
 
@@ -738,6 +743,8 @@ extensions already installed on the device.
 | --- | --- | --- |
 | **Composio** | One MCP connection for Microsoft 365 and many other SaaS toolkits. Tool discovery is allowed, execution asks for approval, and remote Workbench/Bash remain blocked. | Uses the Composio cloud. Each account-backed app is authorized in the browser; ModelGlot stores no Composio API key or OAuth token. |
 | **Microsoft 365 remote** | Direct Microsoft 365 access, as an alternative to the Composio Microsoft 365 toolkit. Enable both only when duplicate tool coverage is intentional. | Uses the Anthropic-hosted remote MCP server and browser OAuth. ModelGlot requests no tenant or client IDs; Microsoft 365 data passes through the Anthropic-hosted service. |
+| **Cua Driver** | Local computer-use MCP tools discovered live by Claude Desktop. | Runs locally as STDIO. Every call, including tools introduced by a later Cua release, requires approval under the version-tolerant `{"*": "ask"}` policy. ModelGlot stores no static tool inventory. |
+| **Headroom** | Local on-demand MCP compression and retrieval. | Runs locally as STDIO with telemetry disabled and offline mode enabled. It does not proxy or compress ModelGlot model traffic. |
 
 The integration dialog includes a short **What these connectors provide** guide before
 **Connect**. Claude Desktop's managed-profile schema can declare these servers and

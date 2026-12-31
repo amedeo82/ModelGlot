@@ -1,7 +1,6 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: in progress; S0.1–S1.3 and S2.1 implemented; S2.2 implementation open with the live-discovery
-contract revised; POSIX and live gates remain open
+Status: in progress; S0.1–S1.3 and S2.1–S2.2 implemented; POSIX and live gates remain open
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -360,7 +359,7 @@ inventory through a loopback/no-store endpoint, serves the four packaged connect
 through an exact allowlist, and renders read-only cards grouped by connectors and token
 optimization. Focused API/runtime/contract tests, responsive browser coverage, release
 contracts, formatting, lint, type checking, and the complete local CI sequence pass.
-Next implemented step: S2.2, explicit Enable/Disable actions and persistent opt-out.
+Next implementation wave: S3.1 Claude Code provisioning. S2.3 remains a live qualification gate.
 
 **PR title:** `minor: Show detected connectors in the Admin dashboard`
 
@@ -392,9 +391,10 @@ Next implemented step: S2.2, explicit Enable/Disable actions and persistent opt-
 Status: implemented 2026-12-12. The harness now emits the fixed Cua Driver and Headroom STDIO
 entries from runtime-resolved absolute component paths, preserves user-owned profile content,
 rejects malformed reserved shapes, and removes only selected ModelGlot-owned local entries. The
-Admin mutation surface remains unchanged until S2.2. Focused connector, API, runtime, and release
-contract tests passed, as did Ruff formatting and lint checks, Pyrefly, and the complete local CI
-sequence. POSIX and live Desktop/Claude Code gates remain open.
+S2.2 Admin mutation surface now exposes these templates through explicit Enable/Disable and
+Refresh actions. Focused connector, API, runtime, and release contract tests passed, as did Ruff
+formatting and lint checks, Pyrefly, and the complete local CI sequence. POSIX and live
+Desktop/Claude Code gates remain open.
 
 **PR title:** `minor: Provision local MCP connectors in Claude Desktop`
 
@@ -419,10 +419,14 @@ other profile mutation.
 
 ### S2.2 — Enable/Disable actions and persistent opt-out
 
-Status: open; implementation contract revised 2026-12-12. The live Cua 0.73.7 MCP probe established
-that tool discovery is runtime-owned and that the Desktop policy must be version-tolerant. The
-implementation, focused tests, E2E coverage, and live qualification required below are not yet
-complete, so this step must not be reported as implemented from the planning evidence alone.
+Status: implemented and verified 2026-12-12; cross-platform live qualification remains open. The
+Admin offers explicit local connector Enable/Disable and Refresh actions, preserves explicit
+opt-out, missing executables, and verbatim remote/user-owned entries on local-only saves, reports
+drifted ModelGlot entries without rewriting them, validates MCP initialization and tool discovery
+only during explicit Enable/Refresh without persisting the live catalog, writes the
+version-tolerant Cua `{"*": "ask"}` policy, and keeps startup refresh free of MCP probes. Runtime,
+API, browser, and E2E coverage plus the complete local CI sequence pass; the POSIX and Desktop
+live matrices below remain separate gates.
 
 **PR title:** `minor: Manage local connectors in the Desktop profile`
 
@@ -459,15 +463,18 @@ complete, so this step must not be reported as implemented from the planning evi
 - Exercise a bounded MCP `initialize`/`tools/list` validation failure without a partial profile
   mutation and with sanitized diagnostics.
 - E2E for selecting, saving, refreshing, and disabling each local connector independently; verify
-  that the Cua connector remains discoverable and approval-gated rather than relying on a frozen
-  63-tool inventory.
+  the explicit-action payload and that ModelGlot neither persists nor requires a frozen 63-tool
+  inventory. Live discovery and rediscovery after client restart belong to the S2.3 live gate.
 
-**Acceptance.** The Desktop profile can be changed reversibly without altering remote connectors or
-user-owned entries. The agent uses the live MCP catalog, a future Cua tool is visible but requires
-approval, and ModelGlot contains no static Cua tool inventory that can become stale after an
-update.
+**Acceptance.** The Desktop profile can be changed without altering remote connectors or user-owned
+entries, and ModelGlot contains no static Cua tool inventory that can become stale after an update.
+Live discovery, approval of a future tool, and cross-platform reload behavior are S2.3 gates.
 
 ### S2.3 — Desktop live qualification and documentation
+
+Status: partially complete. README, the Desktop profile guide, the GATEWAY connector section, and
+the component-lifecycle cross-reference were updated with S2.2; the Windows/macOS/Linux live matrix
+and the implemented-path Enable → restart → tool call → Disable scenario remain open.
 
 **PR title:** included with S2.2 when docs/tests land together; no separate implementation PR.
 

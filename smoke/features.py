@@ -754,6 +754,23 @@ FEATURE_INVENTORY: tuple[FeatureCoverage, ...] = (
         "local-only connector detection needs no live client or component smoke",
     ),
     FeatureCoverage(
+        "claude_desktop_local_connectors",
+        "Admin can enable, refresh, and disable Cua Driver and Headroom in the Claude Desktop profile",
+        (
+            "tests/harnesses/test_claude_desktop_integration.py",
+            "tests/runtime/test_connector_components.py",
+            "tests/runtime/test_integration_startup.py",
+            "tests/api/test_claude_desktop_integration.py",
+            "e2e/test_claude_desktop_integration.py",
+        ),
+        (),
+        (),
+        ("clients",),
+        (),
+        "always runnable with deterministic profile fixtures and browser route fixtures",
+        "the Playwright product path is owned by e2e/test_claude_desktop_integration.py; live Desktop qualification remains a separate gate",
+    ),
+    FeatureCoverage(
         "descriptive_model_display_names",
         "Client model discovery shows descriptive titles without changing routing identity",
         (

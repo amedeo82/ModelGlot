@@ -62,8 +62,10 @@ class AdminIntegrationsPort(Protocol):
     async def configure_claude_desktop_connectors(
         self,
         *,
-        composio: bool,
-        microsoft_365_mode: str,
+        composio: bool | None,
+        microsoft_365_mode: str | None,
+        cua_driver: bool | None = None,
+        headroom: bool | None = None,
     ) -> JsonObject: ...
 
     async def jetbrains_acp_status(self) -> JsonObject: ...
@@ -79,6 +81,8 @@ class AdminIntegrationsPort(Protocol):
         *,
         composio: bool | None = None,
         microsoft_365_mode: str = "disabled",
+        cua_driver: bool | None = None,
+        headroom: bool | None = None,
     ) -> JsonObject: ...
 
     async def disconnect_claude_desktop(self) -> JsonObject: ...

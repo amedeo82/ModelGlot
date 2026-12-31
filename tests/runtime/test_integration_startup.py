@@ -17,6 +17,7 @@ from modelglot.config.loader import ManagedConfigStore
 from modelglot.config.paths import claude_desktop_disconnect_path
 from modelglot.config.settings import Settings
 from modelglot.core.gateway_model_ids import desktop_model_id
+from modelglot.core.json_types import JsonObject
 from modelglot.harnesses import (
     claude_desktop_integration as desktop,
 )
@@ -498,6 +499,151 @@ async def test_desktop_startup_rotates_selected_profile_and_disconnect_stays_off
         assert (await runtime.integrations.claude_desktop_status())[
             "connected"
         ] is False
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_desktop_startup_does_not_probe_local_mcp_servers(
+    runtime: ApplicationRuntime,
+    tmp_path: Path,
+) -> None:
+    root = desktop.config_root()
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_bytes(b"")
+    desktop.configure(
+        root,
+        "http://localhost:9999",
+        "old-token",
+        True,
+        disconnect_path=claude_desktop_disconnect_path(),
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    profile = root / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    runtime.integrations._connector_executable_resolver = lambda connector_id: cua
+
+    def fail_probe(_connector_id: str, _command: Path) -> None:
+        raise AssertionError("startup must not probe local MCP servers")
+
+    runtime.integrations._connector_mcp_validator = fail_probe
+    try:
+        await runtime.start()
+        await require_present(runtime.integrations._desktop_update.task)
+        assert runtime.integrations._desktop_update.state == "ready"
+        refreshed = decode_object(profile.read_text())
+        assert refreshed["inferenceGatewayApiKey"] == TOKEN
+        assert refreshed["inferenceGatewayBaseUrl"] == "http://127.0.0.1:8000"
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_desktop_refresh_updates_only_modelglot_local_entries(
+    runtime: ApplicationRuntime,
+    tmp_path: Path,
+) -> None:
+    root = desktop.config_root()
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_bytes(b"")
+    desktop.configure(
+        root,
+        "http://localhost:9999",
+        "old-token",
+        True,
+        disconnect_path=claude_desktop_disconnect_path(),
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    profile = root / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    config = decode_object(profile.read_text())
+    external: JsonObject = {
+        "name": "User Cua Driver",
+        "transport": "stdio",
+        "command": str(cua.absolute()),
+        "args": ["mcp"],
+    }
+    entries = array_payload(config["managedMcpServers"])
+    entries.append(external)
+    config["managedMcpServers"] = entries
+    profile.write_text(json.dumps(config), encoding="utf-8")
+    runtime.integrations._connector_executable_resolver = lambda connector_id: cua
+    validated: list[str] = []
+
+    def validate(connector_id: str, _command: Path) -> None:
+        validated.append(connector_id)
+
+    runtime.integrations._connector_mcp_validator = validate
+    try:
+        await runtime.integrations.refresh_claude_desktop()
+        await require_present(runtime.integrations._desktop_update.task)
+        assert validated == ["cua-driver"]
+        refreshed = decode_object(profile.read_text())
+        names = [
+            string_payload(object_payload(entry)["name"])
+            for entry in array_payload(refreshed["managedMcpServers"])
+        ]
+        assert names.count("ModelGlot Cua Driver") == 1
+        assert names.count("User Cua Driver") == 1
+
+        refreshed["managedMcpServers"] = [
+            entry
+            for entry in array_payload(refreshed["managedMcpServers"])
+            if object_payload(entry)["name"] != "ModelGlot Cua Driver"
+        ]
+        profile.write_text(json.dumps(refreshed), encoding="utf-8")
+        await runtime.integrations.refresh_claude_desktop()
+        await require_present(runtime.integrations._desktop_update.task)
+        after_disable = decode_object(profile.read_text())
+        after_names = [
+            string_payload(object_payload(entry)["name"])
+            for entry in array_payload(after_disable["managedMcpServers"])
+        ]
+        assert "ModelGlot Cua Driver" not in after_names
+        assert "User Cua Driver" in after_names
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_desktop_refresh_validation_failure_does_not_mutate_profile(
+    runtime: ApplicationRuntime,
+    tmp_path: Path,
+) -> None:
+    root = desktop.config_root()
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_bytes(b"")
+    desktop.configure(
+        root,
+        "http://localhost:9999",
+        "old-token",
+        True,
+        disconnect_path=claude_desktop_disconnect_path(),
+        managed_mcp=desktop.ManagedMcpOptions(
+            cua_driver=True,
+            cua_driver_command=cua,
+        ),
+    )
+    profile = root / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    before = profile.read_bytes()
+    runtime.integrations._connector_executable_resolver = lambda connector_id: cua
+
+    def fail(_connector_id: str, _command: Path) -> None:
+        raise desktop.ManagedMcpValidationError("private validator output")
+
+    runtime.integrations._connector_mcp_validator = fail
+    try:
+        await runtime.integrations.refresh_claude_desktop()
+        await require_present(runtime.integrations._desktop_update.task)
+        assert runtime.integrations._desktop_update.state == "failed"
+        assert "private validator output" not in str(
+            runtime.integrations._desktop_update.message
+        )
+        assert profile.read_bytes() == before
     finally:
         await runtime.close()
 

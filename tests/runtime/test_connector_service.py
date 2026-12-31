@@ -666,6 +666,7 @@ def test_desktop_profile_inspection_reads_only_structural_connector_facts(
                 "transport": "stdio",
                 "command": str(cua_executable),
                 "args": ["mcp"],
+                "toolPolicy": {"*": "ask"},
             },
             {
                 "name": "ModelGlot Headroom",

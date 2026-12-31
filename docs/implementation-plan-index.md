@@ -1,7 +1,7 @@
 # Indice dei piani di implementazione
 
 Status: indice master attivo; allineamento statico aggiornato il 2026-12-12
-Baseline: commit `3dfac7aa`; ultima release pubblicata `v8.0.2` (`9a1d74d1`)
+Baseline: stato del repository nel commit che contiene questo documento; ultima release pubblicata `v8.0.2` (`9a1d74d1`)
 Audience: maintainers and contributors
 
 Questo documento è l'unico punto di ingresso per coordinare i piani di implementazione. I piani
@@ -38,7 +38,7 @@ presentati come esecuzioni correnti.
 | CODEX | [ChatGPT Desktop e Codex Desktop](chatgpt-desktop-codex-desktop-integration-implementation-plan.md) | Solo S02 completato; integrazione di base e smoke CLI presenti | S01/S03–S08/S10 parziali; S09 opzionale e S11 aperti | Completare S03/S04/S06/S07/S10; eseguire S01/S05 live; sbloccare S08 con NAMES S5.1 |
 | GATEWAY | [Reversible Claude Desktop Gateway](claude-desktop-gateway-login-implementation-plan.md) | Lifecycle reversibile non implementato; S0.1/S2.3/S3.3/S4.1 parziali; connector C2 completo | S0–S4 del lifecycle; connector C0/C1/C4 aperti o parziali, C3 condizionale | Chiudere baseline S0.1/S0.2, decidere S0.3 e completare la validazione C1 |
 | CLAUDE-IMPORT | [Claude Desktop 1M e marketplace](claude-desktop-1m-context-and-official-marketplace.md) | 1M e marketplace implementati; import one-time progettato ma non attivato | Attivazione opzionale `claudeAiImport`, stato Admin, conservazione opt-out, rollback e test live | Decidere se attivare la capability; nessun default per export o import automatico |
-| CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 e S0.2 implementati su Windows; gate POSIX S0.2 aperto; S0.3 qualificato su Windows; S1.1–S1.3 e S2.1 implementati; contratto S2.2 aggiornato al discovery MCP live | Implementazione S2.2, esecuzione POSIX S0.2/S0.3, S2.3–S4 e matrice live Desktop 3P/Claude Code | Implementare S2.2 con discovery MCP live e policy Cua version-tolerant (`"*": "ask"`), senza catalogo tool statico, e qualificare i gate locali senza chiudere le verifiche live |
+| CONNECTORS | [Claude Desktop connector restoration](claude-desktop-connectors-implementation-plan.md) ([analysis](claude-desktop-connectors-analysis.md)) | S0.1 e S0.2 implementati su Windows; gate POSIX S0.2 aperto; S0.3 qualificato su Windows; S1.1–S1.3 e S2.1–S2.2 implementati con discovery MCP bounded e policy Cua version-tolerant (`"*": "ask"`) | Esecuzione POSIX S0.2/S0.3, S2.3 live, S3–S4 e matrice live Desktop 3P/Claude Code | Eseguire i gate POSIX e live, qualificare Enable → restart → tool call → Disable e completare il provisioning Claude Code Wave 3 |
 | TOKEN | [Token Optimization and Usage](token-optimization-admin-implementation-plan.md) | S0–S4.2 e S4.4–S4.5 funzionalmente completi e verificati; S2.3 superato da SQLite | Gate S1.4; S5.1/S5.2/S5.4 parziali; S5.3/S5.5 aperti; S4.3 differito | Chiudere S1.4, poi S5.1 → S5.2; S5.5 solo dopo misurazioni |
 | LIFECYCLE | [Ownership-aware component lifecycle](component-lifecycle-implementation-plan.md) | Phase 1–3 e documentazione implementate | Gate della sequenza CI locale completa e qualificazione smoke POSIX | Eseguire il gate completo e chiudere la qualificazione POSIX |
 | NOTIFY | [Desktop Branded Notifications](desktop-branded-notifications-analysis.md) | Contratto semantico e backend nativi Windows/macOS implementati; acceptance live ancora parziale | Notifica ricevuta su macOS reale e test ICO completo | Eseguire l'acceptance macOS e chiudere il set completo ICO |
@@ -66,9 +66,9 @@ dipendenze diverse. Le tabelle dei singoli piani restano il riferimento puntuale
    richiede ancora l'esecuzione POSIX; S0.3 dimostra STDIO/rollback; S1.1 ha introdotto il catalogo
    tipizzato, S1.2 la detection runtime read-only e S1.3 l'inventario Admin read-only con icone
    allowlistate. S2.1 ha implementato i template STDIO locali e il merge ownership-safe nel profilo
-   Desktop 3P. S2.2 deve usare il discovery MCP live del client/agent e una policy Cua
+   Desktop 3P. S2.2 usa il discovery MCP live del client/agent e una policy Cua
    version-tolerant con default `ask`, senza persistere l'elenco dei tool o un conteggio fisso; un
-   tool futuro deve restare visibile e soggetto ad approvazione. S2.2 precede il provisioning Claude
+   tool futuro resta visibile e soggetto ad approvazione. S2.2 precede il provisioning Claude
    Code Wave 3, che precede i controlli lifecycle Wave 4. I gate POSIX e live restano separati;
    Playwright resta fuori dal perimetro.
 

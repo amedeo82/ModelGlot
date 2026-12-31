@@ -1,7 +1,7 @@
 # Claude Desktop connectors: analisi e decisioni consolidate
 
 Status: analisi consolidata il 2026-12-12; implementazione in corso, con S0.1–S0.3 qualificati su
-Windows, S1.1–S2.1 implementati e contratto S2.2 aggiornato al discovery MCP live
+Windows e S1.1–S2.2 implementati; gate POSIX e live ancora aperti
 Baseline: commit `39aa261d`
 Piano operativo: [`claude-desktop-connectors-implementation-plan.md`](claude-desktop-connectors-implementation-plan.md)
 Audience: maintainers and contributors

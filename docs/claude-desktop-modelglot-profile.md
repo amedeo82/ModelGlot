@@ -95,12 +95,14 @@ connector o degli accessi OAuth dall'account Claude.ai.
 
 ### Connettori MCP gestiti
 
-Dalla finestra **Admin UI → Integrations → Claude Code in App**, la sezione
+Dalla finestra **Admin UI → Integrations → Claude Desktop**, la sezione
 **Optional MCP connectors** è visibile sia prima sia dopo il collegamento e consente
 di configurare:
 
 - **Composio** (raccomandato), attivo per impostazione predefinita;
-- **Microsoft 365 remoto**, opzionale e ospitato da Anthropic.
+- **Microsoft 365 remoto**, opzionale e ospitato da Anthropic;
+- **Cua Driver**, locale e opt-in;
+- **Headroom**, locale e opt-in.
 
 Il pulsante **Connect** applica le scelte selezionate nella stessa operazione che crea
 il profilo. Dopo il collegamento, **Save connectors** salva le modifiche successive.
@@ -108,8 +110,15 @@ Connect aggiunge Composio ai nuovi profili. Il refresh lo aggiunge anche ai prof
 collegati creati prima del provisioning MCP, quando `managedMcpServers` è assente.
 Un array già presente conserva invece le scelte esistenti: in particolare,
 `managedMcpServers: []` registra la disattivazione esplicita e impedisce al refresh
-di riattivare Composio. Le entry utente non vengono modificate dal provisioning
+di riattivare Composio. Cua Driver e Headroom sono entrambi disattivati per impostazione
+predefinita e richiedono un'azione esplicita dell'utente; il refresh non riattiva un
+connettore locale disabilitato. Le entry utente non vengono modificate dal provisioning
 predefinito.
+
+L'abilitazione di Cua Driver o Headroom usa il percorso assoluto dell'eseguibile già
+installato e non installa né aggiorna il componente. Un probe MCP bounded verifica
+`initialize` e `tools/list` prima della scrittura; se la validazione fallisce, il profilo
+non viene modificato. Il catalogo tool restituito dal probe non viene persistito.
 
 Composio usa sempre `https://connect.composio.dev/mcp`, transport HTTP e OAuth con
 registrazione dinamica del client. Il toolkit `MICROSOFT_365` copre tramite Microsoft
@@ -134,8 +143,30 @@ da Microsoft e Anthropic. La entry generata è:
 }
 ```
 
-Le entry riservate sono `ModelGlot Composio`, `ModelGlot Microsoft 365 Remote` e la
-precedente `ModelGlot Microsoft 365 Local`.
+La entry Cua Driver usa una policy tollerante alle versioni:
+
+```json
+{
+  "name": "ModelGlot Cua Driver",
+  "transport": "stdio",
+  "command": "<percorso assoluto di cua-driver>",
+  "args": ["mcp"],
+  "toolPolicy": { "*": "ask" }
+}
+```
+
+La wildcard richiede approvazione anche per i tool introdotti da versioni successive.
+ModelGlot non salva un elenco dei tool, un conteggio statico o metadati di
+autorizzazione; `page` e gli altri tool non ricevono eccezioni automatiche. Claude
+Desktop scopre il catalogo corrente via `initialize`/`tools/list` e deve essere
+riavviato o riconnesso dopo un aggiornamento di Cua.
+
+Headroom usa invece `headroom mcp serve` con `HEADROOM_BEACON=off` e
+`HEADROOM_OFFLINE=1`. Non comprime e non instrada il traffico dei modelli ModelGlot.
+
+Le entry riservate sono `ModelGlot Composio`, `ModelGlot Microsoft 365 Remote`,
+`ModelGlot Cua Driver`, `ModelGlot Headroom` e la precedente
+`ModelGlot Microsoft 365 Local`.
 Il salvataggio sostituisce o rimuove soltanto queste entry, mantenendo ordine e
 contenuto delle altre; una precedente entry Microsoft locale viene eliminata. Nomi duplicati, array malformati e
 collisioni con le identità dei server riservati bloccano la scrittura senza modificare
@@ -152,9 +183,12 @@ raggiungibile o che OAuth sia completo: dopo il salvataggio occorre aprire
 **Claude Desktop → Customize → Connectors → Connect**.
 
 Disabilitare un connettore rimuove la sua entry, ma non revoca la concessione OAuth.
-Se non restano entry, ModelGlot conserva `managedMcpServers: []` per mantenere la
-scelta esplicita anche dopo un riavvio. Per eliminare i token del dispositivo usare
-il Disconnect del connettore in Claude
+Per Cua Driver e Headroom la rimozione riguarda soltanto l'entry ModelGlot-owned con
+identità invariata; entry personali o modificate vengono conservate. Se l'eseguibile
+configurato scompare, l'entry resta nel profilo e viene segnalata come **missing** per
+lasciare la decisione all'utente. Se non restano entry, ModelGlot conserva
+`managedMcpServers: []` per mantenere la scelta esplicita anche dopo un riavvio. Per
+eliminare i token del dispositivo usare il Disconnect del connettore in Claude
 Desktop; consenso Entra e autorizzazioni Composio restano gestiti dai rispettivi account.
 
 #### Rilevamento in sola lettura dei connettori

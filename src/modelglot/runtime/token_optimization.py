@@ -96,6 +96,7 @@ def run_bounded_process(
     env: dict[str, str],
     timeout: float,
     max_output_bytes: int,
+    input_text: str | None = None,
 ) -> ProcessResult:
     """Run fixed argv without a shell and bound time and captured output.
 
@@ -105,7 +106,7 @@ def run_bounded_process(
 
     process = subprocess.Popen(
         list(argv),
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         shell=False,
@@ -131,6 +132,12 @@ def run_bounded_process(
     ]
     for reader in readers:
         reader.start()
+    if input_text is not None and process.stdin is not None:
+        try:
+            process.stdin.write(input_text.encode("utf-8"))
+            process.stdin.close()
+        except BrokenPipeError, OSError:
+            pass
     try:
         returncode = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:

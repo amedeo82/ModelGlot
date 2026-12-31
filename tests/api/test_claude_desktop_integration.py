@@ -1,8 +1,10 @@
 import json
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from modelglot.application.errors import InvalidRequestError
@@ -10,7 +12,7 @@ from modelglot.application.routing import ModelRouter
 from modelglot.config.settings import Settings
 from modelglot.core.gateway_model_ids import desktop_model_id
 from modelglot.harnesses import claude_desktop_integration as desktop
-from tests.api.support import create_test_app
+from tests.api.support import create_test_app, runtime_for_app
 from tests.wire_payload import (
     array_payload,
     decode_object,
@@ -114,8 +116,8 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert response_object(client.get(ROOT))["connectors"] == {
         "composio": {"enabled": False},
         "microsoft_365": {"mode": "disabled"},
-        "cua_driver": {"enabled": False},
-        "headroom": {"enabled": False},
+        "cua_driver": {"enabled": False, "state": "disabled"},
+        "headroom": {"enabled": False, "state": "disabled"},
         "configuration_error": False,
     }
     disconnected = client.put(
@@ -138,8 +140,8 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert response_object(response)["connectors"] == {
         "composio": {"enabled": True},
         "microsoft_365": {"mode": "remote"},
-        "cua_driver": {"enabled": False},
-        "headroom": {"enabled": False},
+        "cua_driver": {"enabled": False, "state": "disabled"},
+        "headroom": {"enabled": False, "state": "disabled"},
         "configuration_error": False,
     }
     profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
@@ -173,6 +175,144 @@ def test_desktop_connector_routes_round_trip_without_exposing_raw_entries(
     assert array_payload(decode_object(profile.read_text())["managedMcpServers"]) == [
         custom
     ]
+
+
+def test_desktop_local_connector_save_preserves_remote_entries(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_text("test executable", encoding="utf-8")
+    service = runtime_for_app(cast(FastAPI, client.app)).integrations
+    service._connector_executable_resolver = lambda connector_id: cua
+    service._connector_mcp_validator = lambda _connector_id, _command: None
+    assert client.post(ROOT + "/connect").status_code == 200
+    profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    config = decode_object(profile.read_text())
+    remote = {
+        "name": "ModelGlot Composio",
+        "transport": "http",
+        "url": "https://connect.composio.dev/mcp",
+        "oauth": True,
+        "customField": {"preserved": True},
+    }
+    config["managedMcpServers"] = [remote]
+    profile.write_text(json.dumps(config), encoding="utf-8")
+
+    response = client.put(
+        ROOT + "/connectors",
+        json={"cua_driver": {"enabled": True}},
+    )
+
+    assert response.status_code == 200
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert entries[0] == remote
+    assert object_payload(entries[1])["name"] == "ModelGlot Cua Driver"
+
+
+def test_desktop_local_connector_choices_are_additive_and_preserve_omitted_state(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_text("test executable", encoding="utf-8")
+    headroom = tmp_path / "headroom.exe"
+    headroom.write_text("test executable", encoding="utf-8")
+    service = runtime_for_app(cast(FastAPI, client.app)).integrations
+    service._connector_executable_resolver = lambda connector_id: {
+        "cua-driver": cua,
+        "headroom": headroom,
+    }[connector_id]
+    service._connector_mcp_validator = lambda _connector_id, _command: None
+    assert client.post(ROOT + "/connect").status_code == 200
+    profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+
+    response = client.put(
+        ROOT + "/connectors",
+        json={
+            "composio": {"enabled": True},
+            "microsoft_365": {"mode": "disabled"},
+            "cua_driver": {"enabled": True},
+            "headroom": {"enabled": True},
+        },
+    )
+    assert response.status_code == 200
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    by_name = {
+        string_payload(object_payload(entry)["name"]): object_payload(entry)
+        for entry in entries
+    }
+    assert object_payload(by_name["ModelGlot Cua Driver"]["toolPolicy"]) == {"*": "ask"}
+    assert "ModelGlot Headroom" in by_name
+
+    response = client.put(
+        ROOT + "/connectors",
+        json={
+            "composio": {"enabled": True},
+            "microsoft_365": {"mode": "disabled"},
+        },
+    )
+    assert response.status_code == 200
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    assert "ModelGlot Cua Driver" in {
+        string_payload(object_payload(entry)["name"]) for entry in entries
+    }
+    assert "ModelGlot Headroom" in {
+        string_payload(object_payload(entry)["name"]) for entry in entries
+    }
+
+    response = client.put(
+        ROOT + "/connectors",
+        json={
+            "composio": {"enabled": True},
+            "microsoft_365": {"mode": "disabled"},
+            "cua_driver": {"enabled": False},
+        },
+    )
+    assert response.status_code == 200
+    entries = array_payload(decode_object(profile.read_text())["managedMcpServers"])
+    names = {string_payload(object_payload(entry)["name"]) for entry in entries}
+    assert "ModelGlot Cua Driver" not in names
+    assert "ModelGlot Headroom" in names
+
+
+def test_desktop_local_connector_validation_failure_does_not_mutate_profile(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    cua = tmp_path / "cua-driver.exe"
+    cua.write_text("test executable", encoding="utf-8")
+    headroom = tmp_path / "headroom.exe"
+    headroom.write_text("test executable", encoding="utf-8")
+    service = runtime_for_app(cast(FastAPI, client.app)).integrations
+    service._connector_executable_resolver = lambda connector_id: {
+        "cua-driver": cua,
+        "headroom": headroom,
+    }[connector_id]
+
+    def validate(connector_id: str, _command: Path) -> None:
+        if connector_id == "headroom":
+            raise desktop.ManagedMcpValidationError("private validator output")
+
+    service._connector_mcp_validator = validate
+    assert client.post(ROOT + "/connect").status_code == 200
+    profile = desktop.config_root() / "configLibrary" / f"{desktop.MODELGLOT_ID}.json"
+    before = profile.read_bytes()
+
+    response = client.put(
+        ROOT + "/connectors",
+        json={
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "remote"},
+            "cua_driver": {"enabled": True},
+            "headroom": {"enabled": True},
+        },
+    )
+
+    assert response.status_code == 400
+    assert "private validator output" not in response.text
+    assert "No profile changes were written" in response.text
+    assert profile.read_bytes() == before
 
 
 def test_desktop_connect_validates_and_applies_connector_choices(
@@ -230,9 +370,28 @@ def test_desktop_connect_validates_and_applies_connector_choices(
             },
         },
         {
+            "composio": {"enabled": "yes"},
+            "microsoft_365": {"mode": "disabled"},
+        },
+        {
             "composio": {"enabled": False},
             "microsoft_365": {"mode": "disabled"},
-            "clientSecret": "validation-secret",
+            "cua_driver": {"enabled": "yes"},
+        },
+        {
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "disabled"},
+            "headroom": {"enabled": 1},
+        },
+        {
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "disabled"},
+            "cua_driver": {"enabled": "yes"},
+        },
+        {
+            "composio": {"enabled": False},
+            "microsoft_365": {"mode": "disabled"},
+            "headroom": {"enabled": 1},
         },
         {
             "composio": {"enabled": False},

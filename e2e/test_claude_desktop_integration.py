@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
+from typing import cast
 
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from modelglot.core.json_types import JsonObject
 from modelglot.harnesses import claude_desktop_integration as desktop
 from tests.wire_payload import (
     array_payload,
@@ -156,6 +158,130 @@ def test_desktop_connect_disconnect_and_retry(
     )
     assert not (tmp_path / "vscode/settings.json").exists()
     expect(page.locator("#dirtyState")).to_have_text("No changes")
+
+
+@pytest.mark.parametrize(
+    ("connector_id", "checkbox_id"),
+    [
+        ("cua_driver", "claudeDesktopCuaDriverEnabled"),
+        ("headroom", "claudeDesktopHeadroomEnabled"),
+    ],
+)
+def test_desktop_local_connector_can_be_saved_refreshed_and_disabled(
+    page: Page,
+    admin_base_url: str,
+    connector_id: str,
+    checkbox_id: str,
+):
+    page.goto(admin_base_url + "/admin/integrations")
+    opener = page.locator("#openClaudeDesktopIntegration")
+    opener.click()
+    dialog = page.locator("#claudeDesktopIntegrationDialog")
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    expect(opener).to_have_text("Disconnect")
+
+    enabled = False
+    requests: list[JsonObject] = []
+    refresh_requests: list[JsonObject] = []
+    status_enabled: list[bool] = []
+
+    def save_route(route: Route) -> None:
+        nonlocal enabled
+        payload = cast(JsonObject, json.loads(route.request.post_data or "{}"))
+        requests.append(payload)
+        enabled = bool(object_payload(payload[connector_id])["enabled"])
+        route.fulfill(
+            status=200,
+            json={
+                "connected": True,
+                "connectors": {
+                    "composio": {"enabled": True},
+                    "microsoft_365": {"mode": "disabled"},
+                    "cua_driver": {
+                        "enabled": connector_id == "cua_driver" and enabled,
+                        "state": "configured",
+                    },
+                    "headroom": {
+                        "enabled": connector_id == "headroom" and enabled,
+                        "state": "configured",
+                    },
+                    "configuration_error": False,
+                },
+            },
+        )
+
+    def status_route(route: Route) -> None:
+        status_enabled.append(enabled)
+        route.fulfill(
+            status=200,
+            json={
+                "connected": True,
+                "disconnect_pending": False,
+                "connectors": {
+                    "composio": {"enabled": True},
+                    "microsoft_365": {"mode": "disabled"},
+                    "cua_driver": {
+                        "enabled": connector_id == "cua_driver" and enabled,
+                        "state": "configured",
+                    },
+                    "headroom": {
+                        "enabled": connector_id == "headroom" and enabled,
+                        "state": "configured",
+                    },
+                    "configuration_error": False,
+                },
+                "paths": {},
+                "update": {"state": "ready", "changed": False, "message": None},
+            },
+        )
+
+    def refresh_route(route: Route) -> None:
+        refresh_requests.append({})
+        route.fulfill(
+            status=200,
+            json={"update": {"state": "starting", "changed": False, "message": None}},
+        )
+
+    page.route("**/admin/api/integrations/claude-desktop/connectors", save_route)
+    page.route("**/admin/api/integrations/claude-desktop/refresh", refresh_route)
+    page.route("**/admin/api/integrations/claude-desktop", status_route)
+
+    opener.click()
+    checkbox = dialog.locator(f"#{checkbox_id}")
+    expect(checkbox).not_to_be_checked()
+    checkbox.check()
+    dialog.get_by_role("button", name="Save connectors", exact=True).click()
+    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
+        "Connector settings saved"
+    )
+    assert object_payload(requests[-1][connector_id])["enabled"] is True
+    other_connector_id = "headroom" if connector_id == "cua_driver" else "cua_driver"
+    assert other_connector_id not in requests[-1]
+    assert "composio" not in requests[-1]
+    assert "microsoft_365" not in requests[-1]
+    dialog.get_by_role("button", name="Refresh connectors", exact=True).click()
+    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
+        "Connector refresh started"
+    )
+    assert len(refresh_requests) == 1
+
+    page.reload()
+    page.wait_for_timeout(500)
+    assert status_enabled and status_enabled[-1] is True
+    opener.click()
+    expect(dialog.locator(f"#{checkbox_id}")).to_be_checked()
+    dialog.locator(f"#{checkbox_id}").uncheck()
+    dialog.get_by_role("button", name="Save connectors", exact=True).click()
+    expect(dialog.locator("#claudeDesktopConnectorMessage")).to_contain_text(
+        "Connector settings saved"
+    )
+    assert object_payload(requests[-1][connector_id])["enabled"] is False
+    assert "composio" not in requests[-1]
+    assert "microsoft_365" not in requests[-1]
+
+    page.reload()
+    opener.click()
+    expect(dialog.locator(f"#{checkbox_id}")).not_to_be_checked()
 
 
 def test_desktop_connector_configuration_lifecycle(

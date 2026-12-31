@@ -16,7 +16,9 @@ simultaneous. Anthropic documents them as alternative deployment modes.
 
 ## Current Step Status
 
-Status values reflect `main` at commit `35aa22e3`; uncommitted working-tree changes are not counted as completed or verified.
+Historical baseline: `main` at commit `35aa22e3`. The current local connector status was updated on
+2026-12-12 and is owned by the CONNECTORS plan; the lifecycle rows below continue to describe the
+reversible gateway work that remains open.
 
 | Step | Status | Evidence / remaining work |
 | --- | --- | --- |
@@ -820,15 +822,19 @@ parallel after S2.1, provided they agree on the shared state and journal helpers
 
 ---
 
-## 7. Managed Connector Provisioning — Microsoft 365 and Composio
+## 7. Managed Connector Provisioning — Microsoft 365, Composio, and local connectors
 
-Status: C2 implemented; C1 and C4 partially complete; C0 and C3 open on `main@35aa22e3` (2026-11-30).
-Scope: the modelglot-owned Claude Desktop 3P profile, including Composio Connect and the
-remote Microsoft 365 entry shown under **Add server → Remote templates**.
+Status: C2 implemented; C1 and C4 partially complete; remote C0 and C3 open as of the historical
+`main@35aa22e3` baseline (2026-11-30). The local Cua Driver and Headroom actions are implemented by S2.2 in
+[`claude-desktop-connectors-implementation-plan.md`](claude-desktop-connectors-implementation-plan.md#s22--enabledisable-actions-and-persistent-opt-out);
+cross-platform live qualification remains open.
+Scope: the modelglot-owned Claude Desktop 3P profile, including Composio Connect, the
+remote Microsoft 365 entry shown under **Add server → Remote templates**, and opt-in
+local Cua Driver and Headroom STDIO entries.
 
 | Step | Status | Evidence / remaining work |
 | --- | --- | --- |
-| C0 | Open | No recorded live `initialize`, `tools/list`, OAuth, or Microsoft 365 workflow validation. |
+| C0 | Open | No recorded live remote OAuth or Microsoft 365 workflow validation. Local STDIO evidence does not qualify the remote connector paths. |
 | C1 | Partially complete | Template builders, idempotent merge, status, and secret-redaction tests exist. Remote entries without `transport` and built-in entries mixed with `url`/`transport`/`command` are not rejected as required. |
 | C2 | Complete | Connector payloads, `PUT /admin/api/integrations/claude-desktop/connectors`, runtime configuration, and Admin controls are present with API and E2E coverage. |
 | C3 | Open; conditional | No credential-helper packaging exists. It is required only for the Composio consumer-key fallback, not for the OAuth path. |
@@ -866,6 +872,13 @@ The current `_update_profile()` merge in
 Consequently, a `managedMcpServers` array saved in the ModelGlot profile through Desktop's
 in-app configuration window survives Connect and Refresh. ModelGlot now also provides
 connector-specific templates, merge/status helpers, Admin API payloads, and UI controls.
+Cua Driver and Headroom are local opt-in entries: Enable resolves an already-installed
+absolute executable, performs a bounded MCP `initialize`/`tools/list` validation, and
+never persists the discovered catalog. Disable removes only an unchanged
+ModelGlot-owned entry; refresh never re-enables an explicit local opt-out, and a
+configured entry whose executable disappears remains present as `missing`.
+Cua uses the version-tolerant `toolPolicy` `{"*": "ask"}`, so future tools remain
+approval-gated without a static tool-name map or count.
 Credential helpers remain unimplemented. Validation does not yet reject every malformed mixed
 shape required by C1, specifically remote entries without `transport` and built-in entries that
 also carry `url`, `transport`, or `command`. Disconnect currently deletes the ModelGlot profile,
