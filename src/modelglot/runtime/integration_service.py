@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import Literal
 
 from loguru import logger
@@ -34,6 +35,7 @@ from modelglot.harnesses import (
     vscode_chat_integration,
 )
 
+from .connector_components import resolve_connector_executable
 from .provider_manager import ProviderRuntimeManager
 
 IntegrationAction = Literal["status", "connect", "disconnect", "refresh", "configure"]
@@ -66,11 +68,15 @@ class IntegrationService:
         config_publication: AsyncReadWriteLock,
         is_draining: Callable[[], bool],
         has_pending_restart: Callable[[], bool],
+        connector_executable_resolver: Callable[[str], Path] = (
+            resolve_connector_executable
+        ),
     ) -> None:
         self.provider_manager = provider_manager
         self._config_publication = config_publication
         self._is_draining = is_draining
         self._has_pending_restart = has_pending_restart
+        self._connector_executable_resolver = connector_executable_resolver
         self._claude_update = _IntegrationUpdate()
         self._desktop_update = _IntegrationUpdate()
         self._codex_update = _IntegrationUpdate()
@@ -590,10 +596,27 @@ class IntegrationService:
         *,
         composio: bool,
         microsoft_365_mode: str,
+        cua_driver: bool = False,
+        headroom: bool = False,
     ) -> claude_desktop_integration.ManagedMcpOptions:
+        try:
+            cua_driver_command = (
+                self._connector_executable_resolver("cua-driver")
+                if cua_driver
+                else None
+            )
+            headroom_command = (
+                self._connector_executable_resolver("headroom") if headroom else None
+            )
+        except claude_desktop_integration.ManagedMcpExecutableError as exc:
+            raise InvalidRequestError(str(exc)) from None
         return claude_desktop_integration.ManagedMcpOptions(
             composio=composio,
             microsoft365=microsoft_365_mode == "remote",
+            cua_driver=cua_driver,
+            headroom=headroom,
+            cua_driver_command=cua_driver_command,
+            headroom_command=headroom_command,
         )
 
     async def configure_claude_desktop_connectors(
@@ -601,10 +624,14 @@ class IntegrationService:
         *,
         composio: bool,
         microsoft_365_mode: str,
+        cua_driver: bool = False,
+        headroom: bool = False,
     ) -> JsonObject:
         options = self._claude_desktop_connector_options(
             composio=composio,
             microsoft_365_mode=microsoft_365_mode,
+            cua_driver=cua_driver,
+            headroom=headroom,
         )
         return await self._claude_desktop("configure", options)
 
@@ -613,6 +640,8 @@ class IntegrationService:
         *,
         composio: bool | None = None,
         microsoft_365_mode: str = "disabled",
+        cua_driver: bool = False,
+        headroom: bool = False,
     ) -> JsonObject:
         options = (
             None
@@ -620,6 +649,8 @@ class IntegrationService:
             else self._claude_desktop_connector_options(
                 composio=composio,
                 microsoft_365_mode=microsoft_365_mode,
+                cua_driver=cua_driver,
+                headroom=headroom,
             )
         )
         return await self._claude_desktop("connect", options)
@@ -683,6 +714,8 @@ class IntegrationService:
             raise InvalidRequestError(
                 "Claude Desktop has data in its previous Windows location. Launch Claude Desktop once so it can migrate that data, fully quit it, then retry Connect."
             ) from None
+        except claude_desktop_integration.ManagedMcpExecutableError as exc:
+            raise InvalidRequestError(str(exc)) from None
         except ValueError:
             raise InvalidRequestError(
                 "Could not configure Claude Desktop. Check its configuration JSON and ModelGlot disconnect record, and ensure ModelGlot uses a localhost address and a nonempty managed token."

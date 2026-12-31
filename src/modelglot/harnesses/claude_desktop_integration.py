@@ -35,10 +35,11 @@ _MICROSOFT_REMOTE_NAME = "ModelGlot Microsoft 365 Remote"
 _MICROSOFT_LOCAL_NAME = "ModelGlot Microsoft 365 Local"
 _CUA_DRIVER_NAME = "ModelGlot Cua Driver"
 _HEADROOM_NAME = "ModelGlot Headroom"
-_MANAGED_MCP_NAMES = frozenset(
-    {_COMPOSIO_NAME, _MICROSOFT_REMOTE_NAME, _MICROSOFT_LOCAL_NAME}
-)
 _LOCAL_MCP_NAMES = frozenset({_CUA_DRIVER_NAME, _HEADROOM_NAME})
+_MANAGED_MCP_NAMES = (
+    frozenset({_COMPOSIO_NAME, _MICROSOFT_REMOTE_NAME, _MICROSOFT_LOCAL_NAME})
+    | _LOCAL_MCP_NAMES
+)
 _COMPOSIO_URL = "https://connect.composio.dev/mcp"
 _MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
 
@@ -47,10 +48,18 @@ _MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
 class ManagedMcpOptions:
     composio: bool = False
     microsoft365: bool = False
+    cua_driver: bool = False
+    headroom: bool = False
+    cua_driver_command: Path | None = None
+    headroom_command: Path | None = None
 
 
 class ManagedDesktopError(ValueError):
     """Local configuration cannot override an organization policy."""
+
+
+class ManagedMcpExecutableError(ValueError):
+    """A selected local connector executable is unavailable."""
 
 
 class PendingDisconnectError(ValueError):
@@ -335,6 +344,59 @@ def _microsoft365_template() -> JsonObject:
     }
 
 
+def _absolute_executable(
+    command: Path,
+    display_name: str,
+    expected_names: frozenset[str],
+) -> str:
+    expanded = command.expanduser()
+    if not expanded.is_absolute():
+        raise ValueError(f"{display_name} command must be an absolute path")
+    executable = expanded.absolute()
+    if executable.name.lower() not in expected_names:
+        raise ValueError(f"{display_name} command does not match the managed component")
+    if not executable.is_file():
+        raise ManagedMcpExecutableError(
+            f"{display_name} is not available. Install it before enabling the "
+            "Claude Desktop connector."
+        )
+    return str(executable)
+
+
+def build_cua_driver_entry(command: Path) -> JsonObject:
+    """Build the fixed Cua Driver STDIO entry for Claude Desktop."""
+
+    return {
+        "name": _CUA_DRIVER_NAME,
+        "transport": "stdio",
+        "command": _absolute_executable(
+            command,
+            "Cua Driver",
+            frozenset({"cua-driver", "cua-driver.exe"}),
+        ),
+        "args": ["mcp"],
+    }
+
+
+def build_headroom_entry(command: Path) -> JsonObject:
+    """Build the privacy-bounded Headroom STDIO entry for Claude Desktop."""
+
+    return {
+        "name": _HEADROOM_NAME,
+        "transport": "stdio",
+        "command": _absolute_executable(
+            command,
+            "Headroom",
+            frozenset({"headroom", "headroom.exe"}),
+        ),
+        "args": ["mcp", "serve"],
+        "env": {
+            "HEADROOM_BEACON": "off",
+            "HEADROOM_OFFLINE": "1",
+        },
+    }
+
+
 def _managed_mcp_templates(
     options: ManagedMcpOptions | None,
 ) -> list[JsonObject] | None:
@@ -361,6 +423,20 @@ def _managed_mcp_templates(
         )
     if options.microsoft365:
         templates.append(_microsoft365_template())
+    if options.cua_driver:
+        if options.cua_driver_command is None:
+            raise ManagedMcpExecutableError(
+                "Cua Driver is not available. Install it before enabling the "
+                "Claude Desktop connector."
+            )
+        templates.append(build_cua_driver_entry(options.cua_driver_command))
+    if options.headroom:
+        if options.headroom_command is None:
+            raise ManagedMcpExecutableError(
+                "Headroom is not available. Install it before enabling the "
+                "Claude Desktop connector."
+            )
+        templates.append(build_headroom_entry(options.headroom_command))
     return templates
 
 
@@ -381,13 +457,48 @@ def _managed_mcp_entries(profile: JsonObject) -> list[JsonObject]:
     return entries
 
 
+def _local_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
+    if entry.get("transport") != "stdio":
+        return False
+    command = entry.get("command")
+    if not isinstance(command, str) or not Path(command).is_absolute():
+        return False
+    executable = Path(command).name.lower()
+    args = entry.get("args")
+    if "url" in entry or "oauth" in entry:
+        return False
+    if name == _CUA_DRIVER_NAME:
+        return (
+            executable in {"cua-driver", "cua-driver.exe"}
+            and args == ["mcp"]
+            and "env" not in entry
+        )
+    if name == _HEADROOM_NAME:
+        return (
+            executable in {"headroom", "headroom.exe"}
+            and args == ["mcp", "serve"]
+            and entry.get("env") == {"HEADROOM_BEACON": "off", "HEADROOM_OFFLINE": "1"}
+        )
+    return False
+
+
 def _managed_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
     if name == _COMPOSIO_NAME:
-        return entry.get("url") == _COMPOSIO_URL
+        return entry.get("transport") == "http" and entry.get("url") == _COMPOSIO_URL
     if name == _MICROSOFT_REMOTE_NAME:
-        return entry.get("url") == _MICROSOFT_REMOTE_URL
+        return (
+            entry.get("transport") == "http"
+            and entry.get("url") == _MICROSOFT_REMOTE_URL
+        )
     if name == _MICROSOFT_LOCAL_NAME:
-        return entry.get("server") == "microsoft365"
+        return (
+            entry.get("server") == "microsoft365"
+            and "transport" not in entry
+            and "url" not in entry
+            and "command" not in entry
+        )
+    if name in _LOCAL_MCP_NAMES:
+        return _local_mcp_identity_matches(entry, name)
     return True
 
 
@@ -457,6 +568,8 @@ def _connectors_status(profile: JsonObject | None) -> JsonObject:
     status: JsonObject = {
         "composio": {"enabled": False},
         "microsoft_365": {"mode": "disabled"},
+        "cua_driver": {"enabled": False},
+        "headroom": {"enabled": False},
         "configuration_error": False,
     }
     if profile is None:
@@ -472,12 +585,17 @@ def _connectors_status(profile: JsonObject | None) -> JsonObject:
         if name == _COMPOSIO_NAME:
             cast(dict[str, object], status["composio"])["enabled"] = True
             continue
-        if name != _MICROSOFT_REMOTE_NAME:
+        if name == _MICROSOFT_REMOTE_NAME:
+            if microsoft["mode"] != "disabled":
+                status["configuration_error"] = True
+                continue
+            microsoft["mode"] = "remote"
             continue
-        if microsoft["mode"] != "disabled":
-            status["configuration_error"] = True
+        if name == _CUA_DRIVER_NAME:
+            cast(dict[str, object], status["cua_driver"])["enabled"] = True
             continue
-        microsoft["mode"] = "remote"
+        if name == _HEADROOM_NAME:
+            cast(dict[str, object], status["headroom"])["enabled"] = True
     return status
 
 
