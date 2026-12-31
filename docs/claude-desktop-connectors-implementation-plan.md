@@ -1,6 +1,7 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: in progress; S0.1–S1.3 and S2.1 implemented; POSIX and live gates remain open
+Status: in progress; S0.1–S1.3 and S2.1 implemented; S2.2 implementation open with the live-discovery
+contract revised; POSIX and live gates remain open
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -70,9 +71,21 @@ Use the official `managedMcpServers` shape:
 
 Reference: <https://claude.com/docs/third-party/claude-desktop/configuration#managedmcpservers>.
 
-Cua action tools use a conservative approval policy. Do not blanket-allow computer-use actions:
-derive explicit `toolPolicy` entries only from the observed `tools/list` contract and require `ask`
-for side-effecting tools unless the user deliberately chooses another policy.
+Cua tool discovery is runtime-owned by the MCP client and the coding agent. The Desktop client
+must enumerate the live tool names and schemas through MCP `initialize`/`tools/list` whenever it
+connects or reconnects; ModelGlot must not persist a static Cua tool inventory, tool count, or
+assumed command surface. Cua releases can add or remove tools, and a live connection is not assumed
+to refresh automatically after an update: restart the daemon and reconnect or restart the client
+before relying on a newly advertised tool.
+
+Keep the Desktop `toolPolicy` version-tolerant. The default contract is `"*": "ask"`, so a tool
+introduced by a future Cua release remains discoverable but requires an explicit user approval.
+Only separately reviewed exact-name exceptions may use `allow` or `blocked`; never derive an
+automatic `allow` solely from MCP annotations such as `readOnlyHint`, which are hints rather than an
+authorization boundary. The deny-by-default `"*": "blocked"` plus an exhaustive exact allowlist is
+not the discovery contract because it hides tools that the client has not seen yet. Likewise, a Cua
+`bounded` capability manifest is deny-by-default and remains an optional defense-in-depth profile,
+not the default for version-tolerant discovery.
 
 Existing merge semantics remain authoritative:
 
@@ -175,8 +188,8 @@ selective Claude Code rollback. POSIX rows remain explicitly open.
 1. On an isolated Desktop 3P profile, create local Cua and Headroom entries with absolute commands.
 2. Run Desktop's Test this connection and direct MCP `initialize`/`tools/list` probes.
 3. Confirm Headroom receives the two privacy variables and exposes the three documented tools.
-4. Enumerate Cua tools and classify side-effecting versus read-only operations; define the minimal
-   `toolPolicy` without blanket approval.
+4. Enumerate the live Cua tools and record side-effecting versus read-only metadata; qualify a
+   version-tolerant `toolPolicy` that does not persist a version-specific tool inventory or count.
 5. Record Cua `connect --dry-run --json` behavior for absent, already-connected, and other-driver
    configurations. Verify no `--replace` occurs.
 6. Validate the journal strategy for MCP and skill links, including selective rollback with
@@ -208,15 +221,40 @@ POSIX gaps remain explicitly open until executed. Failure blocks S2/S3, not S1 r
   supplied the connection test.
 - Direct Cua MCP probe: initialize succeeded with protocol `2025-06-18`; `tools/list` returned 63
   tools. The Desktop qualification policy covered exactly those 63 tools: 21 `allow`, 35 `ask`,
-  and 7 `blocked`, with no missing or extra tool names.
+  and 7 `blocked`, with no missing or extra tool names. This exact map is qualification evidence for
+  Cua 0.73.7, not a static tool inventory or a template that S2.2 may persist.
 - Direct Headroom MCP probe with both privacy variables set: initialize succeeded with protocol
   `2024-11-05`; `tools/list` returned exactly `headroom_compress`, `headroom_retrieve`, and
   `headroom_stats`. The Desktop profile exposed the same three tools.
-- The qualified Cua policy allows observational reads, requires approval for interaction and
-  privacy-sensitive reads such as `clipboard_read` and `get_desktop_state`, and blocks destructive
+- The qualified Cua policy allowed observational reads, required approval for interaction and
+  privacy-sensitive reads such as `clipboard_read` and `get_desktop_state`, and blocked destructive
   or configuration operations. No blanket approval was used. `page` remained explicitly allowed in
   the qualification policy despite the server not marking it read-only; S2.2 must resolve this
-  mismatch from the observed contract before adopting the policy.
+  mismatch before adopting any exact-name exception.
+
+#### S0.3 Cua tool-discovery follow-up (2026-12-12)
+
+A second live probe against the locally installed Cua Driver 0.73.7 confirmed the discovery and
+policy assumptions that S2.2 must implement:
+
+- A real STDIO session completed MCP `initialize` with protocol `2025-06-18` and returned 63 tools
+  from `tools/list`. `cua-driver list-tools` returned the same 63 names, with no CLI-only or
+  MCP-only difference.
+- The live tool metadata contained 22 tools with `readOnlyHint=true`, 41 with the hint false or
+  absent, and 19 with `destructiveHint=true`. The `page` tool described itself as read-only but
+  advertised `readOnlyHint=false`; annotations therefore cannot be treated as an authorization
+  decision.
+- The Cua documentation explicitly records that `tools/list` can grow after an upgrade and that
+  client allowlists and tool-count checks must accept the new name. This confirms that a persisted
+  63-name map or count would become stale.
+- S2.2 must use the version-tolerant `toolPolicy` contract in §1.2. The client/agent discovers the
+  live catalog; ModelGlot writes only the stable registration and approval policy and never guesses
+  tool names or commands.
+
+Sources: <https://cua.ai/docs/cua-driver/guides/operate>,
+<https://cua.ai/docs/cua-driver/guides/permissions>,
+<https://cua.ai/docs/cua-driver/reference/mcp-tools>, and
+<https://claude.com/docs/third-party/claude-desktop/configuration#managedmcpservers>.
 
 **Cua dry-run and conflict behavior.**
 
@@ -381,6 +419,11 @@ other profile mutation.
 
 ### S2.2 — Enable/Disable actions and persistent opt-out
 
+Status: open; implementation contract revised 2026-12-12. The live Cua 0.73.7 MCP probe established
+that tool discovery is runtime-owned and that the Desktop policy must be version-tolerant. The
+implementation, focused tests, E2E coverage, and live qualification required below are not yet
+complete, so this step must not be reported as implemented from the planning evidence alone.
+
 **PR title:** `minor: Manage local connectors in the Desktop profile`
 
 **Changes.**
@@ -391,16 +434,38 @@ other profile mutation.
 - Disable removes only the selected ModelGlot-owned local entry. Other connectors and unknown fields
   remain untouched.
 - Expose `missing` when a configured executable disappears; preserve the entry for user decision.
-- Add conservative Cua tool policy based on the S0.3 evidence.
+- Add the version-tolerant Cua `toolPolicy` from §1.2. The baseline is `"*": "ask"`; do not embed a
+  static list of the 63 tools observed in S0.3, a tool-count assertion, or guessed tool commands.
+- Treat MCP discovery as client/agent-owned: the Desktop connection enumerates the current tool
+  names and schemas through `initialize`/`tools/list`. ModelGlot may perform a bounded validation
+  probe only during an explicit Enable or Refresh, but it must not persist that response as an
+  authoritative catalog or use it to silently expand authorization.
+- Do not automatically allow a tool because its live metadata says `readOnlyHint=true`. Exact
+  `allow` or `blocked` exceptions require a separate reviewed allowlist and focused tests. `page`
+  must not be auto-allowed: it advertised `readOnlyHint=false` despite its read-only description.
+- Preserve a future tool as discoverable but approval-gated. After a Cua update, the client must
+  restart/reconnect before it relies on the newly advertised tool surface.
 
 **Tests.**
 
 - API/runtime tests for Enable, repeated Enable, Refresh, Disable, opt-out persistence, conflicts,
   drift, missing binary, and no implicit installation.
-- E2E for selecting, saving, refreshing, and disabling each local connector independently.
+- Assert that the Cua entry uses the wildcard approval policy and contains no exhaustive tool-name
+  map, fixed tool count, or tool command list.
+- Fixture an unknown future tool and prove that it inherits `ask`; prove that a changed tool count
+  or schema does not invalidate ownership or require a ModelGlot template update.
+- Prove that `page` is not auto-allowed and that annotation metadata alone never changes the
+  authorization decision.
+- Exercise a bounded MCP `initialize`/`tools/list` validation failure without a partial profile
+  mutation and with sanitized diagnostics.
+- E2E for selecting, saving, refreshing, and disabling each local connector independently; verify
+  that the Cua connector remains discoverable and approval-gated rather than relying on a frozen
+  63-tool inventory.
 
 **Acceptance.** The Desktop profile can be changed reversibly without altering remote connectors or
-user-owned entries.
+user-owned entries. The agent uses the live MCP catalog, a future Cua tool is visible but requires
+approval, and ModelGlot contains no static Cua tool inventory that can become stale after an
+update.
 
 ### S2.3 — Desktop live qualification and documentation
 
@@ -418,6 +483,10 @@ user-owned entries.
 - Execute S0.3 on the implemented path for Windows, macOS, and Linux where supported.
 - Verify Enable → restart → tool call → Disable → restart, then connect/disconnect/connect without
   duplicates.
+- Verify that the Desktop client discovers the current Cua catalog through live
+  `initialize`/`tools/list`, that the qualification evidence is not encoded as a fixed tool count,
+  and that a tool newly advertised by a Cua release remains visible and approval-gated after the
+  daemon and client are restarted/reconnected.
 - Verify organization allow/deny policies and that the inference gateway never proxies connector
   traffic or credentials.
 
@@ -441,7 +510,8 @@ OS/client rows remain open and prevent declaring full cross-platform completion.
 - Record `claude` in the existing optimizer `configured` record only after confirmed mutation; keep
   `already_connected` ownership external/reused.
 - Verify the resulting registration with read-only status and, on explicit validation, bounded MCP
-  initialize/tools-list.
+  initialize/tools-list. The live tool list is a validation result for the connected version, not a
+  persisted inventory; Claude Code must rediscover it after reconnecting to a Cua update.
 
 **Tests.**
 
@@ -575,6 +645,9 @@ serially before diagnosing a regression. POSIX smoke qualification must run on a
 - Record OS, Desktop/Claude Code versions, Cua/Headroom/RTK versions, and reload boundary.
 - Cover initialize/tools-list, real tool calls, repeated actions, restart, opt-out persistence,
   rollback, conflicts, organization policies, and privacy environment.
+- Cover discovery after a Cua version/tool-set change: reconnect or restart the client, confirm the
+  live catalog is rediscovered, and confirm a newly advertised tool remains approval-gated without
+  requiring a ModelGlot template update.
 - A skip or unavailable client is not a pass; unsupported rows remain open.
 
 **Acceptance.** Implementation, tests, docs, quality checks, and the supported live matrix are
@@ -647,6 +720,9 @@ These checks cover existing code and candidate dependencies, not the proposed im
   lifecycle tests.
 - Cua 0.73.0: `connect --client claude --dry-run --json` reported `already_connected`; `mcp` is the
   STDIO invocation; no `disconnect` or per-client `skills uninstall` command was found.
+- Cua 0.73.7 follow-up: live MCP `initialize`/`tools/list` and `cua-driver list-tools` exposed the
+  same 63 tool names; the set is release-dependent, so it is evidence rather than a persisted
+  catalog. See the S0.3 follow-up above.
 
 The S0.3 Windows live evidence is recorded in §Wave 0. Do not mark any later S-step complete from
 this evidence alone.

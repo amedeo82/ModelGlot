@@ -1,7 +1,7 @@
 # Claude Desktop connectors: analisi e decisioni consolidate
 
-Status: analisi consolidata il 2026-12-11; implementazione in corso, con S0.1–S0.3 qualificati su
-Windows e S1.1 implementato
+Status: analisi consolidata il 2026-12-12; implementazione in corso, con S0.1–S0.3 qualificati su
+Windows, S1.1–S2.1 implementati e contratto S2.2 aggiornato al discovery MCP live
 Baseline: commit `39aa261d`
 Piano operativo: [`claude-desktop-connectors-implementation-plan.md`](claude-desktop-connectors-implementation-plan.md)
 Audience: maintainers and contributors
@@ -144,6 +144,48 @@ Il comando è un path assoluto rilevato dal runtime, non un nome dipendente dal 
 Il merge continua a preservare entry e campi non posseduti da ModelGlot. Un array esistente, anche
 vuoto, conserva le scelte dell'utente.
 
+#### Discovery dei tool Cua e policy version-tolerant
+
+Il discovery dei tool è un contratto runtime, non una capability statica del repository. Il client
+MCP e l'agente enumerano nomi e schema correnti con `initialize`/`tools/list` quando si connettono
+o si riconnettono. Un aggiornamento di Cua può aggiungere o rimuovere tool; la documentazione Cua
+segnala esplicitamente che `tools/list` può crescere e che le allowlist dei client devono accettare
+il nuovo nome. Non è quindi corretto codificare nel profilo Desktop l'elenco dei tool osservati in
+una versione specifica, un conteggio fisso o comandi dedotti per inferenza.
+
+La policy di autorizzazione deve essere invece stabile e tollerante alle versioni. Il default
+scelto per S2.2 è:
+
+```json
+{
+  "toolPolicy": {
+    "*": "ask"
+  }
+}
+```
+
+Un tool introdotto da una release futura resta così visibile al client e all'agente, ma ogni
+chiamata richiede approvazione. Eccezioni esatte `allow` o `blocked` sono ammesse solo dopo
+revisione e test dedicati. Le annotations MCP (`readOnlyHint`, `destructiveHint`,
+`idempotentHint`) sono hint, non una garanzia di autorizzazione: nel probe live `page` si descrive
+come read-only ma pubblica `readOnlyHint=false`, quindi non può essere auto-autorizzato in base al
+solo metadata.
+
+La variante deny-by-default `"*": "blocked"` più un allowlist esatto è più restrittiva, ma nasconde
+i tool non ancora presenti nell'allowlist e contraddice il requisito di discovery dinamico. Una
+capability manifest Cua in modalità `bounded` è ugualmente deny-by-default e va considerata un
+profilo di hardening opzionale, non il default della discovery version-tolerant.
+
+Dopo un aggiornamento di Cua il daemon deve essere riavviato e il client riconnesso o riavviato
+prima di usare un tool appena pubblicato. ModelGlot può eseguire una probe MCP bounded durante
+Enable o Refresh espliciti per validare la connessione, ma non deve persistire la risposta come
+catalogo autorevole.
+
+Fonti: <https://cua.ai/docs/cua-driver/guides/operate>,
+<https://cua.ai/docs/cua-driver/guides/permissions>,
+<https://cua.ai/docs/cua-driver/reference/mcp-tools>, e
+<https://claude.com/docs/third-party/claude-desktop/configuration#managedmcpservers>.
+
 ### 6.3 Claude Code standalone
 
 Per Claude Code non viene introdotta una scrittura diretta parallela di `~/.claude.json`.
@@ -196,9 +238,17 @@ La qualificazione eseguita durante l'analisi ha prodotto questi risultati:
 
 | Componente | Pin nella baseline | Candidato | Esito |
 | --- | --- | --- | --- |
+| Cua Driver | `0.73.0` | `0.73.7` | Initialize `2025-06-18`; `tools/list` e `list-tools` concordi su 63 tool; 22 `readOnlyHint=true`, 41 false/missing, 19 `destructiveHint=true`; il set è release-dependent e non diventa un catalogo statico |
 | Headroom | `0.40.0` | `0.46.0` | Report JSON compatibile e sanitizzato; MCP initialize/tools-list valido; uninstall per agente presente |
 | RTK | `0.44.2` | `1.2.1` | Report summary/daily compatibile; `rtk verify` 151/151 su Windows |
 | RTK | `0.44.2` | `1.3.0` | Report compatibile, ma `rtk verify` fallisce 15 test CRLF su Windows con exit 1 |
+
+Il probe Cua 0.73.7 del 2026-12-12 conferma che il discovery live è la fonte di verità: la STDIO
+session e `cua-driver list-tools` restituiscono gli stessi 63 nomi senza differenze, ma la
+documentazione Cua avverte che l'insieme può cambiare dopo un aggiornamento. Il mismatch `page`
+(read-only descrittivo, `readOnlyHint=false`) dimostra inoltre che le annotations non possono
+determinare da sole una policy `allow`. S2.2 deve quindi applicare il contratto wildcard con
+default `ask` descritto in §6.2 e non riutilizzare la mappa esatta dei 63 tool qualificata in S0.3.
 
 I pin aggiornati in S0.2 sono **Headroom 0.46.0 + RTK 1.2.1**. Windows, parser, MCP e tutti i
 checksum/layout degli archivi sono verificati; il gate di esecuzione POSIX resta aperto e non viene
@@ -228,6 +278,8 @@ Playwright richiede una proposta separata.
 Il ripristino non è completo senza:
 
 - MCP `initialize` e `tools/list` reali per Cua e Headroom;
+- discovery del catalogo Cua corrente senza catalogo statico o conteggio fisso, inclusa la
+  qualificazione di un tool futuro visibile ma soggetto ad approvazione;
 - Desktop Enable → restart → uso strumento → Disable → restart;
 - Claude Code connect, chiamata MCP effettiva e disabilitazione selettiva;
 - doppia esecuzione idempotente senza duplicati;
