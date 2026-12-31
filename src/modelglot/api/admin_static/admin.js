@@ -69,6 +69,13 @@ const VIEW_GROUPS = [
     containerId: "view-integrations",
   },
   {
+    id: "connectors",
+    label: "Connectors",
+    title: "Connectors",
+    sections: [],
+    containerId: "connectorInventoryRoot",
+  },
+  {
     id: "token_optimization",
     label: "Token optimization",
     title: "Token optimization",
@@ -306,7 +313,7 @@ function setActiveView(viewId, { scroll = false } = {}) {
   document.querySelector(".app-shell").classList.toggle("session-active", sessionActive);
   document.querySelector(".main").classList.toggle("session-main", sessionActive);
   document.querySelector(".topbar").hidden = sessionActive;
-  document.querySelector(".action-bar").hidden = sessionActive || ["integrations", "token_optimization"].includes(activeView.id);
+  document.querySelector(".action-bar").hidden = sessionActive || ["integrations", "connectors", "token_optimization"].includes(activeView.id);
 
   document.querySelectorAll(".nav-link").forEach((link) => {
     const selected = link.dataset.view === activeView.id;
@@ -329,6 +336,7 @@ function setActiveView(viewId, { scroll = false } = {}) {
   }
   if (activeView.id === "code") window.CodeSessions.activate(window.location.pathname);
   else window.CodeSessions.deactivate();
+  void window.modelglotConnectors?.setActive(activeView.id === "connectors", api);
   void window.modelglotTokenOptimization?.setActive(activeView.id === "token_optimization", api);
   if (activeView.id === "integrations") {
     refreshClaudeIntegration();

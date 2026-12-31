@@ -271,25 +271,31 @@ async def test_available_components_use_fixed_argv_and_privacy_environment(
 
     payload = await service.detect()
 
-    assert [call["argv"] for call in calls] == [
-        [
-            str(cua_executable),
-            "connect",
-            "--client",
-            "claude",
-            "--dry-run",
-            "--json",
-        ],
-        [str(headroom_executable), "mcp", "status"],
+    assert len(calls) == 2
+    calls_by_executable = {call["argv"][0]: call for call in calls}
+    assert set(calls_by_executable) == {str(cua_executable), str(headroom_executable)}
+    assert calls_by_executable[str(cua_executable)]["argv"] == [
+        str(cua_executable),
+        "connect",
+        "--client",
+        "claude",
+        "--dry-run",
+        "--json",
+    ]
+    assert calls_by_executable[str(headroom_executable)]["argv"] == [
+        str(headroom_executable),
+        "mcp",
+        "status",
     ]
     assert all(call["timeout"] == 5.0 for call in calls)
     assert all(call["max_output_bytes"] == 256 * 1024 for call in calls)
     assert all("ANTHROPIC_AUTH_TOKEN" not in call["env"] for call in calls)
     assert all("AWS_SECRET_ACCESS_KEY" not in call["env"] for call in calls)
     assert all("CUA_PRIVATE_SETTING" not in call["env"] for call in calls)
-    assert "HEADROOM_BEACON" not in calls[0]["env"]
-    assert calls[1]["env"]["HEADROOM_BEACON"] == "off"
-    assert calls[1]["env"]["HEADROOM_OFFLINE"] == "1"
+    assert "HEADROOM_BEACON" not in calls_by_executable[str(cua_executable)]["env"]
+    headroom_env = calls_by_executable[str(headroom_executable)]["env"]
+    assert headroom_env["HEADROOM_BEACON"] == "off"
+    assert headroom_env["HEADROOM_OFFLINE"] == "1"
     assert _target(payload, "cua-driver", "claude_code")["state"] == "available"
     assert _target(payload, "headroom", "claude_code")["state"] == "available"
     assert str(tmp_path) not in json.dumps(payload)

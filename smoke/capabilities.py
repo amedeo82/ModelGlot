@@ -757,6 +757,21 @@ CAPABILITY_CONTRACTS: tuple[CapabilityContract, ...] = (
         ),
     ),
     CapabilityContract(
+        "api_compatibility",
+        "connector_inventory_admin",
+        "connector_inventory_admin",
+        "modelglot.runtime.connector_detection and modelglot.api.admin_routes",
+        "Immutable connector catalog, component ownership, target configuration, and bounded vendor probes",
+        "Loopback no-store inventory and read-only Admin cards without executable paths, commands, environment values, or journals",
+        "Detection failures remain sanitized and no inventory read mutates client configuration",
+        (
+            "tests/config/test_connector_catalog.py",
+            "tests/runtime/test_connector_service.py",
+            "tests/api/test_connector_inventory_admin.py",
+            "e2e/test_connector_inventory_admin.py",
+        ),
+    ),
+    CapabilityContract(
         "extensibility",
         "provider_platform_abcs",
         "extensible_provider_platform_abcs",

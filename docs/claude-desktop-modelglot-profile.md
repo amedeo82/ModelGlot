@@ -157,6 +157,24 @@ scelta esplicita anche dopo un riavvio. Per eliminare i token del dispositivo us
 il Disconnect del connettore in Claude
 Desktop; consenso Entra e autorizzazioni Composio restano gestiti dai rispettivi account.
 
+#### Rilevamento in sola lettura dei connettori
+
+La vista **Admin UI → Connectors** mostra l'inventario rilevato, raggruppando
+**Connectors** e **Token optimization**. Per Composio, Microsoft 365, Cua Driver,
+Headroom e RTK riporta disponibilità, proprietà, versione installata e supportata e
+configurazione per ciascun client supportato.
+
+Il rilevamento non installa, aggiorna, configura, abilita, disabilita o rimuove
+componenti e connettori. Non avvia i server MCP e non modifica il profilo Desktop 3P.
+L'inventario espone soltanto stati e messaggi sicuri: non contiene percorsi degli
+eseguibili, argomenti, variabili d'ambiente, token OAuth o posizioni dei journal.
+L'API è accessibile soltanto da loopback e le risposte usano `Cache-Control: no-store`.
+
+Le etichette **Recommended**, **External**, **Managed**, **Configured**, **Missing** e
+**Error** sono visualizzate solo quando il modello di lettura le supporta. RTK resta
+un ottimizzatore di comandi e non viene presentato come un connettore MCP. Le azioni
+esistenti del profilo Desktop e il dashboard dei risparmi restano in pagine separate.
+
 #### Percorso separato per Claude Code da terminale
 
 Per Claude Code da terminale Composio documenta anche il percorso CLI/plugin, che non
