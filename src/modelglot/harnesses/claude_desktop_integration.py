@@ -42,7 +42,19 @@ _MANAGED_MCP_NAMES = (
 )
 _COMPOSIO_URL = "https://connect.composio.dev/mcp"
 _MICROSOFT_REMOTE_URL = "https://microsoft365.mcp.claude.com/mcp"
-_CUA_DRIVER_TOOL_POLICY: JsonObject = {"*": "ask"}
+_CUA_DRIVER_TOOL_POLICY: JsonObject = {
+    "*": "ask",
+    "check_for_update": "allow",
+    "health_report": "allow",
+    "check_permissions": "allow",
+    "get_config": "allow",
+    "get_screen_size": "allow",
+    "get_cursor_position": "allow",
+    "get_session": "allow",
+    "list_sessions": "allow",
+    "get_recording_state": "allow",
+    "get_agent_cursor_state": "allow",
+}
 
 
 @dataclass(frozen=True)

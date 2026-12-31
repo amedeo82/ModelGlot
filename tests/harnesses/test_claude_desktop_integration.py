@@ -420,7 +420,19 @@ def cua_entry(command: Path) -> JsonObject:
         "transport": "stdio",
         "command": str(command.absolute()),
         "args": ["mcp"],
-        "toolPolicy": {"*": "ask"},
+        "toolPolicy": {
+            "*": "ask",
+            "check_for_update": "allow",
+            "health_report": "allow",
+            "check_permissions": "allow",
+            "get_config": "allow",
+            "get_screen_size": "allow",
+            "get_cursor_position": "allow",
+            "get_session": "allow",
+            "list_sessions": "allow",
+            "get_recording_state": "allow",
+            "get_agent_cursor_state": "allow",
+        },
     }
 
 
@@ -488,9 +500,34 @@ def test_cua_policy_is_wildcard_approval_only_and_future_tools_ask(
     )
     policy = object_payload(entry["toolPolicy"])
 
-    assert policy == {"*": "ask"}
+    assert policy == {
+        "*": "ask",
+        "check_for_update": "allow",
+        "health_report": "allow",
+        "check_permissions": "allow",
+        "get_config": "allow",
+        "get_screen_size": "allow",
+        "get_cursor_position": "allow",
+        "get_session": "allow",
+        "list_sessions": "allow",
+        "get_recording_state": "allow",
+        "get_agent_cursor_state": "allow",
+    }
     assert "page" not in policy
     assert "future-tool" not in policy
+    assert set(policy) - {"*"} == {
+        "check_for_update",
+        "health_report",
+        "check_permissions",
+        "get_config",
+        "get_screen_size",
+        "get_cursor_position",
+        "get_session",
+        "list_sessions",
+        "get_recording_state",
+        "get_agent_cursor_state",
+    }
+    assert set(policy.values()) - {"ask", "allow"} == set()
     assert policy.get("future-tool", policy["*"]) == "ask"
     assert "toolCount" not in entry
     assert "tools" not in entry

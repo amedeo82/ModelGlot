@@ -86,6 +86,17 @@ not the discovery contract because it hides tools that the client has not seen y
 `bounded` capability manifest is deny-by-default and remains an optional defense-in-depth profile,
 not the default for version-tolerant discovery.
 
+The reviewed exact-name `allow` exceptions are limited to Cua's read-only maintenance and state
+query tools: `check_for_update`, `health_report`, `check_permissions`, `get_config`,
+`get_screen_size`, `get_cursor_position`, `get_session`, `list_sessions`, `get_recording_state`,
+and `get_agent_cursor_state`. Rationale: none of them drives the computer, captures screen or
+window content, reads or writes the clipboard, mutates configuration or sessions, or touches the
+network beyond Cua's own update channel check. Renamed or removed tools silently fall back to
+`"*": "ask"`, and any tool outside the list — including every action tool, screenshot read, and
+clipboard read, plus all tools introduced by future Cua releases — keeps asking. Extending the
+list requires updating this paragraph, the harness template, and the focused policy tests in the
+same change.
+
 Existing merge semantics remain authoritative:
 
 - unknown profile fields and non-ModelGlot entries survive;
@@ -424,7 +435,8 @@ Admin offers explicit local connector Enable/Disable and Refresh actions, preser
 opt-out, missing executables, and verbatim remote/user-owned entries on local-only saves, reports
 drifted ModelGlot entries without rewriting them, validates MCP initialization and tool discovery
 only during explicit Enable/Refresh without persisting the live catalog, writes the
-version-tolerant Cua `{"*": "ask"}` policy, and keeps startup refresh free of MCP probes. Runtime,
+version-tolerant Cua `toolPolicy` (`"*": "ask"` baseline plus the reviewed read-only maintenance
+allowlist from §1.2), and keeps startup refresh free of MCP probes. Runtime,
 API, browser, and E2E coverage plus the complete local CI sequence pass; the POSIX and Desktop
 live matrices below remain separate gates.
 
@@ -438,7 +450,8 @@ live matrices below remain separate gates.
 - Disable removes only the selected ModelGlot-owned local entry. Other connectors and unknown fields
   remain untouched.
 - Expose `missing` when a configured executable disappears; preserve the entry for user decision.
-- Add the version-tolerant Cua `toolPolicy` from §1.2. The baseline is `"*": "ask"`; do not embed a
+- Add the version-tolerant Cua `toolPolicy` from §1.2. The baseline is `"*": "ask"` with the
+  reviewed read-only maintenance allowlist as the only exact `allow` exceptions; do not embed a
   static list of the 63 tools observed in S0.3, a tool-count assertion, or guessed tool commands.
 - Treat MCP discovery as client/agent-owned: the Desktop connection enumerates the current tool
   names and schemas through `initialize`/`tools/list`. ModelGlot may perform a bounded validation
