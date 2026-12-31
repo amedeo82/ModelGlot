@@ -74,7 +74,7 @@ def _configure(
 
 SPEC = HarnessSpec(
     binary_name=CLAUDE_BINARY_NAME,
-    display_name="Claude Code",
+    display_name="Claude Code CLI",
     install_hint="Install Claude Code with: npm install -g @anthropic-ai/claude-code",
     configure=_configure,
 )

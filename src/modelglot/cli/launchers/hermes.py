@@ -71,7 +71,7 @@ def _configure(
 
 SPEC = HarnessSpec(
     binary_name="hermes",
-    display_name="Hermes Agent",
+    display_name="Hermes Agent CLI",
     install_hint=_INSTALL_HINT,
     configure=_configure,
     catalog_view="responses",

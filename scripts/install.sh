@@ -45,7 +45,7 @@ UI_METADATA_1="AGPL-3.0"
 UI_METADATA_2="Python 3.14"
 UI_METADATA_3="12 harnesses"
 UI_URL="https://github.com/amedeo82/ModelGlot"
-WIZARD_AGENT_LIST="claude|Claude Code|modelglot-claude||;codex|Codex|modelglot-codex||;pi|Pi|modelglot-pi||;opencode|OpenCode|modelglot-opencode||;cline|Cline CLI|modelglot-cline|richiede npm|richiede npm;hermes|Hermes Agent|modelglot-hermes||;dsh|DeepSeek Harness|modelglot-dsh|richiede Node >= 22.19|Node >= 22.19;grok|Grok Build|modelglot-grok||;muse|Muse Code|modelglot-muse|solo macOS/Linux/WSL|macOS/Linux;aider|Aider|modelglot-aider||;agy|Antigravity CLI|modelglot-agy|richiede CLI >= 1.5.9|CLI >= 1.5.9"
+WIZARD_AGENT_LIST="claude|Claude Code CLI|modelglot-claude||;codex|Codex CLI|modelglot-codex||;pi|Pi CLI|modelglot-pi||;opencode|OpenCode CLI|modelglot-opencode||;cline|Cline CLI|modelglot-cline|richiede npm|richiede npm;hermes|Hermes Agent CLI|modelglot-hermes||;dsh|DeepSeek Harness CLI|modelglot-dsh|richiede Node >= 22.19|Node >= 22.19;grok|Grok Build TUI|modelglot-grok||;muse|Muse Code CLI|modelglot-muse|solo macOS/Linux/WSL|macOS/Linux;aider|Aider|modelglot-aider||;agy|Antigravity CLI|modelglot-agy|richiede CLI >= 1.5.9|CLI >= 1.5.9"
 
 dry_run=0
 update_only=0
@@ -715,22 +715,22 @@ choose_coding_agents() {
             wizard_select_coding_agents
             break
         fi
-        if select_coding_agent claude "Claude Code" modelglot-claude; then
+        if select_coding_agent claude "Claude Code CLI" modelglot-claude; then
             install_claude=1
         else
             install_claude=0
         fi
-        if select_coding_agent codex Codex modelglot-codex; then
+        if select_coding_agent codex "Codex CLI" modelglot-codex; then
             install_codex=1
         else
             install_codex=0
         fi
-        if select_coding_agent pi Pi modelglot-pi; then
+        if select_coding_agent pi "Pi CLI" modelglot-pi; then
             install_pi=1
         else
             install_pi=0
         fi
-        if select_coding_agent opencode OpenCode modelglot-opencode; then
+        if select_coding_agent opencode "OpenCode CLI" modelglot-opencode; then
             install_opencode=1
         else
             install_opencode=0
@@ -742,25 +742,25 @@ choose_coding_agents() {
             install_cline=0
         fi
 
-        if select_coding_agent hermes "Hermes Agent" modelglot-hermes; then
+        if select_coding_agent hermes "Hermes Agent CLI" modelglot-hermes; then
             install_hermes=1
         else
             install_hermes=0
         fi
 
-        if select_coding_agent dsh "DeepSeek Harness" modelglot-dsh; then
+        if select_coding_agent dsh "DeepSeek Harness CLI" modelglot-dsh; then
             install_dsh=1
         else
             install_dsh=0
         fi
 
-        if select_coding_agent grok "Grok Build" modelglot-grok; then
+        if select_coding_agent grok "Grok Build TUI" modelglot-grok; then
             install_grok=1
         else
             install_grok=0
         fi
 
-        if select_coding_agent muse "Muse Code" modelglot-muse; then
+        if select_coding_agent muse "Muse Code CLI" modelglot-muse; then
             install_muse=1
         else
             install_muse=0
@@ -1682,7 +1682,7 @@ ensure_opencode() {
     opencode_path=${original_opencode_path:-$(command -v opencode || true)}
     if [ "$dry_run" -eq 1 ]; then
         print_command opencode --version
-        printf 'Install stable OpenCode 2 if absent; retain stable v2.\n'
+        printf 'Install stable OpenCode CLI version 2 if absent; retain stable v2.\n'
         printf 'For v1 below 1.19.0: discover latest stable v1 and run opencode upgrade <latest-v1>, then verify.\n'
         printf 'For remaining stable v1 at or above 1.19.0: run opencode upgrade --major, then verify stable v2.\n'
         printf 'Check and back up the recognized old OpenCode RTK plugin if present.\n'
@@ -1704,7 +1704,7 @@ ensure_opencode() {
         opencode_installed=$(opencode_version "$opencode_native") || fail "Could not verify installed OpenCode at $opencode_native."
         case "$opencode_installed" in
             2.*) ;;
-            *) fail "The OpenCode installer did not install stable OpenCode 2. See https://opencode.ai/v2/docs/" ;;
+            *) fail "The OpenCode installer did not install stable OpenCode CLI version 2. See https://opencode.ai/v2/docs/" ;;
         esac
         record_install_component opencode modelglot-managed vendor-installer delete-path "$HOME/.opencode/bin"
         record_install_component opencode modelglot-managed vendor-installer path-entry "$HOME/.opencode/bin"
@@ -1737,7 +1737,7 @@ ensure_opencode() {
     opencode_current=$(opencode_version "$opencode_path") || fail "Could not verify OpenCode at $opencode_path."
     case "$opencode_current" in
         2.*) printf 'Verified OpenCode %s at %s.\n' "$opencode_current" "$opencode_path" ;;
-        *) fail "OpenCode at $opencode_path is not stable OpenCode 2 (found '$opencode_current'). Correct PATH or finish the official upgrade manually, then rerun the installer." ;;
+        *) fail "OpenCode CLI at $opencode_path is not version 2 (found '$opencode_current'). Correct PATH or finish the official upgrade manually, then rerun the installer." ;;
     esac
     if [ -n "$opencode_plugin" ]; then
         opencode_plugin=$(opencode_rtk_plugin) || return $?
@@ -1745,7 +1745,7 @@ ensure_opencode() {
         assert_no_opencode_processes_running
         opencode_backup=$(mktemp "$HOME/.config/opencode/rtk-v1-XXXXXX") || fail "Could not create an RTK plugin backup."
         if mv "$opencode_plugin" "$opencode_backup"; then
-            printf 'OpenCode 2 RTK support is unavailable; the old plugin was saved at %s.\n' "$opencode_backup"
+            printf 'OpenCode CLI version 2 RTK support is unavailable; the old plugin was saved at %s.\n' "$opencode_backup"
         else
             rm -f "$opencode_backup"
             fail "Could not disable the old RTK plugin at $opencode_plugin."
@@ -2492,31 +2492,31 @@ show_installer_next_steps() {
         printf '\nModelGlot is installed and verified. Start the proxy with: modelglot-server\n'
     fi
     if [ "$install_claude" -eq 1 ]; then
-        printf 'Run Claude Code with: modelglot-claude\n'
+        printf 'Run Claude Code CLI with: modelglot-claude\n'
     fi
     if [ "$install_codex" -eq 1 ]; then
-        printf 'Run Codex with: modelglot-codex\n'
+        printf 'Run Codex CLI with: modelglot-codex\n'
     fi
     if [ "$pi_available" -eq 1 ]; then
-        printf 'Run Pi with: modelglot-pi\n'
+        printf 'Run Pi CLI with: modelglot-pi\n'
     fi
     if [ "$install_opencode" -eq 1 ]; then
-        printf 'Run OpenCode with: modelglot-opencode\n'
+        printf 'Run OpenCode CLI with: modelglot-opencode\n'
     fi
     if [ "$install_cline" -eq 1 ]; then
-        printf 'Run Cline with: modelglot-cline\n'
+        printf 'Run Cline CLI with: modelglot-cline\n'
     fi
     if [ "$install_hermes" -eq 1 ]; then
-        printf 'Run Hermes Agent with: modelglot-hermes\n'
+        printf 'Run Hermes Agent CLI with: modelglot-hermes\n'
     fi
     if [ "$install_dsh" -eq 1 ]; then
-        printf 'Run DeepSeek Harness with: modelglot-dsh\n'
+        printf 'Run DeepSeek Harness CLI with: modelglot-dsh\n'
     fi
     if [ "$install_grok" -eq 1 ]; then
-        printf 'Run Grok Build with: modelglot-grok\n'
+        printf 'Run Grok Build TUI with: modelglot-grok\n'
     fi
     if [ "$install_muse" -eq 1 ]; then
-        printf 'Run Muse Code with: modelglot-muse\n'
+        printf 'Run Muse Code CLI with: modelglot-muse\n'
     fi
     if [ "$install_aider" -eq 1 ]; then
         printf 'Run Aider with: modelglot-aider\n'
@@ -2730,15 +2730,15 @@ ModelGlot verification
 "
 else
 pending_steps=$(
-    [ "$install_claude" -eq 0 ] || printf 'Claude Code\n'
-    [ "$install_codex" -eq 0 ] || printf 'Codex\n'
-    [ "$install_pi" -eq 0 ] || printf 'Pi\n'
-    [ "$install_opencode" -eq 0 ] || printf 'OpenCode\n'
-    [ "$install_cline" -eq 0 ] || printf 'Cline\n'
-    [ "$install_hermes" -eq 0 ] || printf 'Hermes\n'
-    [ "$install_dsh" -eq 0 ] || printf 'DeepSeek Harness\n'
-    [ "$install_grok" -eq 0 ] || printf 'Grok\n'
-    [ "$install_muse" -eq 0 ] || printf 'Muse\n'
+    [ "$install_claude" -eq 0 ] || printf 'Claude Code CLI\n'
+    [ "$install_codex" -eq 0 ] || printf 'Codex CLI\n'
+    [ "$install_pi" -eq 0 ] || printf 'Pi CLI\n'
+    [ "$install_opencode" -eq 0 ] || printf 'OpenCode CLI\n'
+    [ "$install_cline" -eq 0 ] || printf 'Cline CLI\n'
+    [ "$install_hermes" -eq 0 ] || printf 'Hermes Agent CLI\n'
+    [ "$install_dsh" -eq 0 ] || printf 'DeepSeek Harness CLI\n'
+    [ "$install_grok" -eq 0 ] || printf 'Grok Build TUI\n'
+    [ "$install_muse" -eq 0 ] || printf 'Muse Code CLI\n'
     [ "$install_aider" -eq 0 ] || printf 'Aider\n'
     [ "$install_agy" -eq 0 ] || printf 'Antigravity CLI\n'
 )

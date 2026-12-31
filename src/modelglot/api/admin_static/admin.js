@@ -2056,9 +2056,9 @@ function refreshIntegrationUpdates(previous, current) {
     ["vscode-chat", vscodeChatIntegration, refreshVSCodeChatIntegration, "vscodeChatIntegrationMessage", "Models updated in VS Code."],
     ["claude-vscode", claudeIntegration, refreshClaudeIntegration, "claudeIntegrationMessage", "Settings updated. Reload VS Code."],
     ["jetbrains-acp", jetBrainsIntegration, refreshJetBrainsIntegration, "jetBrainsIntegrationMessage", "Settings updated. Reopen JetBrains and start a new chat."],
-    ["codex", codexIntegration, refreshCodexIntegration, "codexIntegrationMessage", "Settings updated. Restart Codex or ChatGPT Desktop."],
+    ["codex", codexIntegration, refreshCodexIntegration, "codexIntegrationMessage", "Settings updated. Restart Codex CLI or ChatGPT desktop app."],
     ["claude-desktop", claudeDesktopIntegration, refreshClaudeDesktopIntegration, "claudeDesktopIntegrationMessage", "Settings updated. Reopen Claude Desktop."],
-    ["dsh-desktop", dshDesktopIntegration, refreshDshDesktopIntegration, "dshDesktopIntegrationMessage", "DSH Desktop configuration updated."],
+    ["dsh-desktop", dshDesktopIntegration, refreshDshDesktopIntegration, "dshDesktopIntegrationMessage", "DeepSeek Harness Desktop configuration updated."],
   ]) {
     const phase = current?.[id]?.state;
     // Successful actions clear update metadata, not the last observed state.
@@ -2250,7 +2250,7 @@ byId("confirmVSCodeChatIntegration").addEventListener("click", async () => {
     vscodeChatIntegrationDialog.close();
     integrationMessage("vscodeChatIntegrationMessage", disconnect
       ? "Settings removed. Reload VS Code to disconnect."
-      : "Models saved. Select an ModelGlot model in VS Code Chat. Reload VS Code if needed.");
+      : "Models saved. Select a ModelGlot model in VS Code Chat. Reload VS Code if needed.");
   } catch (error) {
     integrationMessage("vscodeChatIntegrationDialogMessage", error.message, true);
     integrationMessage("vscodeChatIntegrationMessage", error.message, true);
@@ -2293,8 +2293,8 @@ function renderCodexIntegration() {
   byId("openCodexIntegration").className = connected && !busy ? "danger-button" : "primary-button";
   byId("confirmCodexIntegration").className = connected ? "danger-button" : "primary-button";
   byId("codexIntegrationDescription").textContent = connected
-    ? "Remove ModelGlot's local Codex configuration from Codex CLI, the VS Code extension, and ChatGPT Desktop. Other settings stay unchanged."
-    : "Configure the local Codex workspace in Codex CLI, the VS Code extension, and ChatGPT Desktop to use ModelGlot. Your selected model stays unchanged. Chat and cloud features stay on OpenAI services.";
+    ? "Remove ModelGlot's local Codex configuration from Codex CLI, the Codex IDE extension, and ChatGPT desktop app. Other settings stay unchanged."
+    : "Configure the local Codex workspace in Codex CLI, the Codex IDE extension, and ChatGPT desktop app to use ModelGlot. Your selected model stays unchanged. Chat and cloud features stay on OpenAI services.";
   const files = byId("codexIntegrationFiles");
   files.replaceChildren();
   if (paths) {
@@ -2363,8 +2363,8 @@ byId("confirmCodexIntegration").addEventListener("click", async () => {
     codexIntegrationDialog.close();
     const warnings = result.warnings?.length ? ` ${result.warnings.join(" ")}` : "";
     codexIntegration.notice = disconnect
-      ? `Settings removed. Restart Codex or ChatGPT Desktop to disconnect.${warnings}`
-      : `Settings saved. Restart Codex or ChatGPT Desktop and select an ModelGlot model.${warnings}`;
+      ? `Settings removed. Restart Codex CLI or ChatGPT desktop app to disconnect.${warnings}`
+      : `Settings saved. Restart Codex CLI or ChatGPT desktop app and select a ModelGlot model.${warnings}`;
     integrationMessage("codexIntegrationMessage", codexIntegration.notice);
   } catch (error) {
     integrationMessage("codexIntegrationDialogMessage", error.message, true);
@@ -2399,8 +2399,8 @@ function renderJetBrainsIntegration() {
   byId("openJetBrainsIntegration").className = connected && !busy ? "danger-button" : "primary-button";
   byId("confirmJetBrainsIntegration").className = connected ? "danger-button" : "primary-button";
   byId("jetBrainsIntegrationDescription").textContent = connected
-    ? "Remove the Claude Code (ModelGlot) agent, including its custom settings. Finish any configuration edits first."
-    : "Add Claude Code (ModelGlot) using JetBrains' installed Claude Agent. Start that agent once before connecting, and finish any configuration edits.";
+    ? "Remove the Claude Agent (ModelGlot) entry, including its custom settings. Finish any configuration edits first."
+    : "Add Claude Agent (ModelGlot) using JetBrains' installed Claude Agent. Start that agent once before connecting, and finish any configuration edits.";
   const files = byId("jetBrainsIntegrationFiles");
   files.replaceChildren();
   if (paths) {
@@ -2461,7 +2461,7 @@ byId("confirmJetBrainsIntegration").addEventListener("click", async () => {
     jetBrainsIntegrationDialog.close();
     integrationMessage("jetBrainsIntegrationMessage", disconnect
       ? "Agent removed. Reopen JetBrains to disconnect."
-      : "Settings saved. Reopen JetBrains, select Claude Code (ModelGlot), and start a new chat.");
+      : "Settings saved. Reopen JetBrains, select Claude Agent (ModelGlot), and start a new chat.");
   } catch (error) {
     integrationMessage("jetBrainsIntegrationDialogMessage", error.message, true);
     integrationMessage("jetBrainsIntegrationMessage", error.message, true);
@@ -2767,8 +2767,8 @@ function renderDshDesktopIntegration() {
   byId("openDshDesktopIntegration").className = connected && !busy ? "danger-button" : "primary-button";
   byId("confirmDshDesktopIntegration").className = connected ? "danger-button" : "primary-button";
   byId("dshDesktopIntegrationDescription").textContent = connected
-    ? "Remove ModelGlot's Desktop connection. Existing ModelGlot sessions need another model selected to continue."
-    : "Install and open DSH Desktop once, then connect ModelGlot as the default for new sessions.";
+    ? "Remove ModelGlot's DeepSeek Harness Desktop connection. Existing ModelGlot sessions need another model selected to continue."
+      : "Install and open DeepSeek Harness Desktop once, then connect ModelGlot as the default for new sessions.";
   const files = byId("dshDesktopIntegrationFiles");
   files.replaceChildren();
   if (paths) {
@@ -2828,8 +2828,8 @@ byId("confirmDshDesktopIntegration").addEventListener("click", async () => {
     applyDshDesktopStatus(result);
     dshDesktopIntegrationDialog.close();
     integrationMessage("dshDesktopIntegrationMessage", result.connected
-      ? "Connected. New DSH sessions use ModelGlot. Reopen DSH if it does not reload the changes."
-      : "DSH Desktop is disconnected. Select another model in existing DSH sessions.");
+      ? "Connected. New DeepSeek Harness sessions use ModelGlot. Reopen DeepSeek Harness Desktop if it does not reload the changes."
+      : "DeepSeek Harness Desktop is disconnected. Select another model in existing sessions.");
   } catch (error) {
     if (!current()) return;
     try {

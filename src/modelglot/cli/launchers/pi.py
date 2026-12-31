@@ -55,7 +55,7 @@ def _configure(
 
 SPEC = HarnessSpec(
     binary_name="pi",
-    display_name="Pi",
+    display_name="Pi CLI",
     install_hint=pi_install_hint(),
     configure=_configure,
     compatibility_check=NativeCheck(

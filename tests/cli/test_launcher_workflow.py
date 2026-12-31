@@ -10,7 +10,21 @@ from urllib.error import URLError
 import pytest
 
 from modelglot.application.model_catalog import CatalogModel
+from modelglot.cli.launchers import (
+    agy,
+    aider,
+    claude,
+    cline,
+    codex,
+    dsh,
+    grok,
+    hermes,
+    muse,
+    opencode,
+    pi,
+)
 from modelglot.cli.launchers.aider_config import build_aider_config
+from modelglot.cli.launchers.runner import HarnessSpec
 from modelglot.config.paths import codex_model_catalog_path
 from modelglot.core.json_types import load_json_value
 from tests.cli.conftest import LaunchCapture
@@ -34,6 +48,25 @@ HARNESSES = (
     "agy",
     "aider",
 )
+
+SURFACE_NAMES: tuple[tuple[HarnessSpec, str], ...] = (
+    (claude.SPEC, "Claude Code CLI"),
+    (codex.SPEC, "Codex CLI"),
+    (pi.SPEC, "Pi CLI"),
+    (opencode.SPEC, "OpenCode CLI"),
+    (cline.SPEC, "Cline CLI"),
+    (hermes.SPEC, "Hermes Agent CLI"),
+    (dsh.SPEC, "DeepSeek Harness CLI"),
+    (grok.SPEC, "Grok Build TUI"),
+    (muse.SPEC, "Muse Code CLI"),
+    (agy.SPEC, "Antigravity CLI"),
+    (aider.SPEC, "Aider"),
+)
+
+
+def test_launcher_display_names_identify_the_started_surface() -> None:
+    for spec, expected in SURFACE_NAMES:
+        assert spec.display_name == expected
 
 
 def launcher(name: str) -> Callable[[list[str]], None]:

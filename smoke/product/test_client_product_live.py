@@ -1599,7 +1599,7 @@ def _wait_for_web_root(
             last_error = f"{type(exc).__name__}: {exc}"
         time.sleep(0.25)
     raise AssertionError(
-        "DeepSeek Harness Web did not become ready. "
+        "DeepSeek Harness CLI did not become ready. "
         f"exit={process.poll()!r} last_error={last_error!r}"
     )
 

@@ -1363,7 +1363,7 @@ external enrichment remains disabled after every outstanding task completes.
 
 - Run focused source/cache/application/Admin/runtime suites and the complete local CI sequence.
 - Reuse the same reviewed fixture bundle and expected identities in Wave 5's cross-harness contract
-  tests, the Claude Terminal live discovery test, and Codex CLI/IDE/ChatGPT Desktop validation.
+  tests, the Claude Terminal live discovery test, and Codex CLI/Codex IDE extension/ChatGPT desktop app validation.
 - Cover cold/warm/legacy cache, offline, stale cache, source A/B/none races, missing canonical IDs,
   explicit aliases, provider/catalog conflicts, and no-op refreshes.
 - Update the Admin analysis, model-display analysis, README, and linked client plans in the same

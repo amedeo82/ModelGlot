@@ -73,8 +73,8 @@
     command_optimizer: "Command optimizer",
   };
   const TARGET_LABELS = {
-    claude_desktop_3p: "Claude Desktop 3P",
-    claude_code: "Claude Code",
+    claude_desktop_3p: "Claude Desktop",
+    claude_code: "Claude Code CLI",
   };
   const INVALID_REPORT = "Invalid connector inventory";
   const byId = (id) => document.getElementById(id);

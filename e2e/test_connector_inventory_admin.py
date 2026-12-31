@@ -198,6 +198,8 @@ def test_connector_inventory_shows_real_states_without_mutation_actions(
     expect(cua).to_contain_text("Managed")
     expect(cua).to_contain_text("Configured")
     expect(cua.locator(".connector-inventory-icon")).to_be_visible()
+    expect(cua).to_contain_text("Claude Desktop")
+    expect(cua).to_contain_text("Claude Code CLI")
 
     headroom = page.locator('[data-connector-card="headroom"]')
     expect(headroom).to_contain_text("Missing")

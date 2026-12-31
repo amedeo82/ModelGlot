@@ -36,7 +36,7 @@ free, paid, subscription and local — without changing how you work.</p>
 - Use any model through any of four APIs: [Anthropic Messages](https://platform.claude.com/docs/en/api/messages) (`/v1/messages`), [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) (`/v1/chat/completions`), [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses/create) (`/v1/responses`), or [Gemini](https://ai.google.dev/api/generate-content) (`generateContent`). See [Use The API Directly](#use-the-api-directly).
 - 61 supported providers, including free, paid, subscription, and local providers.
   - Free-tier availability and limits are controlled by each provider and may change.
-- Use through the terminal, desktop apps ([Codex App](https://learn.chatgpt.com/docs/app), [Claude Desktop](https://claude.ai/download), and [DeepSeek Desktop](https://github.com/deepseek-ai/deepseek-harness)), IDE extensions ([VS Code](https://code.visualstudio.com/) and [JetBrains](https://www.jetbrains.com/)), [your phone](#use-from-your-phone) ([Discord](https://discord.com/) and [Telegram](https://telegram.org/)), or your browser through native Code sessions.
+- Use through terminal launchers, supported desktop apps ([Claude Desktop](https://claude.ai/download), the local Codex workspace in the [ChatGPT desktop app](https://learn.chatgpt.com/docs/app), and [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness)), supported IDE surfaces ([VS Code Chat](https://code.visualstudio.com/), [Claude Code in VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), the [Codex IDE extension](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt), and [Claude Agent in JetBrains (ACP)](https://www.jetbrains.com/)), [your phone](#use-from-your-phone) ([Discord](https://discord.com/) and [Telegram](https://telegram.org/)), or your browser through native Code sessions.
   - Voice notes supported for Discord and Telegram using local [Whisper](https://github.com/openai/whisper) or [NVIDIA NIM](https://docs.nvidia.com/nim/speech/latest/asr/deploy-asr-models/whisper.html).
 - Read-only connector inventory for Composio, Microsoft 365, Cua Driver, Headroom, and RTK, including availability, ownership, and target configuration without changing local clients.
 - Opt-in Cua Driver and Headroom MCP connectors in the ModelGlot-owned Claude Desktop profile, with explicit Enable/Disable, persistent opt-out, live MCP discovery, and approval-gated Cua tools.
@@ -272,13 +272,13 @@ in Admin.
 
 ### 4. Run Your Coding Agent
 
-| Agent | Command | Agent | Command |
+| Surface | Command | Surface | Command |
 | --- | --- | --- | --- |
-| Claude Code | `modelglot-claude` | Hermes | `modelglot-hermes` |
-| Codex | `modelglot-codex` | DeepSeek Harness Web | `modelglot-dsh` |
-| Pi | `modelglot-pi` | Grok Build | `modelglot-grok` |
-| OpenCode 2 | `modelglot-opencode` | Muse Code | `modelglot-muse` |
-| Cline | `modelglot-cline` | Aider | `modelglot-aider` |
+| Claude Code CLI | `modelglot-claude` | Hermes Agent CLI | `modelglot-hermes` |
+| Codex CLI | `modelglot-codex` | DeepSeek Harness CLI | `modelglot-dsh` |
+| Pi CLI | `modelglot-pi` | Grok Build TUI | `modelglot-grok` |
+| OpenCode CLI | `modelglot-opencode` | Muse Code CLI | `modelglot-muse` |
+| Cline CLI | `modelglot-cline` | Aider | `modelglot-aider` |
 | Antigravity CLI | `modelglot-agy` | VS Code Chat | [Connect](#integrations) |
 
 Pressing `Ctrl+C` while a native client is running exits that client and its
@@ -696,14 +696,28 @@ ModelGlot launchers automatically start the server.
 For editor and app integrations, install the client, start ModelGlot, then open
 **Admin UI → Integrations** and click **Connect** on its card.
 
+ModelGlot supports these desktop and IDE surfaces:
+
+| Surface type | Supported surface | Scope |
+| --- | --- | --- |
+| Desktop | Claude Desktop | Chat, Cowork, and Code through the ModelGlot-owned 3P profile. |
+| Desktop | ChatGPT desktop app | The local Codex workspace only; Chat and cloud features continue to use OpenAI services. |
+| Desktop | DeepSeek Harness Desktop | Model selection for new DeepSeek Harness sessions. |
+| IDE | VS Code Chat | Models in VS Code's built-in Chat picker. |
+| IDE | Claude Code in VS Code | Claude Code running in the VS Code extension. |
+| IDE | Codex IDE extension | The shared local Codex workspace configuration. |
+| IDE | Claude Agent in JetBrains (ACP) | The Claude Agent installed in JetBrains AI Assistant. |
+
+Other desktop or standalone desktop variants are not ModelGlot integrations.
+
 | Client | What to do |
 | --- | --- |
 | **Claude Code in VS Code** | Install the [Claude Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code). |
 | **VS Code Chat** | Install the latest [VS Code](https://code.visualstudio.com/), connect, and select a ModelGlot model in its built-in Chat model picker. |
 | **Claude Desktop** | Install [Claude Desktop](https://claude.ai/download) and fully quit it before connecting or disconnecting, then reopen it. |
-| **Codex CLI, IDE & ChatGPT Desktop** | Install Codex CLI, the [Codex extension](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt) or [ChatGPT Desktop](https://learn.chatgpt.com/docs/app), then connect. ModelGlot routes only the local Codex workspace; Chat and cloud features continue to use OpenAI services. |
+| **Codex CLI, Codex IDE extension & ChatGPT desktop app** | Install Codex CLI, the [Codex extension](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt) or [ChatGPT desktop app](https://learn.chatgpt.com/docs/app), then connect. ModelGlot routes only the local Codex workspace; Chat and cloud features continue to use OpenAI services. |
 | **DeepSeek Harness Desktop** | Install and open the app once before connecting. Start a new session to use ModelGlot models. |
-| **Claude Code in JetBrains ACP** | Install Claude Agent in JetBrains AI Assistant and start it once, then click **Connect**. Reopen the IDE, select **Claude Code (ModelGlot)** and start a new chat. After JetBrains updates the agent, restart ModelGlot before starting a new chat. Requires a local IDE in its standard installation locations. |
+| **Claude Agent in JetBrains (ACP)** | Install Claude Agent in JetBrains AI Assistant and start it once, then click **Connect**. Reopen the IDE, select **Claude Agent (ModelGlot)** and start a new chat. After JetBrains updates the agent, restart ModelGlot before starting a new chat. Requires a local IDE in its standard installation locations. |
 
 Reload VS Code or restart the app/IDE after connecting. In Codex and Claude
 Desktop, select a ModelGlot model from the model picker. Reload or restart the
@@ -718,9 +732,9 @@ Run ModelGlot on the same computer and in the same user environment as the clien
 you are configuring.
 
 <details>
-<summary><strong>Claude Desktop: the ModelGlot 3P profile</strong></summary>
+<summary><strong>Claude Desktop: the ModelGlot-owned profile</strong></summary>
 
-The dedicated [ModelGlot 3P profile](docs/claude-desktop-modelglot-profile.md)
+The dedicated [ModelGlot-owned Claude Desktop profile](docs/claude-desktop-modelglot-profile.md)
 adds 1M-context metadata for compatible models, all five **Curated by Anthropic**
 plugin marketplaces (Claude Code, Cowork, Financial Services, Legal and Life Sciences),
 sealed-key continuity, and preserves your custom model overrides. Plugins remain

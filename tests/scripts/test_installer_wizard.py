@@ -137,7 +137,7 @@ def test_shell_wizard_selects_the_requested_agents(tmp_path: Path) -> None:
     result = _run_shell_wizard("2 5\n", tmp_path)
     assert result.returncode == 0, result.stderr
     assert "selection:0,1,0,0,1,0,0,0,0,0,0" in result.stdout
-    assert "Claude Code" in result.stdout
+    assert "Claude Code CLI" in result.stdout
     assert "Cline CLI" in result.stdout
 
 
@@ -186,7 +186,7 @@ def test_shell_wizard_keeps_already_installed_agents(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "selection:1,1,0,0,0,0,0,0,0,0,0" in result.stdout
-    assert "Claude Code" in result.stdout
+    assert "Claude Code CLI" in result.stdout
 
 
 def test_powershell_wizard_lists_every_coding_agent() -> None:

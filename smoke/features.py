@@ -144,7 +144,7 @@ FEATURE_INVENTORY: tuple[FeatureCoverage, ...] = (
         ("test_opencode_cli_prompt_e2e",),
         ("clients",),
         (
-            "stable OpenCode 2 CLI",
+            "stable OpenCode CLI",
             "configured provider credentials or local provider endpoint",
         ),
         "skip only when OpenCode is absent; configured providers must pass",
@@ -221,7 +221,7 @@ FEATURE_INVENTORY: tuple[FeatureCoverage, ...] = (
     ),
     FeatureCoverage(
         "dsh_desktop_integration",
-        "DSH Desktop uses a persistent ModelGlot model catalog and credential",
+        "DeepSeek Harness Desktop uses a persistent ModelGlot model catalog and credential",
         (
             "tests/harnesses/test_dsh_desktop_integration.py",
             "tests/harnesses/test_dsh_files.py",
@@ -233,7 +233,7 @@ FEATURE_INVENTORY: tuple[FeatureCoverage, ...] = (
         ("test_dsh_desktop_live_catalog_credentials_and_restart_e2e",),
         ("clients",),
         (
-            "DSH Desktop >=0.2.0-rc.2",
+            "DeepSeek Harness Desktop >=0.2.0-rc.2",
             "Node.js",
             "MODELGLOT_SMOKE_DSH_DESKTOP_BIN for a custom installation",
         ),
