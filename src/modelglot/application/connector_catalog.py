@@ -81,6 +81,7 @@ class ConnectorStatus:
 
     connector_id: str
     display_name: str
+    description: str
     kind: ConnectorKind
     transport: ConnectorTransport
     default_policy: ConnectorDefaultPolicy
@@ -120,6 +121,7 @@ def connector_inventory_payload(inventory: ConnectorInventory) -> JsonObject:
             {
                 "id": connector.connector_id,
                 "name": connector.display_name,
+                "description": connector.description,
                 "kind": connector.kind.value,
                 "transport": connector.transport.value,
                 "default_policy": connector.default_policy.value,

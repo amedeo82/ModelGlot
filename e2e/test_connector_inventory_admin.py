@@ -38,6 +38,11 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "composio",
                 "name": "Composio",
+                "description": (
+                    "One Composio cloud connection for Microsoft 365 and many"
+                    " other SaaS toolkits, with tool discovery allowed and"
+                    " execution approval-gated."
+                ),
                 "kind": "remote_oauth",
                 "transport": "http",
                 "default_policy": "enabled_by_default",
@@ -61,6 +66,11 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "microsoft365",
                 "name": "Microsoft 365",
+                "description": (
+                    "Direct access through the Anthropic-hosted Microsoft 365"
+                    " MCP server with browser OAuth; an alternative to the"
+                    " Composio Microsoft 365 toolkit."
+                ),
                 "kind": "remote_oauth",
                 "transport": "http",
                 "default_policy": "opt_in",
@@ -84,6 +94,11 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "cua-driver",
                 "name": "Cua Driver",
+                "description": (
+                    "Local computer-use MCP tools discovered live by the"
+                    " client; every call, including tools added by future"
+                    " releases, stays approval-gated."
+                ),
                 "kind": "local_mcp",
                 "transport": "stdio",
                 "default_policy": "recommended_opt_in",
@@ -115,6 +130,10 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "headroom",
                 "name": "Headroom",
+                "description": (
+                    "Local on-demand MCP compression and retrieval that never"
+                    " proxies or compresses ModelGlot model traffic."
+                ),
                 "kind": "local_mcp",
                 "transport": "stdio",
                 "default_policy": "recommended_opt_in",
@@ -138,10 +157,15 @@ def _inventory() -> dict[str, Any]:
             {
                 "id": "rtk",
                 "name": "RTK",
+                "description": (
+                    "Command optimizer that filters CLI output such as Git,"
+                    " test, and log noise before it reaches the model; it is"
+                    " not an MCP connector."
+                ),
                 "kind": "command_optimizer",
                 "transport": "none",
                 "default_policy": "opt_in",
-                "icon": None,
+                "icon": "rtk.png",
                 "component": {
                     "availability": "error",
                     "ownership": "unknown",
@@ -209,6 +233,17 @@ def test_connector_inventory_shows_real_states_without_mutation_actions(
     expect(rtk).to_be_visible()
     expect(rtk).to_contain_text("Error")
     expect(rtk).to_contain_text("Command optimizer")
+    expect(rtk.locator(".connector-inventory-icon")).to_be_visible()
+
+    for connector_id in (
+        "composio",
+        "microsoft365",
+        "cua-driver",
+        "headroom",
+        "rtk",
+    ):
+        card = page.locator(f'[data-connector-card="{connector_id}"]')
+        expect(card.locator(".connector-inventory-description")).to_be_visible()
 
     buttons = page.locator("#view-connectors button").all_inner_texts()
     assert buttons == ["Refresh"]

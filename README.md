@@ -584,8 +584,9 @@ the credentials that the gateway provided.
 
 Open **Admin UI → Connectors** for a local-only, read-only inventory grouped into
 **Connectors** and **Token optimization**. It reports the detected state of Composio,
-Microsoft 365, Cua Driver, Headroom, and RTK, including availability, ownership,
-installed and supported versions, and the configuration of each supported client target.
+Microsoft 365, Cua Driver, Headroom, and RTK, including a short description of what
+each connector provides, availability, ownership, installed and supported versions,
+and the configuration of each supported client target.
 
 - Detection is side-effect free. Opening, refreshing, or reading the inventory never
   installs, updates, configures, enables, disables, or removes a component or connector.
@@ -597,8 +598,9 @@ installed and supported versions, and the configuration of each supported client
   visible even if the optional ownership record is absent.
 - The inventory exposes safe status and messages only. It does not return executable
   paths, command arguments, environment values, OAuth tokens, or journal locations.
-- The endpoint is loopback-only and uses `Cache-Control: no-store`. The four connector
-  icons are served through an exact packaged-file allowlist.
+- The endpoint is loopback-only and uses `Cache-Control: no-store`. The five connector
+  icons, including the official RTK icon, are served through an exact packaged-file
+  allowlist.
 
 The inventory does not replace the separate **Admin UI → Integrations** actions for the
 existing Claude Desktop profile or the **Token optimization** savings dashboard.

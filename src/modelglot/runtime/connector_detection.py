@@ -302,6 +302,7 @@ class ConnectorDetectionService:
         return ConnectorStatus(
             connector_id=definition.connector_id,
             display_name=definition.display_name,
+            description=definition.description,
             kind=definition.kind,
             transport=definition.transport,
             default_policy=definition.default_policy,
