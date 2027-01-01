@@ -592,6 +592,9 @@ installed and supported versions, and the configuration of each supported client
 - **Recommended**, **External**, **Managed**, **Configured**, **Missing**, and **Error**
   appear only when the detected read model supports them. RTK remains a command
   optimizer and is not presented as an MCP connector.
+- RTK and Headroom Claude Code configuration is checked against the component record
+  and the tools' own read-only status commands, so an existing configuration remains
+  visible even if the optional ownership record is absent.
 - The inventory exposes safe status and messages only. It does not return executable
   paths, command arguments, environment values, OAuth tokens, or journal locations.
 - The endpoint is loopback-only and uses `Cache-Control: no-store`. The four connector
