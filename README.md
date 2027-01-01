@@ -757,7 +757,7 @@ extensions already installed on the device.
 | --- | --- | --- |
 | **Composio** | One MCP connection for Microsoft 365 and many other SaaS toolkits. Tool discovery is allowed, execution asks for approval, and remote Workbench/Bash remain blocked. | Uses the Composio cloud. Each account-backed app is authorized in the browser; ModelGlot stores no Composio API key or OAuth token. |
 | **Microsoft 365 remote** | Direct Microsoft 365 access, as an alternative to the Composio Microsoft 365 toolkit. Enable both only when duplicate tool coverage is intentional. | Uses the Anthropic-hosted remote MCP server and browser OAuth. ModelGlot requests no tenant or client IDs; Microsoft 365 data passes through the Anthropic-hosted service. |
-| **Cua Driver** | Local computer-use MCP tools discovered live by Claude Desktop. | Runs locally as STDIO. Every call, including tools introduced by a later Cua release, requires approval under the version-tolerant `{"*": "ask"}` policy. ModelGlot stores no static tool inventory. |
+| **Cua Driver** | Local computer-use MCP tools discovered live by Claude Desktop. | Runs locally as STDIO. Actions and screen or clipboard reads require approval under the version-tolerant `{"*": "ask"}` policy, with exact `allow` exceptions only for reviewed read-only maintenance and state tools. Tools introduced by a later Cua release keep asking. ModelGlot stores no static tool inventory. |
 | **Headroom** | Local on-demand MCP compression and retrieval. | Runs locally as STDIO with telemetry disabled and offline mode enabled. It does not proxy or compress ModelGlot model traffic. |
 
 The integration dialog includes a short **What these connectors provide** guide before
