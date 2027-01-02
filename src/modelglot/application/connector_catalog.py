@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from modelglot.config.connector_catalog import (
+    CONNECTOR_CATALOG,
     ConnectorDefaultPolicy,
     ConnectorKind,
     ConnectorTarget,
@@ -96,6 +97,23 @@ class ConnectorInventory:
 
     generated_at: datetime
     connectors: tuple[ConnectorStatus, ...]
+
+
+def connector_catalog_payload() -> JsonObject:
+    """Serialize the static catalog for Admin surfaces that render descriptions."""
+
+    return {
+        "connectors": [
+            {
+                "id": definition.connector_id,
+                "name": definition.display_name,
+                "description": definition.description,
+                "kind": definition.kind.value,
+                "icon": definition.icon_filename,
+            }
+            for definition in CONNECTOR_CATALOG.values()
+        ]
+    }
 
 
 def connector_inventory_payload(inventory: ConnectorInventory) -> JsonObject:

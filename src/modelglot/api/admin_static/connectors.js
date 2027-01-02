@@ -1,27 +1,8 @@
 (() => {
   "use strict";
 
-  const CONNECTOR_IDS = new Set([
-    "composio",
-    "microsoft365",
-    "cua-driver",
-    "headroom",
-    "rtk",
-  ]);
-  const CONNECTOR_NAMES = {
-    composio: "Composio",
-    microsoft365: "Microsoft 365",
-    "cua-driver": "Cua Driver",
-    headroom: "Headroom",
-    rtk: "RTK",
-  };
-  const CONNECTOR_ICONS = {
-    composio: "composio.png",
-    microsoft365: "microsoft-365.png",
-    "cua-driver": "cua-driver.png",
-    headroom: "headroom.png",
-    rtk: "rtk.png",
-  };
+  const CATALOG = window.modelglotConnectorCatalog?.entries ?? new Map();
+  const CONNECTOR_IDS = new Set(CATALOG.keys());
   const KINDS = new Set(["remote_oauth", "local_mcp", "command_optimizer"]);
   const TRANSPORTS = new Set(["http", "stdio", "none"]);
   const POLICIES = new Set([
@@ -147,14 +128,16 @@
     if (!isRecord(value)) invalidReport();
     const id = boundedString(value.id, 64);
     if (!CONNECTOR_IDS.has(id)) invalidReport();
+    const catalogEntry = CATALOG.get(id);
     const icon = value.icon === null ? null : boundedString(value.icon, 64);
-    if (icon !== null && icon !== CONNECTOR_ICONS[id]) invalidReport();
+    if (icon !== null && icon !== catalogEntry.icon) invalidReport();
     const targets = value.targets;
     if (!Array.isArray(targets) || targets.length > 2) invalidReport();
+    boundedString(value.description, 512);
     return {
       id,
-      name: CONNECTOR_NAMES[id],
-      description: boundedString(value.description, 512),
+      name: catalogEntry.name,
+      description: catalogEntry.description,
       kind: enumValue(value.kind, KINDS),
       transport: enumValue(value.transport, TRANSPORTS),
       default_policy: enumValue(value.default_policy, POLICIES),

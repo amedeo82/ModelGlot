@@ -212,24 +212,19 @@
                 <p>Choose connectors before connecting, or save changes later. After connecting, open <strong>Claude Desktop → Customize → Connectors → Connect</strong> to authorize each account. ModelGlot does not receive connector OAuth tokens.</p>
                 <details id="claudeDesktopConnectorGuide" class="connector-guide">
                   <summary>What these connectors provide</summary>
-                  <div class="field-description">
-                    <p><strong>Composio:</strong> one Composio cloud connection for Microsoft 365 and many other SaaS toolkits. Tool discovery is allowed, execution asks for approval, and remote Workbench/Bash remain blocked.</p>
-                    <p><strong>Microsoft 365 remote:</strong> direct access through the Anthropic-hosted Microsoft 365 MCP server with browser OAuth. Use it as an alternative to Composio Microsoft 365; enable both only when duplicate tool coverage is intentional.</p>
-                    <p><strong>Cua Driver:</strong> local computer-use MCP tools discovered live by Claude Desktop. Actions and screen or clipboard reads require approval, reviewed read-only maintenance and state tools do not, and new tools remain approval-gated; ModelGlot does not keep a static tool inventory.</p>
-                    <p><strong>Headroom:</strong> local on-demand MCP compression and retrieval. It never proxies or compresses ModelGlot model traffic.</p>
-                  </div>
+                  <div class="field-description" data-connector-catalog-list="composio,microsoft365,cua-driver,headroom"></div>
                 </details>
                 <label class="connector-choice" for="claudeDesktopComposioEnabled">
                   <input id="claudeDesktopComposioEnabled" type="checkbox">
-                  <span><strong>Composio</strong> <span class="field-source">Recommended · enabled by default</span><br><small>Microsoft 365 and other app toolkits through one MCP connection.</small></span>
+                  <span><strong>Composio</strong> <span class="field-source">Recommended · enabled by default</span><br><small data-connector-catalog-description="composio"></small></span>
                 </label>
                 <label class="connector-choice" for="claudeDesktopCuaDriverEnabled">
                   <input id="claudeDesktopCuaDriverEnabled" type="checkbox">
-                  <span><strong>Cua Driver</strong> <span class="field-source">Recommended · local</span> <span id="claudeDesktopCuaDriverState" class="field-source"></span><br><small>Computer-use MCP tools with approval required for actions and screen or clipboard reads. Reviewed read-only maintenance and state tools run without prompts; tools added by future releases always ask.</small></span>
+                  <span><strong>Cua Driver</strong> <span class="field-source">Recommended · local</span> <span id="claudeDesktopCuaDriverState" class="field-source"></span><br><small data-connector-catalog-description="cua-driver"></small></span>
                 </label>
                 <label class="connector-choice" for="claudeDesktopHeadroomEnabled">
                   <input id="claudeDesktopHeadroomEnabled" type="checkbox">
-                  <span><strong>Headroom</strong> <span class="field-source">Recommended · local</span> <span id="claudeDesktopHeadroomState" class="field-source"></span><br><small>On-demand MCP compression and retrieval without proxying ModelGlot traffic.</small></span>
+                  <span><strong>Headroom</strong> <span class="field-source">Recommended · local</span> <span id="claudeDesktopHeadroomState" class="field-source"></span><br><small data-connector-catalog-description="headroom"></small></span>
                 </label>
                 <div class="field">
                   <label for="claudeDesktopMicrosoftMode">Microsoft 365 remote connector</label>
@@ -237,7 +232,7 @@
                     <option value="disabled">Disabled</option>
                     <option value="remote">Remote — browser OAuth</option>
                   </select>
-                  <small class="field-description">Uses the Anthropic-hosted Microsoft 365 MCP server. No tenant ID or client ID is requested or stored by ModelGlot.</small>
+                  <small class="field-description" data-connector-catalog-description="microsoft365"></small>
                 </div>
                 <p id="claudeDesktopConnectorMessage" class="message-area" role="status" hidden></p>
                 <div class="integration-actions">
@@ -367,8 +362,7 @@
               </div>
 
               <div id="tokenOptimizationOverview" class="token-optimization-overview">
-                <p><strong>RTK</strong> filters repetitive command output before it reaches a supported coding agent. It can reduce context consumption from logs, Git, and test commands, leaving more room for source code and conversation history.</p>
-                <p><strong>Headroom</strong> provides MCP tools for on-demand compression and retrieval of large outputs, plus savings statistics. It is useful when an agent explicitly calls those tools; registering the MCP server alone does not compress ModelGlot traffic.</p>
+                <div data-connector-catalog-list="rtk,headroom"></div>
                 <p>ModelGlot does not route model traffic through either tool. It only collects their independent reports. Installed versions are read from the detected executables and can differ from the release pins supported by the current setup.</p>
               </div>
 
@@ -572,6 +566,7 @@
         <button id="saveProvider" class="primary-button" type="button" disabled>Save</button>
       </div>
     </dialog>
+    <script type="application/json" id="modelglotConnectorCatalog">__MODELGLOT_CONNECTOR_CATALOG__</script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/form_controls.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/model_picker_details.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/model_combobox.js"></script>
@@ -579,6 +574,7 @@
     <script src="/admin/assets/__MODELGLOT_VERSION__/session_ui.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/code_sessions.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/token_optimization.js"></script>
+    <script src="/admin/assets/__MODELGLOT_VERSION__/connector_catalog.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/connectors.js"></script>
     <script src="/admin/assets/__MODELGLOT_VERSION__/admin.js"></script>
   </body>

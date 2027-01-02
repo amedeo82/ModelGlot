@@ -79,6 +79,10 @@
   padding: 16px 18px;
 }
 
+.token-optimization-overview [data-connector-catalog-list] {
+  display: contents;
+}
+
 .token-optimization-overview p,
 .token-optimization-setup p,
 .token-optimization-setup h4 {

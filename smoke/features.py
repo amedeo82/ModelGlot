@@ -745,6 +745,8 @@ FEATURE_INVENTORY: tuple[FeatureCoverage, ...] = (
             "tests/runtime/test_connector_service.py",
             "tests/api/test_connector_inventory_admin.py",
             "e2e/test_connector_inventory_admin.py",
+            "e2e/test_claude_desktop_integration.py",
+            "e2e/test_token_optimization_admin.py",
         ),
         (),
         (),

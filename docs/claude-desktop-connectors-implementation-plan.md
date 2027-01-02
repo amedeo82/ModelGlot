@@ -393,6 +393,38 @@ Next implementation wave: S3.1 Claude Code provisioning. S2.3 remains a live qua
 
 **Acceptance.** Users can see the real connector state without any configuration change.
 
+### S1.4 — Shared connector descriptions across the Admin surfaces
+
+Status: implemented 2026-12-14. Every catalog entry carries one plain-text description that states
+what the connector or optimizer provides, separate from the per-target operational message. The
+Admin page embeds the catalog as JSON, and the inventory cards, the Claude Desktop integration
+dialog, and the token optimization overview render that same text, so the three surfaces can no
+longer drift apart. The Composio and Cua Driver descriptions now match the implemented tool
+policy: remote Workbench and Bash stay blocked, and only reviewed read-only maintenance and state
+tools run without an approval prompt.
+
+**PR title:** `minor: Share connector descriptions across the Admin surfaces`
+
+**Changes.**
+
+- Keep `description` in `ConnectorDefinition`, propagate it through `ConnectorStatus` and the
+  inventory payload, and keep it within 512 plain-text characters.
+- Serialize the static catalog into the Admin page and render it with `textContent`; do not keep a
+  duplicated JavaScript description map.
+- Replace the hardcoded guide, connector-choice, and token optimization overview copy with catalog
+  bindings.
+- Keep native client configuration untouched: `managedMcpServers`, Claude Code MCP entries, and
+  Codex/OpenCode MCP entries have no connector-level description field.
+
+**Tests.**
+
+- Catalog description contract tests, Admin page catalog-embedding tests, and browser coverage that
+  asserts the rendered text equals the catalog description.
+- `tests/contracts/test_import_boundaries.py` and `tests/contracts/test_feature_manifest.py`.
+
+**Acceptance.** The same catalog text is visible in every ModelGlot surface that describes a
+connector, without changing client configuration or detection behavior.
+
 ---
 
 ## Wave 2 — Local connectors in Claude Desktop 3P

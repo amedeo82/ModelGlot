@@ -1,5 +1,6 @@
 """Local admin UI routes and APIs."""
 
+import json
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -27,6 +28,7 @@ from pydantic import (
 from modelglot.application.connected_accounts import (
     ConnectedAccountLoginMode,
 )
+from modelglot.application.connector_catalog import connector_catalog_payload
 from modelglot.application.errors import ApplicationError
 from modelglot.application.model_catalog import CatalogModel, read_model_catalog
 from modelglot.application.model_metadata import ProviderModelRefreshResult
@@ -58,6 +60,7 @@ router = APIRouter()
 STATIC_DIR = Path(__file__).resolve().parent / "admin_static"
 PACKAGE_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 _ADMIN_ASSET_VERSION_PLACEHOLDER = "__MODELGLOT_VERSION__"
+_ADMIN_CONNECTOR_CATALOG_PLACEHOLDER = "__MODELGLOT_CONNECTOR_CATALOG__"
 _ADMIN_ASSET_MEDIA_TYPES = {
     ".js": "text/javascript",
     ".css": "text/css",
@@ -78,6 +81,7 @@ _ADMIN_ASSET_FILENAMES = frozenset(
         "token_optimization.js",
         "connectors.css",
         "connectors.js",
+        "connector_catalog.js",
         "connectors/composio.png",
         "connectors/microsoft-365.png",
         "connectors/cua-driver.png",
@@ -156,8 +160,15 @@ def _asset_response(filename: str) -> FileResponse:
 
 def admin_page_response() -> HTMLResponse:
     template = _asset_path("index.html").read_text(encoding="utf-8")
+    catalog = json.dumps(
+        connector_catalog_payload(),
+        separators=(",", ":"),
+    ).replace("</", "<\\/")
     return HTMLResponse(
-        template.replace(_ADMIN_ASSET_VERSION_PLACEHOLDER, package_version())
+        template.replace(_ADMIN_ASSET_VERSION_PLACEHOLDER, package_version()).replace(
+            _ADMIN_CONNECTOR_CATALOG_PLACEHOLDER,
+            catalog,
+        )
     )
 
 
