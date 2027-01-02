@@ -159,17 +159,31 @@ scelto per S2.2 è:
 ```json
 {
   "toolPolicy": {
-    "*": "ask"
+    "*": "ask",
+    "check_for_update": "allow",
+    "health_report": "allow",
+    "check_permissions": "allow",
+    "get_config": "allow",
+    "get_screen_size": "allow",
+    "get_cursor_position": "allow",
+    "get_session": "allow",
+    "list_sessions": "allow",
+    "get_recording_state": "allow",
+    "get_agent_cursor_state": "allow"
   }
 }
 ```
 
-Un tool introdotto da una release futura resta così visibile al client e all'agente, ma ogni
-chiamata richiede approvazione. Eccezioni esatte `allow` o `blocked` sono ammesse solo dopo
-revisione e test dedicati. Le annotations MCP (`readOnlyHint`, `destructiveHint`,
-`idempotentHint`) sono hint, non una garanzia di autorizzazione: nel probe live `page` si descrive
-come read-only ma pubblica `readOnlyHint=false`, quindi non può essere auto-autorizzato in base al
-solo metadata.
+Un tool introdotto da una release futura resta così visibile al client e all'agente e non
+corrispondendo ad alcuna eccezione esatta ricade nella wildcard `"*": "ask"`. Le uniche eccezioni
+esatte in `allow` sono i tool di manutenzione e lettura di stato revisionati (verifica
+aggiornamenti, diagnostica, permessi, configurazione, dimensioni schermo, posizione cursore,
+stato di sessioni, recording e cursore agente): nessuno guida il computer, cattura schermo o
+finestre, legge o scrive la clipboard o muta la configurazione. Altre eccezioni esatte `allow` o
+`blocked` sono ammesse solo dopo revisione e test dedicati. Le annotations MCP (`readOnlyHint`,
+`destructiveHint`, `idempotentHint`) sono hint, non una garanzia di autorizzazione: nel probe live
+`page` si descrive come read-only ma pubblica `readOnlyHint=false`, quindi non può essere
+auto-autorizzato in base al solo metadata.
 
 La variante deny-by-default `"*": "blocked"` più un allowlist esatto è più restrittiva, ma nasconde
 i tool non ancora presenti nell'allowlist e contraddice il requisito di discovery dinamico. Una

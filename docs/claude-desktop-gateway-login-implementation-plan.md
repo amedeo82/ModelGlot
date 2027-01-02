@@ -877,7 +877,8 @@ absolute executable, performs a bounded MCP `initialize`/`tools/list` validation
 never persists the discovered catalog. Disable removes only an unchanged
 ModelGlot-owned entry; refresh never re-enables an explicit local opt-out, and a
 configured entry whose executable disappears remains present as `missing`.
-Cua uses the version-tolerant `toolPolicy` `{"*": "ask"}`, so future tools remain
+Cua uses the version-tolerant `toolPolicy` with the `"*": "ask"` baseline and the reviewed
+read-only maintenance allowlist, so future tools remain
 approval-gated without a static tool-name map or count.
 Credential helpers remain unimplemented. Validation does not yet reject every malformed mixed
 shape required by C1, specifically remote entries without `transport` and built-in entries that
