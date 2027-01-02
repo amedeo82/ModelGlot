@@ -1,7 +1,8 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
 Status: in progress; S0.1–S1.4 and S2.1–S2.2 implemented; S1.5 and S2.4 planned for shared
-connector presentation in Admin Integrations and Claude Desktop; POSIX and live gates remain open
+connector presentation in Admin Integrations and Claude Desktop; S2.3 implemented-path and Desktop
+GUI live qualification recorded on Windows, macOS/Linux POSIX gates remain open
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -600,8 +601,14 @@ Live discovery, approval of a future tool, and cross-platform reload behavior ar
 ### S2.3 — Desktop live qualification and documentation
 
 Status: partially complete. README, the Desktop profile guide, the GATEWAY connector section, and
-the component-lifecycle cross-reference were updated with S2.2; the Windows/macOS/Linux live matrix
-and the implemented-path Enable → restart → tool call → Disable scenario remain open.
+the component-lifecycle cross-reference are updated. The implemented-path live qualification ran on
+Windows on 2026-12-14, and the Desktop GUI live qualification ran on Windows on 2026-12-15 against
+the installed Claude Desktop `19.9903.1.0` (evidence below). The implemented-path run validated live
+MCP initialize/tools-list for both local connectors and the full Enable/Disable/Refresh cycle on an
+isolated profile. The Desktop GUI run confirmed connector-list rendering, connection status, the
+version-tolerant tool-policy display, an end-to-end approval-gated tool call, privacy-variable
+redaction, and restart rediscovery on the live client, all passing. The macOS/Linux rows remain open
+and prevent declaring full cross-platform completion.
 
 **PR title:** included with S2.2 when docs/tests land together; no separate implementation PR.
 
@@ -626,6 +633,104 @@ and the implemented-path Enable → restart → tool call → Disable scenario r
 
 **Acceptance.** Deterministic tests are green and each supported live matrix row is recorded. Missing
 OS/client rows remain open and prevent declaring full cross-platform completion.
+
+#### S2.3 implemented-path Windows live evidence (2026-12-14)
+
+**Environment.** Windows 11 host without a Claude Desktop installation; Cua Driver `0.73.7`;
+external Headroom `0.40.0` (preserved, not managed). All probes and the cycle below used the
+implemented code paths only — `resolve_connector_executable`, `validate_connector_mcp`,
+`configure`, `configure_managed_mcp`, and `refresh_connected` — against an isolated temporary
+`Claude-3p` root. No real profile was touched and no static tool inventory was persisted.
+
+**Live MCP validation (implemented bounded probes).**
+
+- Cua Driver `0.73.7`: resolution succeeded and the implemented validation completed `initialize`
+  (protocol `2025-06-18`) and `tools/list` with 63 live tools; 22 tools advertised
+  `readOnlyHint=true` and 19 `destructiveHint=true`; all ten reviewed read-only allowlist names
+  from §1.2 are present in the live catalog. Evidence only: the catalog was not persisted and no
+  tool count is asserted by any template.
+- Headroom `0.40.0` (external): resolution succeeded through the optimizer status record; the
+  implemented validation completed `initialize` (protocol `2024-11-05`) and `tools/list` returning
+  exactly `headroom_compress`, `headroom_retrieve`, and `headroom_stats`, under
+  `HEADROOM_BEACON=off` and `HEADROOM_OFFLINE=1`.
+
+**Implemented-path Enable/Disable/Refresh cycle (isolated profile).**
+
+- Connect with the new-profile default created only `ModelGlot Composio`.
+- Enable Cua Driver resolved the absolute component command, ran live MCP validation before
+  writing, and produced exactly one ModelGlot-owned STDIO entry with `args ["mcp"]` and the
+  version-tolerant `toolPolicy` from §1.2; the entry persisted no tool inventory, count, or
+  command list, and Composio plus user-owned fields survived.
+- Repeated Enable stayed idempotent with no duplicates.
+- Refresh rewrote the owned entry without duplicates and did not re-enable a disabled connector.
+- Disable removed only the ModelGlot-owned entry and kept Composio.
+- Enabling both locals produced Composio plus exactly one Cua and one Headroom entry, the Headroom
+  entry carrying `args ["mcp", "serve"]` and both privacy variables; disabling both left only
+  Composio with the explicit opt-out preserved.
+- An enable → disable → re-enable cycle ended with exactly one Cua entry and no duplicates.
+- Enabling with an absent executable failed with the safe error and left the profile unchanged.
+
+**Open rows at the time.** The Desktop GUI rows (client restart, connection status, end-to-end tool
+call, client-visible rediscovery, organization policy display, and gateway non-proxy confirmation)
+required an installed Claude Desktop and were open; they were qualified on 2026-12-15 in the
+subsection below. The macOS and Linux rows remain open.
+
+#### S2.3 Desktop GUI Windows live evidence (2026-12-15)
+
+**Environment.** Windows 11 host with Claude Desktop `19.9903.1.0` installed from the Microsoft
+Store and running against the ModelGlot 3P profile (`deploymentMode: 3p`, ModelGlot profile applied).
+Cua Driver `0.73.7`; external Headroom `0.40.0` (preserved, not managed). The ModelGlot inference
+gateway was running on its loopback address and served the configured model, so Desktop inference
+was live. Desktop was unmanaged: no `SOFTWARE\Policies\Claude` key exists in HKLM or HKCU, so
+ModelGlot may configure it. Observation used the cua-driver accessibility tree against the live
+Desktop window; no profile file was edited during this run and no secret was recorded.
+
+**Connector list rendering.** Settings → Plugin → Connettori renders all three ModelGlot connectors
+with the correct identity and type: `ModelGlot Cua Driver` and `ModelGlot Headroom` as "Locale
+gestito" / "Server MCP locale", and `ModelGlot Composio` as "Connettore personalizzato"
+(`connect.composio.dev`) with a "Connetti" action because its OAuth connection is a pending user
+step. Each connector appears exactly once.
+
+**Connection status and live tool discovery.** The Cua Driver detail shows "Connesso" and the client
+enumerates 63 tools split into a read-only group and a write/delete group; the Headroom detail shows
+"Connesso" and exactly `headroom_compress`, `headroom_retrieve`, and `headroom_stats`. The counts are
+client-reported discovery results, not values asserted by any ModelGlot template, so they remain
+evidence rather than a persisted inventory.
+
+**Version-tolerant tool policy display.** The Cua Driver "Autorizzazioni" tab enforces the
+version-tolerant `toolPolicy` ModelGlot wrote: the reviewed read-only allowlist tools from §1.2
+(for example `check_for_update`, `check_permissions`, `get_config`, `get_screen_size`, `get_session`)
+render as "Consenti sempre" (allow), while read tools outside that list — for example
+`clipboard_read`, `get_desktop_state`, `get_accessibility_tree`, `get_browser_state`, `get_guide`,
+and `get_window_state` — render as "Approvazione richiesta" (ask). This confirms the `"*": "ask"`
+wildcard governs every tool outside the reviewed allowlist and that no automatic allow is derived
+from `readOnlyHint`. The controls are disabled because the entry is organization-managed ("Dalla tua
+organizzazione"), so the policy is enforced rather than session-editable. Headroom carries no allow
+exceptions and therefore defaults to ask.
+
+**Privacy variables.** The Headroom detail shows `HEADROOM_BEACON` and `HEADROOM_OFFLINE` with
+redacted values (`••••••••`), matching the S0.3 redaction behavior.
+
+**End-to-end approval-gated tool call.** "Prova nella chat" opened a session and a prompt asking the
+model to call `headroom_stats`. The model requested the tool from "ModelGlot Headroom"; the client
+intercepted it with an authorization prompt offering "Consenti una volta". Approving once executed
+the tool through the local Headroom STDIO server and the model rendered the session statistics. The
+model also noted that the optional Headroom compression proxy on port `8787` was not running, so the
+statistics were zero — confirming Headroom MCP is on-demand with no automatic proxy configured
+(ground rule 8). The tool call did not require any ModelGlot template change.
+
+**Restart and rediscovery.** Fully quitting and relaunching Desktop left exactly one entry per
+connector (no duplicates), and Cua reconnected as "Connesso" with the 63-tool catalog rediscovered
+by the client. This confirms the profile persists across restarts and the client re-discovers the
+live catalog rather than relying on a stored inventory.
+
+**Gateway non-proxy confirmation.** Inference ran through the ModelGlot loopback gateway (the model
+responded), while the connector tool call ran through the local Headroom STDIO server. The gateway
+mediated model inference only and did not proxy the connector tool traffic, consistent with the
+STDIO local-connector design.
+
+**Open rows.** The macOS and Linux Desktop qualification rows remain open and prevent declaring S2.3
+fully complete cross-platform. The Windows Desktop GUI rows recorded above are closed.
 
 ### S2.4 — Native connector presentation in Claude Desktop and its Code tab
 
