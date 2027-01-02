@@ -174,6 +174,9 @@ def _validated_mcp_responses(stdout: bytes) -> None:
         )
 
 
+_MAX_VALIDATION_ATTEMPTS = 3
+
+
 def validate_connector_mcp(
     connector_id: str,
     executable: Path,
@@ -190,32 +193,39 @@ def validate_connector_mcp(
         argv = [str(executable), "mcp", "serve"]
     else:
         raise ValueError("Unsupported local MCP connector")
-    try:
-        result = process_runner(
-            argv,
-            env=_connector_process_env(connector_id),
-            timeout=timeout,
-            max_output_bytes=max_output_bytes,
-            input_text=_mcp_requests(connector_id),
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise ManagedMcpValidationError(
-            "The Claude Desktop connector MCP validation timed out."
-        ) from exc
-    except OutputLimitExceeded as exc:
-        raise ManagedMcpValidationError(
-            "The Claude Desktop connector MCP validation exceeded its output limit."
-        ) from exc
-    except OSError as exc:
-        raise ManagedMcpValidationError(
-            "The Claude Desktop connector MCP validation could not start."
-        ) from exc
-    except Exception as exc:
-        raise ManagedMcpValidationError(
-            "The Claude Desktop connector MCP validation failed."
-        ) from exc
-    if result.returncode != 0:
-        raise ManagedMcpValidationError(
-            "The Claude Desktop connector MCP validation failed."
-        )
-    _validated_mcp_responses(result.stdout)
+    for attempt in range(_MAX_VALIDATION_ATTEMPTS):
+        try:
+            result = process_runner(
+                argv,
+                env=_connector_process_env(connector_id),
+                timeout=timeout,
+                max_output_bytes=max_output_bytes,
+                input_text=_mcp_requests(connector_id),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ManagedMcpValidationError(
+                "The Claude Desktop connector MCP validation timed out."
+            ) from exc
+        except OutputLimitExceeded as exc:
+            raise ManagedMcpValidationError(
+                "The Claude Desktop connector MCP validation exceeded its output limit."
+            ) from exc
+        except OSError as exc:
+            raise ManagedMcpValidationError(
+                "The Claude Desktop connector MCP validation could not start."
+            ) from exc
+        except Exception as exc:
+            raise ManagedMcpValidationError(
+                "The Claude Desktop connector MCP validation failed."
+            ) from exc
+        if result.returncode != 0:
+            raise ManagedMcpValidationError(
+                "The Claude Desktop connector MCP validation failed."
+            )
+        try:
+            _validated_mcp_responses(result.stdout)
+        except ManagedMcpValidationError:
+            if attempt == _MAX_VALIDATION_ATTEMPTS - 1:
+                raise
+        else:
+            return

@@ -55,6 +55,7 @@ _CUA_DRIVER_TOOL_POLICY: JsonObject = {
     "get_recording_state": "allow",
     "get_agent_cursor_state": "allow",
 }
+_LEGACY_CUA_DRIVER_TOOL_POLICIES: tuple[JsonObject, ...] = ({"*": "ask"},)
 
 
 @dataclass(frozen=True)
@@ -532,11 +533,17 @@ def _local_mcp_shape_matches(entry: JsonObject, name: str) -> bool:
     return False
 
 
+def _cua_driver_policy_is_managed(policy: object) -> bool:
+    return (
+        policy == _CUA_DRIVER_TOOL_POLICY or policy in _LEGACY_CUA_DRIVER_TOOL_POLICIES
+    )
+
+
 def _local_mcp_identity_matches(entry: JsonObject, name: str) -> bool:
     if not _local_mcp_shape_matches(entry, name):
         return False
     if name == _CUA_DRIVER_NAME:
-        return entry.get("toolPolicy") == _CUA_DRIVER_TOOL_POLICY
+        return _cua_driver_policy_is_managed(entry.get("toolPolicy"))
     return True
 
 
@@ -781,7 +788,7 @@ def _desktop_local_identity_valid(
             executable in {"cua-driver", "cua-driver.exe"}
             and args == ("mcp",)
             and env is None
-            and (not modelglot_owned or tool_policy == _CUA_DRIVER_TOOL_POLICY)
+            and (not modelglot_owned or _cua_driver_policy_is_managed(tool_policy))
         )
     if connector_id == "headroom":
         return (
