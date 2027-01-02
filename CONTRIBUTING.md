@@ -90,6 +90,10 @@ Pyrefly warnings fail the check. GitHub CI runs Ruff in check-only mode and also
 - [`docs/admin-model-picker-enrichment-implementation-plan.md`](docs/admin-model-picker-enrichment-implementation-plan.md) tracks the implementation, verification results, and the approved catalog-metadata contract.
 - [`docs/hot-to-use-models.dev.md`](docs/hot-to-use-models.dev.md) documents the models.dev endpoints and usage.
 
+### Admin provider catalog
+
+- [`docs/admin-provider-classification-implementation-plan.md`](docs/admin-provider-classification-implementation-plan.md) tracks the proposed provider classification, badges, search, and filters for the Admin provider catalog.
+
 ### Token optimization and usage
 
 - [`docs/token-optimization-admin-analysis.md`](docs/token-optimization-admin-analysis.md) records the original measurement analysis and the shipped persistence/Admin deltas.
