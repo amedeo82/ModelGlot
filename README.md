@@ -16,6 +16,8 @@ free, paid, subscription and local — without changing how you work.</p>
 ![Providers: 61](https://img.shields.io/badge/providers-61-00695c.svg?style=for-the-badge)
 ![API protocols: 4](https://img.shields.io/badge/API%20protocols-4-3776ab.svg?style=for-the-badge)
 ![Harnesses: 12](https://img.shields.io/badge/harnesses-12-2e7d32.svg?style=for-the-badge)
+[![PyPI downloads](https://img.shields.io/pypi/dm/modelglot.svg)](https://pypi.org/project/modelglot/)
+[![GitHub stars](https://img.shields.io/github/stars/amedeo82/ModelGlot.svg)](https://github.com/amedeo82/ModelGlot/stargazers)
 
 [Quick Start](#quick-start) · [What ModelGlot adds](#what-modelglot-adds-to-upstream) · [Providers](#choose-a-provider) · [Code sessions](#code-sessions) · [Integrations](#integrations) · [API](#use-the-api-directly) · [Phone](#use-from-your-phone) · [Manage](#manage-your-installation)
 
