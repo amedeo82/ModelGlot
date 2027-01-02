@@ -1,6 +1,7 @@
 # Implementation Plan: Claude Desktop and Claude Code connector restoration
 
-Status: in progress; S0.1–S1.3 and S2.1–S2.2 implemented; POSIX and live gates remain open
+Status: in progress; S0.1–S1.4 and S2.1–S2.2 implemented; S1.5 and S2.4 planned for shared
+connector presentation in Admin Integrations and Claude Desktop; POSIX and live gates remain open
 Baseline: commit `39aa261d`
 Input: [`claude-desktop-connectors-analysis.md`](claude-desktop-connectors-analysis.md)
 Related: [`claude-desktop-gateway-login-implementation-plan.md`](claude-desktop-gateway-login-implementation-plan.md), [`component-lifecycle-implementation-plan.md`](component-lifecycle-implementation-plan.md)
@@ -43,6 +44,12 @@ recorded separately from deterministic tests.
 13. **Playwright is deferred.** It does not block this plan and must not be added incidentally.
 14. **Documentation lands with behavior.** README, the Desktop profile guide, and the lifecycle plan
     are updated in the PR that changes their subject.
+15. **One presentation identity.** Connector display name, description, and icon come from the
+    shared catalog. The Admin Connectors inventory and Admin Integrations surfaces render the same
+    icon-description pair. Native clients receive only documented metadata: a Claude Desktop
+    connector icon uses the supported `managedMcpServers.icon` data URI; ModelGlot never invents a
+    connector-level description field or wraps/proxies a connector solely to inject presentation
+    metadata.
 
 ## 1. Target contract
 
@@ -68,7 +75,26 @@ Use the official `managedMcpServers` shape:
 - Headroom: absolute path to `headroom`, args `["mcp", "serve"]`, with the two privacy variables in
   the entry's `env` object.
 
-Reference: <https://claude.com/docs/third-party/claude-desktop/configuration#managedmcpservers>.
+Claude Desktop 3.1623.0 and later accept an optional `icon` on HTTP/SSE and STDIO managed server
+entries. It must be a PNG or JPEG encoded as an inline base64 `data:` URI of at most 4,096
+characters; a 48-by-48-pixel PNG or smaller is the recommended shape. Local paths, remote URLs,
+SVG data, and oversized values are not supported and are ignored with a configuration warning.
+Earlier Desktop releases ignore `icon` while continuing to load the connector. The icon is derived
+from the same packaged catalog asset shown by ModelGlot's Admin and does not change the connector's
+MCP identity, command, authentication, or tool policy.
+
+The current official `managedMcpServers` schema has no connector-level `description` or
+`displayName` field. `name` is the functional connector label and match key, so it must not be
+repurposed to carry prose. Claude Desktop's Code tab inherits the Desktop-managed MCP servers, but
+the Code session receives the resulting tool list rather than Desktop connector presentation
+metadata. S2.4 therefore treats native description rendering as a qualification gate: it may be
+implemented only when Anthropic documents a supported connector-level surface. ModelGlot must not
+write unknown fields, add descriptions to `name`, or wrap connector traffic to manufacture native
+presentation.
+
+References:
+<https://claude.com/docs/third-party/claude-desktop/configuration#managedmcpservers> and
+<https://claude.com/docs/third-party/claude-desktop/code>.
 
 Cua tool discovery is runtime-owned by the MCP client and the coding agent. The Desktop client
 must enumerate the live tool names and schemas through MCP `initialize`/`tools/list` whenever it
@@ -125,6 +151,25 @@ path or journal location.
 The existing Composio/Microsoft 365 endpoint and payload remain backward compatible. Local Desktop
 options extend that payload additively; standalone Claude Code uses a separate allowlisted action.
 No new endpoint accepts an arbitrary executable, argument vector, environment key, or profile path.
+
+### 1.5 Shared presentation contract
+
+The shared connector catalog is the sole source for connector display name, description, and icon.
+The presentation contract is:
+
+| Surface | Icon | Description | Contract |
+| --- | --- | --- | --- |
+| Admin → Connectors inventory | Canonical packaged icon | Canonical catalog description | Implemented by S1.3 and S1.4 |
+| Admin → Integrations → Claude Desktop | Canonical packaged icon | Canonical catalog description | S1.5 |
+| Admin → Integrations → standalone Claude Code controls | Canonical packaged icon | Canonical catalog description | S3.3 |
+| Claude Desktop 3P connector list | Canonical packaged icon encoded as the documented `managedMcpServers.icon` data URI | No current native connector-level field | S2.4; native description remains a documented qualification gate |
+| Claude Code tab inside Claude Desktop | Inherits the Desktop connector icon where the shared connector list is rendered | No independent Code-session description field | S2.4 live qualification |
+| Standalone Claude Code client | No native ModelGlot-controlled icon or description field | No native ModelGlot-controlled description field | Vendor-owned configuration; the Admin remains the authoritative presentation surface |
+
+An icon mismatch, description drift, or fallback to initials is a presentation failure. The same
+catalog entry and same packaged asset must drive every ModelGlot surface, including narrow Admin
+layouts and the future per-target connector controls. RTK remains a command optimizer and is not
+presented as an MCP connector.
 
 ---
 
@@ -413,8 +458,10 @@ tools run without an approval prompt.
   duplicated JavaScript description map.
 - Replace the hardcoded guide, connector-choice, and token optimization overview copy with catalog
   bindings.
-- Keep native client configuration untouched: `managedMcpServers`, Claude Code MCP entries, and
-  Codex/OpenCode MCP entries have no connector-level description field.
+- Keep native client configuration untouched in S1.4: `managedMcpServers`, Claude Code MCP entries,
+  and Codex/OpenCode MCP entries have no connector-level description field. The native Claude
+  Desktop icon path is handled separately by S2.4 after the official schema and client-version
+  requirements are qualified.
 
 **Tests.**
 
@@ -424,6 +471,41 @@ tools run without an approval prompt.
 
 **Acceptance.** The same catalog text is visible in every ModelGlot surface that describes a
 connector, without changing client configuration or detection behavior.
+
+### S1.5 — Shared connector identity in the Admin Integrations surface
+
+Status: planned. The Admin Integrations surface currently renders the shared connector descriptions
+but not the corresponding icons. This step closes that presentation gap before the native Desktop
+icon work in S2.4.
+
+**PR title:** `minor: Show connector identities in Admin integrations`
+
+**Changes.**
+
+- Render the canonical catalog icon and description together for Composio, Microsoft 365, Cua
+  Driver, and Headroom in the Admin Integrations → Claude Desktop card and dialog.
+- Reuse the S1.3 exact asset allowlist and the embedded static catalog. Do not add a second
+  JavaScript icon map, fetch an external icon, or duplicate connector copy in the Admin.
+- Keep the icons decorative but accessible: the adjacent connector name supplies the accessible
+  identity, while the description remains visible text rendered with `textContent`.
+- Extend the same presentation contract to the standalone Claude Code controls added by S3.3;
+  do not conflate Desktop and Claude Code target state.
+- Preserve the existing layout, keyboard behavior, and narrow-width presentation. The icon must not
+  replace the name or description and must not be the only indicator of connector identity.
+
+**Tests.**
+
+- Browser coverage for every connector choice in the Claude Desktop integration dialog, asserting
+  the image source is the allowlisted catalog asset and the visible description exactly matches the
+  shared catalog.
+- Asset and response tests covering unknown filenames, traversal attempts, missing icons, and
+  fallback rendering.
+- Responsive and keyboard coverage at desktop and narrow widths, plus the feature-manifest and
+  import-boundary contracts.
+
+**Acceptance.** The Admin Connectors inventory and Admin Integrations surface show the same icon
+and description for every connector, sourced from the shared catalog, without duplicating
+presentation data or changing connector behavior.
 
 ---
 
@@ -545,6 +627,71 @@ and the implemented-path Enable → restart → tool call → Disable scenario r
 **Acceptance.** Deterministic tests are green and each supported live matrix row is recorded. Missing
 OS/client rows remain open and prevent declaring full cross-platform completion.
 
+### S2.4 — Native connector presentation in Claude Desktop and its Code tab
+
+Status: planned. The official configuration schema was reviewed on 2026-12-15. Claude Desktop
+3.1623.0 and later support a connector-level `icon` for HTTP/SSE and STDIO managed servers as an
+inline PNG/JPEG base64 data URI of at most 4,096 characters. The current schema has no
+connector-level description field, and the Code tab inherits the Desktop-managed servers while the
+Code session receives the resulting tool list. This step implements the supported icon path and
+keeps native description rendering behind an explicit qualification gate rather than inventing
+client configuration.
+
+**PR title:** `minor: Present connector icons in Claude Desktop and Admin integrations`
+
+**Changes.**
+
+- Use the canonical packaged icon referenced by `ConnectorDefinition.icon_filename`. Qualify each
+  asset as PNG or JPEG, prefer 48-by-48 pixels or smaller, and require no more than 4,096 characters
+  after base64 data-URI encoding. If an existing asset does not qualify, replace it with an optimized
+  asset with the same visual identity so the Admin and Desktop use the same file.
+- Add the supported `icon` value to ModelGlot-managed HTTP/SSE and STDIO entries for Composio,
+  Microsoft 365, Cua Driver, and Headroom. RTK remains a command optimizer and receives no MCP
+  entry. Icon metadata must not change transport, command, OAuth, environment, tool policy, or
+  connector identity.
+- Keep user-owned entries and unknown fields untouched. Refresh may add or update the icon only on
+  an exact ModelGlot-owned entry whose MCP identity still matches. A custom icon on a reserved
+  entry is presentation drift and must be preserved and reported rather than silently replaced.
+- Do not add a `description`, `displayName`, branding object, local path, remote URL, or SVG data
+  URI to `managedMcpServers`. The current official schema provides no connector-level description
+  field, so the native description requirement remains blocked until Anthropic documents one. When
+  such a field becomes available, use the exact shared catalog description and add it in the same
+  change as the schema qualification and focused tests.
+- For the Code tab, verify that the shared Desktop connector list renders the inherited icon and
+  that a Code session receives the expected tools. Do not claim that the Code session displays
+  Desktop connector prose when the client supplies only the tool list.
+- Keep the Admin Integrations icon and description authoritative and synchronized with the shared
+  catalog implemented by S1.5.
+
+**Tests.**
+
+- Catalog and packaging tests for PNG/JPEG format, dimensions, encoded length, exact filename
+  mapping, and the absence of local paths or remote icon references.
+- Harness tests for exact HTTP/SSE and STDIO entry shapes, idempotent Connect/Refresh, preserved
+  user-owned entries and custom icons, presentation-drift reporting, and unchanged OAuth, command,
+  environment, and tool-policy fields.
+- Negative tests proving that no unknown description or display-name field is written and that a
+  missing or invalid packaged asset fails safely without corrupting the profile.
+- Browser coverage for the canonical icon and description in Admin Integrations.
+- Live Desktop coverage on a supported release for connector-list rendering and Code-tab
+  inheritance, plus a legacy-release check that confirms an ignored icon does not prevent the
+  connector from loading.
+
+**Live gate.**
+
+- On Claude Desktop 3.1623.0 or later, confirm the canonical icons appear for all four managed
+  connectors in the Desktop connector list and in the shared list visible from the Code tab.
+- Restart Desktop and confirm the icon survives without duplicate entries and that connector
+  authentication, connection state, and tool discovery remain unchanged.
+- Record the native connector-description support status for the qualified Desktop and Claude Code
+  versions. An unsupported field is recorded as an explicit limitation, not a pass.
+
+**Acceptance.** Every supported Claude Desktop managed connector uses the canonical catalog icon
+through the documented data URI, the Code tab inherits that presentation without an independent
+metadata contract, and Admin Integrations shows the same icon and description. Native description
+rendering is implemented only if an official client surface exists; otherwise the limitation is
+documented and no unsupported configuration is written.
+
 ---
 
 ## Wave 3 — Vendor-assisted Claude Code provisioning
@@ -607,6 +754,8 @@ Headroom, skill, or unrelated MCP configuration.
 - Add allowlisted Enable/Disable actions through the runtime port, reusing the S1 read model after
   each mutation.
 - Show per-target state so Desktop and standalone Claude Code are not conflated.
+- Render the canonical catalog icon and description in the Admin Integrations controls for
+  standalone Claude Code, following the S1.5 presentation contract.
 - Update README with vendor prerequisites, explicit opt-in, conflict behavior, and rollback limits.
 
 **Live gate.**
@@ -632,8 +781,9 @@ Headroom, skill, or unrelated MCP configuration.
   MCP.
 - Show kind, target, ownership, installed/supported version, configuration, and safe next action.
 - Keep Token optimization savings reports separate from connector configuration.
-- Serve the existing connector icons through the S1 allowlist; no new marketplace/Playwright cards
-  until their own plan exists.
+- Serve the existing connector icons through the S1 allowlist and render the same icon-description
+  pair in the Connectors inventory and Admin Integrations surfaces; no new marketplace/Playwright
+  cards until their own plan exists.
 
 **Tests.** Browser states, keyboard operation, responsive layout, API schema, and no-secret checks.
 
@@ -673,7 +823,7 @@ misleading update or compression claims.
 uv run --locked pytest -n 0 tests/config/test_connector_catalog.py
 uv run --locked pytest -n 0 tests/runtime/test_connector_service.py
 uv run --locked pytest -n 0 tests/harnesses/test_claude_desktop_integration.py tests/api/test_claude_desktop_integration.py tests/runtime/test_integration_startup.py tests/cli/test_optimizers.py
-uv run --locked pytest -n 0 e2e/test_claude_desktop_integration.py
+uv run --locked pytest -n 0 e2e/test_claude_desktop_integration.py e2e/test_connector_inventory_admin.py
 uv run --locked ruff format --check
 uv run --locked ruff check
 uv run --locked pyrefly check
@@ -697,6 +847,11 @@ serially before diagnosing a regression. POSIX smoke qualification must run on a
 - Record OS, Desktop/Claude Code versions, Cua/Headroom/RTK versions, and reload boundary.
 - Cover initialize/tools-list, real tool calls, repeated actions, restart, opt-out persistence,
   rollback, conflicts, organization policies, and privacy environment.
+- Confirm the canonical connector icon and description in Admin Connectors and Admin Integrations;
+  on a supported Desktop release, confirm the same icon in the native connector list and the
+  Code-tab connector list.
+- Record native connector-description support for the qualified Desktop and Claude Code versions.
+  An unsupported or skipped native row remains explicit and cannot be reported as a pass.
 - Cover discovery after a Cua version/tool-set change: reconnect or restart the client, confirm the
   live catalog is rediscovered, and confirm a newly advertised tool remains approval-gated without
   requiring a ModelGlot template update.
@@ -714,25 +869,30 @@ complete. Any external publishing action remains separate and explicitly authori
 | 1 | S0.1 | Privacy-safe collector | 0.25 day |
 | 2 | S0.2 | Qualified dependency pins | 1–2 days plus POSIX gate |
 | 3 | S0.3 | Desktop/rollback evidence | 1–2 days |
-| 4 | S1.1–S1.3 | Catalog, detection, read-only Admin | 3–4 days |
-| 5 | S2.1–S2.3 | Desktop local connectors | 3–4 days plus live matrix |
+| 4 | S1.1–S1.5 | Catalog, detection, and shared Admin presentation | 4–5 days |
+| 5 | S2.1–S2.4 | Desktop local connectors and native presentation | 5–6 days plus live matrix |
 | 6 | S3.1–S3.3 | Claude Code provisioning and rollback | 4–5 days plus live matrix |
 | 7 | S4.1–S4.3 | Unified Admin, lifecycle, final gates | 3–4 days |
 
-S0.3 can run in parallel with Wave 1. Wave 2 must not claim live support before S0.3. Wave 4 starts
-only after the target-specific provisioning and rollback contracts are stable.
+S0.3 can run in parallel with Wave 1. Wave 2 must not claim live support before S0.3. S1.5 must
+land before the presentation portions of S2.4 and S3.3. Wave 4 starts only after the target-specific
+provisioning, rollback, and presentation contracts are stable.
 
 ## 3. Principal file map
 
-- `src/modelglot/config/connector_catalog.py`: static typed definitions.
+- `src/modelglot/config/connector_catalog.py`: static typed definitions and shared presentation
+  metadata.
 - `src/modelglot/application/`: pure public-state and transition models, if needed.
-- `src/modelglot/runtime/`: detection, bounded process orchestration, journal, composition.
+- `src/modelglot/runtime/`: detection, bounded process orchestration, journal, composition, and
+  qualified packaged-icon encoding for native client metadata.
 - `src/modelglot/runtime/connector_components.py`: runtime resolution of installed component paths.
-- `src/modelglot/harnesses/claude_desktop_integration.py`: Desktop STDIO templates and merge.
+- `src/modelglot/harnesses/claude_desktop_integration.py`: Desktop HTTP/SSE and STDIO templates,
+  presentation metadata, and merge.
 - `src/modelglot/harnesses/`: Cua/Headroom/Claude CLI adapters.
 - `src/modelglot/cli/optimizers.py`: existing component lifecycle; no duplicate ownership store.
 - `src/modelglot/api/ports.py`, `admin_routes.py`, `admin_static/`: runtime port, HTTP, assets, UI.
-- `src/modelglot/assets/connectors/`: existing four icons only.
+- `src/modelglot/assets/connectors/`: packaged connector and optimizer icons used by the Admin and
+  qualified native Desktop icon data URI.
 - `tests/config/`, `tests/runtime/`, `tests/harnesses/`, `tests/api/`, `e2e/`: focused coverage.
 - `smoke/features.py`: feature-to-test ownership.
 - `README.md`, `docs/claude-desktop-modelglot-profile.md`,
@@ -743,7 +903,8 @@ only after the target-specific provisioning and rollback contracts are stable.
 - **PR-level:** revert only the affected wave; previous read-only or remote connector behavior stays
   intact.
 - **Desktop:** remove only the ModelGlot-owned local entry introduced by the wave; preserve unknown
-  fields and existing opt-out arrays.
+  fields and existing opt-out arrays. Presentation rollback removes only a ModelGlot-owned icon
+  while preserving a custom icon and all MCP identity fields.
 - **Claude Code:** restore from the validated action journal; never replace the whole configuration
   file or remove external/reused entries.
 - **Component update:** retain the existing RTK binary and Headroom package rollback mechanisms.
@@ -756,6 +917,8 @@ only after the target-specific provisioning and rollback contracts are stable.
 - New remote service connectors or a generic arbitrary-command connector editor.
 - OpenCode/Codex/Grok expansion beyond the existing installer behavior.
 - Direct writes to `~/.claude.json` as the primary provisioning mechanism.
+- Undocumented Claude Desktop description/display-name fields, MCP wrappers or proxy servers used
+  only to inject connector presentation metadata, or remote icon URLs.
 - Latest-version auto-update, release publication, or version-string edits.
 
 These items require separate analysis and implementation plans.
@@ -775,6 +938,18 @@ These checks cover existing code and candidate dependencies, not the proposed im
 - Cua 0.73.7 follow-up: live MCP `initialize`/`tools/list` and `cua-driver list-tools` exposed the
   same 63 tool names; the set is release-dependent, so it is evidence rather than a persisted
   catalog. See the S0.3 follow-up above.
+- Claude Desktop configuration schema reviewed on 2026-12-15: HTTP/SSE and STDIO
+  `managedMcpServers` entries accept a PNG/JPEG inline base64 `icon` data URI of at most 4,096
+  characters from Desktop 3.1623.0; no connector-level description or display-name field is
+  documented. The Code tab inherits the Desktop-managed servers, while the Code session receives
+  the resulting tool list.
+- Claude Desktop Code documentation reviewed on 2026-12-15: the Desktop 3P profile is translated
+  into the Code session configuration, but the Code engine is not given an independent connector
+  icon or description contract.
+
+Official presentation references:
+<https://claude.com/docs/third-party/claude-desktop/configuration#managedmcpservers> and
+<https://claude.com/docs/third-party/claude-desktop/code>.
 
 The S0.3 Windows live evidence is recorded in §Wave 0. Do not mark any later S-step complete from
 this evidence alone.
